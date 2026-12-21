@@ -372,7 +372,7 @@ export function InfluencersPage(): React.ReactElement {
   const picked = all.filter((x) => sel.has(x.id));
   return (
     <div className={cx('card')} data-card>
-      <div className={cx('row')} style={{ gap: 8, alignItems: 'flex-start' }}>
+      <div className={cx('row')} style={{ gap: 8, alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <Seg id="infl" tabs={tabs} cur={tab} onPick={setTab} /><span className={cx('sp')} />
         <Btn c="vi" i="plus" onClick={() => editor(null)} testId="infl-add">Add influencer</Btn>
       </div>

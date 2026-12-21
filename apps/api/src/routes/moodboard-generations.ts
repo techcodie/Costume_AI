@@ -2,13 +2,21 @@
  * PICTURES FROM A MOOD BOARD'S NOTES (0234) — sir: "the remarks we write on mood boards must become a proper prompt
  * automatically, with a workflow behind it that gives images."
  *
- *   GET  /v1/moodboards/:id/generations/prompt?projectId=&framing=   the exact words that would be sent, free
- *   POST /v1/moodboards/:id/generations?projectId=   {framing}        the image service draws ONE picture, and
- *                                                                     answers it with the board's count (`generatedTotal`)
+ *   GET  /v1/moodboards/:id/generations/prompt?projectId=&framing=   the points and the exact words, free
+ *   POST /v1/moodboards/:id/generations?projectId=   {framing, points?}
+ *                                                    the image service draws ONE picture, and answers it with the
+ *                                                    board's count (`generatedTotal`)
  *
  * THE PROMPT is built here, on the server, by `buildBoardPrompt` from the board's notes as they are in THIS
- * transaction — never accepted from the browser — so the words a person previews, the words sent and the words kept
- * on the receipt are one text. No model writes or rewrites it.
+ * transaction — never accepted whole from the browser — so the words a person previews, the words sent and the words
+ * kept on the receipt are one text. No model writes or rewrites it.
+ *
+ * POINTS A PERSON CHANGED (sir, 20 December; 0239). Each note line is a point, and a person may send their own words
+ * for some of them: `points: [{key, text}]`, by the point's key (`note:<picture>`, `change:<picture>`, `pin:<pin>`).
+ * They are checked before anything is spent (a list, at most POINT_EDITS_MAX, each once, cleaned, neither empty nor
+ * past POINT_MAX, every key one of the points sent, and the whole still inside what the service reads) and built
+ * through the same template, so the fixed words around them cannot be removed. Which points were changed is kept on
+ * the board's record (`points_changed`) and said under the picture.
  *
  * ONE PICTURE A REQUEST. A click that asks for two makes two requests, one per framing, so each transaction holds
  * one call to the image service and a failure on the second keeps the first. A second click on the same board while
@@ -21,7 +29,8 @@
  * picture with an `image_generations` receipt (model, size, exact prompt, tokens, cost), then this board's record,
  * then the wallet pays if it was what allowed the picture. The record's trigger marks the bytes reference-only.
  *
- * EVERY FAILURE SAYS WHY. Nothing to draw 400; a viewer or guest 403; no such board in this project 404; busy 409;
+ * EVERY FAILURE SAYS WHY. Nothing to draw 400; changed points that cannot be sent 400 (409 when the board's notes
+ * changed under them), naming the point by its key; a viewer or guest 403; no such board in this project 404; busy 409;
  * the plan's pictures used up and no credits 402; the safety system declined 422; the service failed 502, in a fixed
  * sentence from its status; no image service set up, or its key refused, 503; the production archived 409, before
  * anything is spent. The service's own words are the platform's, not a studio's: they go to the server's log. Both switches (`aiImages`, and `aiBoardImages` under it) are app.ts's hook: off answers 503 before this
@@ -34,8 +43,9 @@ import type { FastifyInstance } from 'fastify';
 import { ARCHIVED_SENTENCE, type OrgRouteWrapper } from '../app.js';
 import { generationGate, payForImage } from '../billing/wallet.js';
 import {
-  BOARD_PROMPT_MAX, buildBoardPrompt, FRAMING_WORDS, FRAMINGS, isFraming, NotesTooLong, NothingToDraw,
-  type BoardPicture, type Framing,
+  BOARD_PROMPT_MAX, buildBoardPrompt, FRAMING_WORDS, FRAMINGS, isFraming, NotesTooLong, NothingToDraw, POINT_MAX,
+  PointsRefused, promptFrame, readPointEdits,
+  type BoardPicture, type Framing, type PointEdit,
 } from '../images/board-prompt.js';
 import { imageProviderFor, imageServiceStatus, type ImageServiceStatus } from '../images/image-provider.js';
 import { extensionFor, pictureSize } from '../images/picture-type.js';
@@ -102,7 +112,19 @@ export function readFraming(raw: unknown): Framing | null {
 
 interface GeneratedRow {
   moodboard_id: string; generation_id: string; file_id: string; model: string; prompt: string; created_at: Date;
-  framing: string; notes_used: number; notes_omitted: number; notes_repeated: number; cost_usd: string | null;
+  framing: string; notes_used: number; notes_omitted: number; notes_repeated: number; points_changed: number; cost_usd: string | null;
+}
+
+/**
+ * A refused set of changed points, as the answer carries it: the code, the sentence, and the point's key when it is
+ * one point, so the screen can mark that point by identity. 409 when the board's notes moved under the points; 400
+ * for everything the request itself got wrong.
+ */
+function pointsRefusal(error: PointsRefused): { status: 400 | 409; body: { error: string; message: string; point?: string } } {
+  return {
+    status: error.code === 'point_not_on_board' ? 409 : 400,
+    body: { error: error.code, message: error.message, ...(error.key === null ? {} : { point: error.key }) },
+  };
 }
 
 export interface GeneratedPicture {
@@ -119,6 +141,8 @@ export interface GeneratedPicture {
   notesUsed: number;
   notesOmitted: number;
   notesRepeated: number;
+  /** How many of the points a person changed before it was drawn (0239). */
+  pointsChanged: number;
   costUsd: number | null;
 }
 
@@ -134,11 +158,13 @@ const pictureJson = (r: GeneratedRow): GeneratedPicture => ({
   notesUsed: r.notes_used,
   notesOmitted: r.notes_omitted,
   notesRepeated: r.notes_repeated,
+  pointsChanged: r.points_changed,
   costUsd: r.cost_usd === null ? null : Number(r.cost_usd),
 });
 
 const GENERATED_COLUMNS = `mg.moodboard_id, g.id as generation_id, g.file_id, g.model, g.prompt, mg.created_at, mg.framing,
-  jsonb_array_length(mg.notes_used)::int as notes_used, mg.notes_omitted, mg.notes_repeated, g.cost_usd::text as cost_usd`;
+  jsonb_array_length(mg.notes_used)::int as notes_used, mg.notes_omitted, mg.notes_repeated,
+  jsonb_array_length(mg.points_changed)::int as points_changed, g.cost_usd::text as cost_usd`;
 
 /**
  * Each board's newest generated pictures (at most GENERATED_SHOWN, newest first by time then id) and how many it
@@ -189,7 +215,9 @@ export function registerMoodboardGenerations(app: FastifyInstance, orgRoute: Org
       const built = buildBoardPrompt(await boardPictures(tx, boardId), framing, { maxChars });
       return {
         prompt: built.prompt, framing: built.framing, framingLabel: FRAMING_WORDS[built.framing],
-        lines: built.lines, omitted: built.omitted, repeated: built.repeated, imageService: service,
+        // Each line is a point a person may change, by its key; `frame` is the fixed words around them, as sent.
+        lines: built.lines, frame: promptFrame(built.framing), pointMax: POINT_MAX,
+        omitted: built.omitted, repeated: built.repeated, imageService: service,
       };
     } catch (error) {
       if (error instanceof NothingToDraw) return { prompt: null, reason: 'nothing_to_draw', message: NOTHING_TO_DRAW, imageService: service };
@@ -215,10 +243,20 @@ export function registerMoodboardGenerations(app: FastifyInstance, orgRoute: Org
       select archived_at is not null as archived from projects where id = ${board.project_id}::uuid`;
     if (production?.archived === true) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
     const body = (typeof request.body === 'object' && request.body !== null && !Array.isArray(request.body) ? request.body : {}) as Record<string, unknown>;
-    const unknown = Object.keys(body).filter((k) => k !== 'framing');
+    const unknown = Object.keys(body).filter((k) => k !== 'framing' && k !== 'points');
     if (unknown.length > 0) return reply.code(400).send({ error: `unknown field(s): ${unknown.join(', ')}` });
     const framing = readFraming(body['framing'] ?? 'whole');
     if (framing === null) return reply.code(400).send({ error: `framing must be one of ${FRAMINGS.join(', ')}` });
+    // A person's words for some points: their shape is checked here, before anything is read or spent; that each is
+    // one of the board's points, below, once the notes are read.
+    let edits: PointEdit[];
+    try {
+      edits = readPointEdits(body['points']);
+    } catch (error) {
+      if (!(error instanceof PointsRefused)) throw error;
+      const refused = pointsRefusal(error);
+      return reply.code(refused.status).send(refused.body);
+    }
 
     // ONE CLICK AT A TIME PER BOARD. Never waits.
     const [lock] = await tx<{ locked: boolean }[]>`
@@ -237,8 +275,12 @@ export function registerMoodboardGenerations(app: FastifyInstance, orgRoute: Org
 
     let built;
     try {
-      built = buildBoardPrompt(await boardPictures(tx, boardId), framing, { maxChars: provider.maxPromptChars });
+      built = buildBoardPrompt(await boardPictures(tx, boardId), framing, { maxChars: provider.maxPromptChars, edits });
     } catch (error) {
+      if (error instanceof PointsRefused) {
+        const refused = pointsRefusal(error);
+        return reply.code(refused.status).send(refused.body);
+      }
       if (error instanceof NothingToDraw) return reply.code(400).send({ error: 'nothing_to_draw', message: NOTHING_TO_DRAW });
       if (error instanceof NotesTooLong) {
         return reply.code(400).send({ error: 'notes_too_long', message: `The first note on this board is longer than the ${error.limit.toLocaleString('en-IN')} characters the image service reads. Shorten it.` });
@@ -252,7 +294,7 @@ export function registerMoodboardGenerations(app: FastifyInstance, orgRoute: Org
 
     const outcome = await provider.draw(built.prompt);
     if (outcome.kind === 'refused') {
-      return reply.code(422).send({ error: 'image_refused', message: `${outcome.reason} Nothing was kept. Change the notes and try again.` });
+      return reply.code(422).send({ error: 'image_refused', message: `${outcome.reason} Nothing was kept. Change the notes or the points and try again.` });
     }
     // The service's own words are the PLATFORM's — its account, its limits, the platform's variables — so they are
     // logged for the platform team, and the studio is told a fixed sentence (provider.ts noPictureSentence).
@@ -292,10 +334,12 @@ export function registerMoodboardGenerations(app: FastifyInstance, orgRoute: Org
       returning id`;
     if (receipt === undefined) throw new Error('image_generations insert returned no row');
     const notesUsed = built.lines.map((l) => ({ pictureId: l.pictureId, source: l.source, sourceId: l.sourceId }));
+    // Named on every insert, though 0239 gives it a default: the default is for writers that cannot change a point.
+    const pointsChanged = built.changed.map((l) => ({ pictureId: l.pictureId, source: l.source, sourceId: l.sourceId }));
     const [record] = await tx<{ id: string }[]>`
-      insert into moodboard_generations (org_id, project_id, moodboard_id, generation_id, framing, notes_used, notes_omitted, notes_repeated, created_by)
+      insert into moodboard_generations (org_id, project_id, moodboard_id, generation_id, framing, notes_used, notes_omitted, notes_repeated, points_changed, created_by)
       values (${membership.orgId}, ${board.project_id}::uuid, ${boardId}::uuid, ${receipt.id}::uuid, ${framing}, ${tx.json(notesUsed)},
-              ${built.omitted}, ${built.repeated}, ${membership.userId}::uuid)
+              ${built.omitted}, ${built.repeated}, ${tx.json(pointsChanged)}, ${membership.userId}::uuid)
       returning id`;
     if (record === undefined) throw new Error('moodboard_generations insert returned no row');
     const walletLeft = await payForImage(tx, gate, 'A picture from a mood board’s notes');

@@ -43,7 +43,9 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 
 import { ARCHIVED_SENTENCE, type OrgRouteWrapper } from '../app.js';
+import { headingLabelOf } from '../breakdown/heading-correction.js';
 import { breakdownKeyOf } from '../breakdown/keys.js';
+import type { HeadingCorrection } from '../breakdown/types.js';
 import { UUID, unknownFields } from '../library.js';
 import { enqueueMail, mailLabel, type MailStatus } from '../mail/outbox.js';
 import { layout } from '../mail/templates/layout.js';
@@ -124,6 +126,11 @@ export interface DraftScene {
   slug: string;
   intExt: string | null;
   timeOfDay: string | null;
+  /** As the heading printed it, and whether the time was carried from the scene before: what a corrected time's mark says the script said. */
+  timeOfDayRaw: string | null;
+  timeOfDayInherited: boolean;
+  /** A person's correction to the heading, beside the script's `slug`/`intExt`/`timeOfDay` (✎ Edit scene); null when none. */
+  headingCorrection: HeadingCorrection | null;
   eighths: number | null;
   pageStart: number | null;
   /** Upper-cased cues; `present` false for a voice the scene only hears. */
@@ -138,11 +145,17 @@ export interface DraftScene {
  * Its label used to be the empty string — which 0151's schedule_event_scenes_label_usable refuses, so picking it for a
  * shoot day answered 500, and the picker showed a blank row. It says what it is instead, with its page.
  */
-export function sceneLabel(s: { displayNumber: string | null; slug: string; pageStart: number | null }, slugRepeats: boolean): string {
+export function sceneLabel(
+  s: { displayNumber: string | null; slug: string; pageStart: number | null; headingCorrection?: HeadingCorrection | null },
+  slugRepeats: boolean,
+): string {
   const numbered = s.displayNumber !== null && s.displayNumber.trim() !== '' ? `Sc ${s.displayNumber} · ` : '';
   const headed = s.slug.trim() !== '';
   const page = numbered === '' && (slugRepeats || !headed) && s.pageStart !== null ? ` · page ${s.pageStart}` : '';
-  return `${numbered}${headed ? s.slug : 'No scene heading'}${page}`.slice(0, 200);
+  // A heading a person corrected is named by the corrected heading and SAYS it is corrected (`headingLabelOf`): a
+  // label is read on a call sheet and in an actor's email, where there is no mark but the words.
+  const heading = headingLabelOf({ slug: s.slug, headingCorrection: s.headingCorrection ?? null });
+  return `${numbered}${headed ? heading : 'No scene heading'}${page}`.slice(0, 200);
 }
 
 /**
@@ -159,8 +172,9 @@ export async function draftScenesOf(tx: OrgTx, projectId: string): Promise<{
     order by created_at desc, id desc limit 1`;
   if (script === undefined) return { script: null, scenes: [], unkeyed: 0 };
   const { scenes } = await loadBreakdown(tx, script.id);
+  // Counted on the heading the label SHOWS — a corrected one is a different line from the script's.
   const slugCount = new Map<string, number>();
-  for (const s of scenes) slugCount.set(s.slug, (slugCount.get(s.slug) ?? 0) + 1);
+  for (const s of scenes) slugCount.set(headingLabelOf(s), (slugCount.get(headingLabelOf(s)) ?? 0) + 1);
   const out: DraftScene[] = [];
   let unkeyed = 0;
   for (const s of scenes) {
@@ -172,9 +186,10 @@ export async function draftScenesOf(tx: OrgTx, projectId: string): Promise<{
       cast.set(cue, (cast.get(cue) ?? false) || c.physicallyPresent);
     }
     out.push({
-      key, label: sceneLabel(s, (slugCount.get(s.slug) ?? 0) > 1),
+      key, label: sceneLabel(s, (slugCount.get(headingLabelOf(s)) ?? 0) > 1),
       displayNumber: s.displayNumber === '' ? null : s.displayNumber, slug: s.slug,
-      intExt: s.intExt, timeOfDay: s.timeOfDay, eighths: s.eighths, pageStart: s.pageStart,
+      intExt: s.intExt, timeOfDay: s.timeOfDay, timeOfDayRaw: s.timeOfDayRaw, timeOfDayInherited: s.timeOfDayInherited,
+      headingCorrection: s.headingCorrection, eighths: s.eighths, pageStart: s.pageStart,
       cast: [...cast].map(([cue, present]) => ({ cue, present })),
     });
   }
@@ -411,6 +426,10 @@ export interface CallSheetOut {
   scenes: {
     key: string; label: string; resolved: boolean; displayNumber: string | null; slug: string | null; intExt: string | null;
     timeOfDay: string | null; eighths: number | null; pageStart: number | null;
+    /** A person's correction beside the script's `slug`/`intExt`/`timeOfDay`; null when none or the scene is gone. */
+    headingCorrection: HeadingCorrection | null;
+    timeOfDayRaw: string | null;
+    timeOfDayInherited: boolean;
   }[];
   /** Characters physically in at least one of the day's scenes, by the parser's cues. */
   cast: CastRow[];
@@ -458,6 +477,7 @@ async function deriveSheet(tx: OrgTx, eventId: string, mailConfigured: boolean):
     return {
       key: s.key, label: d?.label ?? s.label, resolved: d !== undefined, displayNumber: d?.displayNumber ?? null, slug: d?.slug ?? null,
       intExt: d?.intExt ?? null, timeOfDay: d?.timeOfDay ?? null, eighths: d?.eighths ?? null, pageStart: d?.pageStart ?? null,
+      headingCorrection: d?.headingCorrection ?? null, timeOfDayRaw: d?.timeOfDayRaw ?? null, timeOfDayInherited: d?.timeOfDayInherited ?? false,
     };
   });
 

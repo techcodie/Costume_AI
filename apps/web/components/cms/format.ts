@@ -108,3 +108,5 @@ export function by<T>(a: readonly T[], f: (x: T) => string): Record<string, numb
 
 /** The percentage he prints, guarded: a share of nothing is 0, never NaN. */
 export const pct = (part: number, whole: number): number => (whole > 0 ? Math.round((part / whole) * 100) : 0);
+/** A share as words for a figure: a dash when there is nothing to take a share of, never a "0%" that was never measured. */
+export const pctText = (part: number, whole: number): string => (whole > 0 ? `${pct(part, whole)}%` : '—');

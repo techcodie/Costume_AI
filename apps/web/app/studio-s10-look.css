@@ -250,6 +250,17 @@
 .s10l-wd-name{font:600 12px var(--s10l-fb)}
 .s10l-wd-why{font:400 10.5px var(--s10l-fm);color:var(--s10l-mut)}
 .s10l-wd-err{color:var(--s10l-red)}
+/* A garment's prompt, point by point (sir, 20 Dec; 0239): a quiet link under Draw, and a full-width panel under the list. */
+.s10l-wd-pts{border:0;background:none;padding:2px 0;font:500 11px var(--s10l-fm);color:var(--s10l-ink);text-decoration:underline;text-underline-offset:2px;cursor:pointer;text-align:left}
+.s10l-wd-pts:hover{color:var(--s10l-red)}
+.s10l-wd-changed{font:500 10.5px var(--s10l-fm);color:var(--s10l-red)}
+.s10l-wd-points{margin-top:12px;padding:12px 14px;border-radius:14px;background:var(--s10l-bx);box-shadow:inset 0 0 0 1.5px var(--s10l-bx2)}
+.s10l-wd-pointlist{margin-top:10px}
+.s10l-wd-pointlist .prompt-points__text{background:#fff}
+.s10l-wd-points-go{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:10px}
+.s10l-wd-points-go .s10l-note{margin:0}
+/* On a phone the profile card stacks: the face beside the name, then the brief and its garments at full width, so a garment's points are not squeezed into the 1fr beside a photo column. */
+@media(max-width:480px){.s10l-pf{grid-template-columns:minmax(0,1fr);gap:12px}.s10l-who{display:grid;grid-template-columns:72px minmax(0,1fr);column-gap:12px;align-items:center}.s10l-who img,.s10l-who .s10l-mono{width:72px;height:96px;grid-row:span 3}.s10l-who h3{margin:0}}
 
 @media (prefers-reduced-motion: reduce){
   .s10l *,.s10l *::before,.s10l *::after{animation:none!important;transition:none!important}

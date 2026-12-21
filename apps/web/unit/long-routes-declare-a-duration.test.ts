@@ -47,6 +47,8 @@ const LONG_RUNNING = [
   'moodboards/[id]/images/[imageId]/edits',
   // Sir's Video Analysis: its analysis, speaker estimate and script runs go through this one catch-all.
   'video-analyses/[[...rest]]',
+  // Sir's 20 December natural voice: OpenAI reads a piece of an answer aloud, inline.
+  'speech',
 ] as const;
 
 describe('long-running proxy routes declare a duration', () => {

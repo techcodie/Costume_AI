@@ -78,6 +78,11 @@ export interface DocumentProvenance {
   scenesWithCast: number;
   addedByHand: number;
   mergedByHand: number;
+  /**
+   * Scenes whose heading a person corrected. Absent from a version made before
+   * corrections existed — and such a version has none, so it reads as 0.
+   */
+  headingsCorrected?: number;
   storyDays: { observed: number; assumed: number; chosen: number; none: number };
   taggedElements: number;
   taggedScenes: number;
@@ -292,6 +297,29 @@ export function sentToWords(s: Pick<ApprovalSummary, 'to' | 'links'>, now: numbe
   return [...people, ...links].join(', ');
 }
 
+/**
+ * WHO A VERSION WENT TO, WITH THE TIMES: one entry per person, then per director's link, as the document prints
+ * them (the HTML joins them with "; ", and so does the PDF). `id` is the person's or the link's, so the page can
+ * mark each entry by identity.
+ */
+export function recipientEntries(s: Pick<DocumentSummary, 'to' | 'links'>): { kind: 'person' | 'link'; id: string; text: string }[] {
+  return [
+    ...s.to.map((t) => ({
+      kind: 'person' as const, id: t.userId,
+      text: `${t.name}${t.firstOpenedAt === null ? ' (not opened yet)' : ` (opened ${utcDateTime(t.firstOpenedAt)})`}`,
+    })),
+    ...s.links.map((l) => ({
+      kind: 'link' as const, id: l.id,
+      text: `${l.name}, by link${l.firstOpenedAt === null ? ' (not opened yet)' : ` (opened ${utcDateTime(l.firstOpenedAt)})`}${l.revokedAt === null ? '' : ` (withdrawn ${utcDateTime(l.revokedAt)})`}`,
+    })),
+  ];
+}
+
+/** Said when a send names nobody: a record gone missing, never filled in (a send names at least one, checkSend). */
+export const NOBODY_RECORDED = 'nobody is recorded';
+/** A director's link is told of itself only, so the list says it is not everyone the version went to. */
+export const LINK_ONLY_LISTED = ' — only this link is listed here, not anyone else it was sent to';
+
 /** The newest decision by time, then id — never by the order the list arrived in. */
 export function newestDecision(decisions: readonly ApprovalDecision[]): ApprovalDecision | null {
   let newest: ApprovalDecision | null = null;
@@ -338,6 +366,7 @@ export function provenanceGroups(p: DocumentProvenance): { key: 'parser' | 'peop
       title: 'Decided by people on this production',
       lines: [
         `Scenes added by hand: ${p.addedByHand}; made by merging scenes by hand: ${p.mergedByHand}; the numbers these carry are ours, not the script’s`,
+        `Scene headings corrected by hand: ${of(p.headingsCorrected ?? 0, p.scenes)} scenes; the script’s own words are printed beside each`,
         `Story days set by a person: ${of(days.chosen, p.scenes)} scenes`,
         `Breakdown elements tagged by people: ${p.taggedElements}, in ${of(p.taggedScenes, p.scenes)} scenes`,
         `Garment attributes chosen by a designer: ${p.chosenAttributes}; condition states built: ${p.states}`,

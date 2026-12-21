@@ -4,6 +4,15 @@
  * nothing else, so what a card can say is decided here and tested here.
  */
 
+/**
+ * The budget's tier for a character, in the words the cards print it in: the
+ * Characters page and Scene Studio's Characters tab both read this, so a
+ * principal is "Lead" on both. `group` is a name only a person added.
+ */
+export const STANDING_WORD: Readonly<Record<string, string>> = {
+  principal: 'Lead', supporting: 'Supporting', incidental: 'Incidental', group: 'Added by hand',
+};
+
 /** His own words for a character nobody has typed a number for. */
 export const NO_PHONE = 'No phone yet';
 

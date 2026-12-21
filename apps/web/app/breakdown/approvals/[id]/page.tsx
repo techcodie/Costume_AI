@@ -89,6 +89,7 @@ export default async function BreakdownApprovalPage({ params }: { params: Promis
       doc={doc}
       nav={back}
       newerHref={one.summary.newer === null ? null : `/breakdown/approvals/${one.summary.newer.id}`}
+      pdfHref={`/api/breakdown-approval-pdf/${encodeURIComponent(one.summary.id)}`}
     />
   );
 }

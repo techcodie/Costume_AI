@@ -18,7 +18,7 @@ import { Btn, Empty, Note } from '../bits';
 import { cx } from '../format';
 import { ConfirmBox, FormModal, Modal, useLayer } from '../layer';
 import { STARTERS } from '../marketing/email-blocks';
-import { handOver, presetOf, sample, type CampaignType, type Template } from '../marketing/model';
+import { handOver, presetOf, previewHtml, type CampaignType, type Template } from '../marketing/model';
 
 const KIND: Record<string, string> = { newsletter: 'newsletter', promo: 'promo', welcome: 'welcome' };
 
@@ -75,7 +75,7 @@ export function MarketingTemplates(): React.ReactElement {
         <div className={cx('mkcards t')}>
           {tpls.map((t) => (
             <div key={t.id} className={cx('mkcard')} data-testid="mk-tpl-card" data-tpl={t.id}>
-              <div className={cx('mkthumb')}><iframe title={`${t.name}, small preview`} sandbox="" tabIndex={-1} srcDoc={sample(t.html)} /></div>
+              <div className={cx('mkthumb')}><iframe title={`${t.name}, small preview`} sandbox="" tabIndex={-1} srcDoc={previewHtml(t.html)} /></div>
               <b>{t.name}</b>
               <small style={{ display: 'block', color: '#999', margin: '2px 0 8px' }}>{KIND[t.kind] ?? t.kind}{t.design !== null ? ' · designed' : ''}</small>
               <div className={cx('row')} style={{ gap: 6, flexWrap: 'wrap' }}>
@@ -85,7 +85,7 @@ export function MarketingTemplates(): React.ReactElement {
                   : <Btn c="g sm" onClick={() => open(<ConfirmBox label="Start design"
                       msg="This template was written as HTML, so the designer cannot edit it block by block. Start a new design from a similar layout?"
                       onYes={async () => { design(t.kind === 'promo' ? 'promo' : t.kind === 'welcome' ? 'welcome' : 'news', { name: `${t.name} (designed)` }); return null; }} />)}>Open in designer</Btn>}
-                <Btn c="g sm" onClick={() => open(<Modal title={t.name} sub={t.kind}><iframe title={t.name} className={cx('mkfr')} sandbox="" srcDoc={sample(t.html)} /></Modal>)}>View</Btn>
+                <Btn c="g sm" onClick={() => open(<Modal title={t.name} sub={t.kind}><iframe title={t.name} className={cx('mkfr')} sandbox="" srcDoc={previewHtml(t.html)} /></Modal>)}>View</Btn>
                 <Btn c="g sm" onClick={() => open(<ConfirmBox msg={`Delete the template "${t.name}"? Campaigns made from it keep their email.`} label="Delete"
                   onYes={async () => {
                     const r = await send(`/api/admin/cms/marketing/templates/${t.id}`, 'DELETE');

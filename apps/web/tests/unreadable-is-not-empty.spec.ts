@@ -78,6 +78,19 @@ interface Unreadable {
    * production-houses.spec.ts; this generalises it.
    */
   empty?: string;
+  /**
+   * The path of the page's own list read, where it makes that read in the
+   * BROWSER after the page has loaded its script.
+   *
+   * The 30 s below then starts only once that read has been ANSWERED, and the
+   * answer is asserted to be a failure. Before this, the clock started at the
+   * navigation: with every page of this walk opening at once on a loaded
+   * machine, /tailor-requests asked for its list 71 s after the outage began
+   * (21 Dec), got its 500, and the test had already given up. The page was not
+   * wrong; the clock measured the machine. What remains possible is only the
+   * defect itself: a failed answer the page does not report.
+   */
+  read?: string;
 }
 
 const PAGES: readonly Unreadable[] = [
@@ -145,7 +158,7 @@ const PAGES: readonly Unreadable[] = [
   { route: '/scene/flow', marker: 'api-unreachable', empty: 'flow-no-script' },
   /* Every send to a workshop, read on the CLIENT (Update 3, Prompt 3b): a failed
      read must not become "no requests yet". */
-  { route: '/tailor-requests?tab=requests', marker: 'trq-failed', empty: 'trq-empty' },
+  { route: '/tailor-requests?tab=requests', marker: 'trq-failed', empty: 'trq-empty', read: '/api/tailor-requests' },
 ] as const;
 
 /**
@@ -255,10 +268,10 @@ test.describe('an unreadable list is not an empty one', () => {
 
     await setConnections(false);
     try {
-      await Promise.all(pages.map(async ({ route, marker, empty }) => {
+      await Promise.all(pages.map(async ({ route, marker, empty, read }) => {
         const routePage = await context.newPage();
         try {
-          await expectUnreadablePage(routePage, route, marker, empty);
+          await expectUnreadablePage(routePage, route, marker, empty, read);
         } finally {
           await routePage.close();
         }
@@ -295,8 +308,20 @@ async function expectUnreadablePage(
   route: string,
   marker: string,
   empty: string | undefined,
+  read?: string,
 ): Promise<void> {
+  /* Listened for BEFORE the navigation, so an answer that comes quickly is not
+     missed. The page's own budget (600 s) bounds the wait. */
+  const answered = read === undefined ? null
+    : page.waitForResponse((r) => new URL(r.url()).pathname === read, { timeout: 0 });
+  // Marked handled: if the navigation throws, the page closes and this rejects unawaited.
+  void answered?.catch(() => undefined);
   await page.goto(route);
+  if (answered !== null) {
+    const r = await answered;
+    expect(r.ok(), `${route}: its own read ${read} must FAIL while the database is down (it answered ${r.status()})`)
+      .toBe(false);
+  }
   await expect(
     page.getByTestId(marker),
     `${route} must say the read failed, not that there is nothing to show`,

@@ -39,7 +39,13 @@ import { SectionTabs } from './SectionTabs';
 import { ApiUnreachable, NoSession } from './StatePanels';
 
 const TITLE = <>Team <em>hierarchy</em></>;
-const BACK = { name: 'Team hierarchy', href: '/designer/hierarchy' };
+/*
+ * The trail is Designer House, whose tabs hold every production's hierarchy. "Team hierarchy" is passed as the item
+ * so the shell does not fall back to the side menu's "Designer House · Team hierarchy"; the breadcrumb leaves it out
+ * because the head line says it, and the hero names the production (named once, the client, 20 December).
+ */
+const BACK = { name: 'Designer House', href: '/designer' };
+const HERE = 'Team hierarchy';
 
 /** The team kept for the production, counted; null when it could not be read. */
 async function teamCount(session: Session, projectId: string): Promise<number | null> {
@@ -101,7 +107,7 @@ export async function HierarchyWorkspace({ projectId, tab }: { projectId: string
   const loaded = await loadProject(session, projectId);
   if (!loaded.ok) {
     return (
-      <PageShell active="designer-hierarchy" title={TITLE} crumb={loaded.status === 404 ? 'Not found' : 'Could not be read'} section={BACK}>
+      <PageShell active="designer-hierarchy" title={TITLE} crumb={loaded.status === 404 ? 'Not found' : 'Could not be read'} section={BACK} item={HERE}>
         {loaded.status === 404 ? (
           <section className="panel panel--empty" data-testid="hierarchy-not-found">
             <div className="panel__eyebrow">NOT FOUND</div>
@@ -136,12 +142,13 @@ export async function HierarchyWorkspace({ projectId, tab }: { projectId: string
   else body = <ChatTab session={session} project={p} />;
 
   return (
-    <PageShell active="designer-hierarchy" title={TITLE} crumb="Team hierarchy" section={BACK} item={p.title}>
+    /* Named once (the client, 20 December): the head line says Team hierarchy and the hero names the production, so
+       the head line's note says what is here rather than the title again, and no crumb repeats the hero's name. */
+    <PageShell active="designer-hierarchy" title={TITLE} crumb="One production's team, scenes, looks, reviews, script and chat" section={BACK} item={HERE}>
       <div className="hws" data-testid="hierarchy-workspace" data-project={p.id} data-tab={tab}>
         <section className="hws__head">
           <ProjectPoster title={p.title} cover={p.coverUrl} size="lg" type={p.contentType} />
           <div className="hws__title">
-            <span className="hws__kicker">Team hierarchy</span>
             <h2 className="hws__name" data-testid="hierarchy-title">{p.title}</h2>
             <div className="hws__badges">
               {p.contentLabel === null ? null : <span className="prj__tag">{p.contentLabel}</span>}

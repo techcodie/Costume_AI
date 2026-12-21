@@ -134,7 +134,7 @@ export function SizeUniverse(): React.ReactElement {
                 {voc.countries.map((x) => (
                   <button data-w-view key={x.code} type="button" className={`hb-chip hb-chipb${country === x.code ? ' hb-on' : ''}`} style={{ padding: '6px 12px', fontSize: 12 }}
                     aria-pressed={country === x.code} onClick={() => setCountry(x.code)} data-testid="hb-size-country" data-country={x.code}>
-                    <b className="hb-mono" style={{ fontSize: 10, marginRight: 6, opacity: 0.7 }}>{x.mark}</b>{x.name}</button>
+                    <b className="hb-mono" style={{ fontSize: 10, marginRight: 6 }}>{x.mark}</b>{x.name}</button>
                 ))}
               </div>
               <div className="hb-row" style={{ marginBottom: 12, flexWrap: 'wrap' }}>

@@ -18,8 +18,8 @@ import { Icon } from '../icons';
  */
 export function PageBar({ t }: { t: string }): React.ReactElement {
   return (
-    <div className={cx('row')} style={{ marginBottom: 12, gap: 10 }}>
-      <Link className={cx('btn vi')} href={`/admin/pages/open?title=${encodeURIComponent(t)}`} data-testid="cms-page-bar">
+    <div className={cx('row')} style={{ marginBottom: 12, gap: 10, flexWrap: 'wrap' }}>
+      <Link className={cx('btn vi')} href={`/admin/pages/open?title=${encodeURIComponent(t)}`} style={{ whiteSpace: 'normal' }} data-testid="cms-page-bar">
         <Icon n="pen" s={13} /> Edit &ldquo;{t}&rdquo; page content
       </Link>
       <span className={cx('sub')}>Text and images visitors see on this page.</span>

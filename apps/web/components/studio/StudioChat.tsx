@@ -26,11 +26,13 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 
 import { HELPER_ASK_EVENT } from '../../lib/actions';
+import { useFeatures } from '../../lib/features';
 import { intentOf } from '../../lib/ask';
 import { ATTACH_ACCEPT, fileReadLine, fillBot, formatBytes, pageMark, safeHref, withType } from '../../lib/assistant-chat';
 import type { AssistantMessages } from '../../lib/assistant-contract';
 import { mediaLine, sourceMark } from '../../lib/assistant-media';
 import type { CareContacts } from '../../lib/care';
+import { STUDIO_CHAT_EVENT } from '../../lib/studio-chat-event';
 import { heard, hearingProblem, recognitionCtor, type Recognition } from '../../lib/speech';
 import { useAskTurns } from '../../lib/use-ask';
 import { useAssistant, type ChatEntry, type ShownReply } from '../../lib/useAssistant';
@@ -45,8 +47,9 @@ import { StudioIcon, WhatsAppIcon } from './StudioIcon';
 /* His `CHIPS`, asked of the helper word for word — the corner's chips while the assistant is off. */
 const CHIPS: readonly [string, StudioIconName][] = [['Pricing & credits', 'calc'], ['Image generation', 'image'], ['Closet & looks', 'shirt'], ['Team & storage', 'users'], ['Find a tailor', 'send'], ['Book a demo', 'cal']];
 
-/** Opens the corner from anywhere — his Support panel's "Chat with us". */
-export const STUDIO_CHAT_EVENT = 'studio:chat';
+/* Opens the corner from anywhere — his Support panel's "Chat with us". Defined in lib/, so the frame can send it
+   without loading this file (LazyStudioChat.tsx). */
+export { STUDIO_CHAT_EVENT };
 
 /** A link the corner draws: inside the app by the router, anywhere else in a new tab, and never an unsafe address. */
 function Go({ href, className, testId, children }: { href: string; className?: string; testId: string; children: React.ReactNode }): React.ReactElement {
@@ -162,7 +165,10 @@ export function StudioChat({ page, pageName, me, care }: {
   const titleId = useId();
   const { turns, ask: askHelper } = useAskTurns(page);
   const assistant = useAssistant(path, () => typed.current.trim() !== '' || talking.current);
-  const talk = useTalk(assistant.ask);
+  const features = useFeatures();
+  /* The natural voice (feature.aiVoice, off to start): for a signed-in member only — a visitor has no session and a
+     guest is refused it, so either would only hear the fallback line. */
+  const talk = useTalk(assistant.ask, { serverVoice: me !== null && features.aiVoice === true });
   /* Null: the helper, as before — for a member, while the assistant is off, its library is empty, or its settings
      could not be read. */
   const on = assistant.read.status === 'on' ? assistant.read : null;

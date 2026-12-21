@@ -41,7 +41,10 @@
 import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
+import { headingLabelOf } from '../breakdown/heading-correction.js';
+import type { HeadingCorrection } from '../breakdown/types.js';
 import type { OrgTx } from '../org-context.js';
+import { headingCorrectionsOf } from '../scene-dto.js';
 import {
   ENTITY_SOURCES, SCENE_KEY, UUID, isEntityKey, readEntity, refColumns, type EntityKey, type EntitySource,
 } from '../entities.js';
@@ -111,13 +114,19 @@ async function searchScenes(tx: OrgTx, projectId: string, q: string): Promise<Se
        or t.slug ilike ${`%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`}
     order by (lower(coalesce(t.display_number, '#' || (t.scene_index + 1)::text)) in (${number}, ${`#${number}`})) desc, t.scene_index asc
     limit ${SEARCH_LIMIT}`;
+  // A heading a person corrected (✎ Edit scene), by the key each row derives: the result names it corrected.
+  const corrections = new Map<string, HeadingCorrection>();
+  for (const scriptId of new Set(rows.map((r) => r.script_id))) {
+    for (const [key, c] of await headingCorrectionsOf(tx, scriptId)) corrections.set(key, c);
+  }
   return rows.map((r) => {
     const printed = r.display_number !== null && r.display_number !== '' ? r.display_number : null;
     const missing = printed === null && r.script_numbers_scenes;
+    const heading = headingLabelOf({ slug: r.slug, headingCorrection: corrections.get(`p:${r.fingerprint}`) ?? null });
     return {
       kind: 'scene' as const,
       id: `p:${r.fingerprint}`,
-      label: `${printed ?? (missing ? 'no number' : `#${r.scene_index + 1}`)} · ${r.slug}`,
+      label: `${printed ?? (missing ? 'no number' : `#${r.scene_index + 1}`)} · ${heading}`,
       parent: r.script_id,
       detail: printed !== null ? 'Scene' : missing ? 'Scene · the script prints no number for it' : 'Scene · number is its position',
     };

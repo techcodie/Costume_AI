@@ -19,6 +19,9 @@
  * drawn: a proposal goes to one production house, not to lists of people. His recipients (directors, team, community, broadcast) were invented
  * names; the one recipient here is the production's house.
  */
+/* Sir's 7 December Send proposal: our glue for his frame and his stored pages, loaded wherever these are drawn. */
+import '../../app/studio-s7-proposal.css';
+
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -81,6 +84,19 @@ export function SendProposal(props: SendProposalProps): React.ReactElement {
   const openId = props.open?.production.id ?? null;
   const row = rows?.find((r) => r.projectId === openId) ?? null;
 
+  // On a phone the tab row scrolls sideways, and a page opened on Drafts showed
+  // Drafts cut off at the edge. Keep the open tab in sight, sideways only.
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = strip.current;
+    const on = box?.querySelector<HTMLElement>('[aria-selected="true"]') ?? null;
+    if (box === null || on === null) return;
+    const r = box.getBoundingClientRect();
+    const b = on.getBoundingClientRect();
+    if (b.right > r.right) box.scrollLeft += b.right - r.right + 8;
+    else if (b.left < r.left) box.scrollLeft -= r.left - b.left + 8;
+  }, [tab]);
+
   const setTab = (t: StudioTab): void => {
     setTabState(t);
     const u = new URL(window.location.href);
@@ -100,7 +116,7 @@ export function SendProposal(props: SendProposalProps): React.ReactElement {
         <h1 className="sv-sp-title">Send proposal</h1>
         <div className="sv-pr-hd">
           <div className="sv-pr-top">
-            <div className="sv-pr-tabs" role="tablist" aria-label="Send proposal">
+            <div className="sv-pr-tabs" role="tablist" aria-label="Send proposal" ref={strip}>
               {TABS.map((t) => (
                 <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={tab === t.key ? 'sv-on' : ''} onClick={() => setTab(t.key)} data-testid={`proposal-tab-${t.key}`}>
                   {t.label}

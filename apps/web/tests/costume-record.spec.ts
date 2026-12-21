@@ -197,12 +197,14 @@ test.describe('the costume record summary', () => {
       .toContainText(/colour/i);
   });
 
-  test('the prompt is editable, starts from the server\u2019s text, and is capped',
+  test('the prompt\u2019s points are editable, start from the server\u2019s text, and are capped',
     async ({ page, context }) => {
       /*
-       * The box a user edits is the text that will be SENT and STORED. It is
-       * fetched from the server rather than rebuilt here, because a second
-       * copy of the template is the one thing this feature must not have.
+       * THE POINTS A USER CHANGES are what the server builds the sent and
+       * stored prompt from (sir, 20 December; 0239). They are fetched from the
+       * server rather than rebuilt here, because a second copy of the template
+       * is the one thing this feature must not have — and the template's own
+       * words are not a point, so they cannot be edited away.
        */
       const org = await seedOrg('prompt-editor');
       await useSession(context, org);
@@ -231,33 +233,36 @@ test.describe('the costume record summary', () => {
       await expect(editor).toBeVisible();
       await editor.locator('summary').click();
 
-      const field = page.getByTestId('prompt-field');
-      await expect(field).toBeVisible();
-      // The SERVER's template, so an edit starts from what would be sent.
-      await expect(field, 'the box must be filled from the server, not left blank')
+      // The garment point, by its key — filled from the SERVER, not left blank.
+      const point = editor.locator('[data-testid="prompt-point"][data-key="garment"]');
+      const field = point.getByTestId('prompt-point-text');
+      await expect(field, 'the point must be filled from the server, not left blank')
         .toHaveValue(/Black leather belt/);
-      await expect(page.getByTestId('prompt-count')).toContainText(/generated from the record/);
+      await expect(editor).toContainText('no model wrote these points');
+      await expect(page.getByTestId('prompt-count')).toHaveText('Uses the suggested points.');
 
-      await field.fill('a hand written prompt for this belt');
-      await expect(
-        page.getByTestId('prompt-count'),
-        'once changed it must say so — the record no longer describes it',
-      ).toContainText(/edited/);
+      // Typed, more than one character, so a row that remounts per keystroke would show.
+      await field.fill('');
+      await field.pressSequentially('a hand written belt, wide');
+      await expect(field).toHaveValue('a hand written belt, wide');
+      await expect(point, 'once changed it must say so').toHaveAttribute('data-changed', 'true');
+      await expect(page.getByTestId('prompt-count')).toHaveText('Uses the 1 point you changed.');
 
-      // Back to the generated text, so an edit is reversible without a reload.
-      await page.getByTestId('prompt-reset').click();
+      // Back to the suggested words, so an edit is reversible without a reload.
+      await point.getByTestId('prompt-point-reset').click();
       await expect(field).toHaveValue(/Black leather belt/);
+      await expect(point).toHaveAttribute('data-changed', 'false');
 
       /*
-       * THE CAP STOPS THE REQUEST BEFORE IT IS MADE. The database enforces it
-       * too — a limit that lives only in a route is one the next caller does
+       * THE CAP STOPS THE REQUEST BEFORE IT IS MADE. The server refuses it
+       * too — a limit that lives only on a screen is one the next caller does
        * not have — but a user should not spend a round trip to learn it.
        */
-      await field.fill('x'.repeat(4001));
-      await expect(page.getByTestId('prompt-too-long')).toBeVisible();
+      await field.fill('x'.repeat(301));
+      await expect(point.getByTestId('prompt-point-problem')).toHaveText(/Too long by 1 character/);
       await expect(
         page.getByTestId('garment-generate'),
-        'generation must be refused while the prompt is over the cap',
+        'generation must be refused while a point is over the cap',
       ).toBeDisabled();
     });
 

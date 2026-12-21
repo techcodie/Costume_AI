@@ -14,7 +14,9 @@
  * for one production, each shown as a badge with a way back to everything.
  *
  * AS PREVIEW36 DRAWS IT (the designer's pages as preview36, 24 November 2026):
- * the section head "Tailor requests" with its one line (and here "+ New
+ * the section head's one line (its title "Tailor requests" is left out, since
+ * the page's own head line already names it: a page names itself once, the
+ * client, 20 December) (and here "+ New
  * request" at its right), the four status tiles, then the three tabs —
  * Requests · Gallery · Orders board. The Gallery is a workshop's catalogue: one
  * workshop chosen (`?vendorId=`), it shows that workshop's pieces; none chosen,
@@ -292,7 +294,6 @@ export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitl
   return (
     <div className="trq" data-testid="tailor-requests" data-phase={phase}>
       <SectionHead
-        title="Tailor requests"
         testid="trq-head"
         line={(
           <>

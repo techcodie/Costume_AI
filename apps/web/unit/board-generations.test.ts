@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  captionFor, CHOSEN_BY_THE_SERVICE, clickSummary, DEFAULT_PER_CLICK, failureOf, FRAMINGS, framingsFor, helpLine, isSample, keptTotalOf, kindBadge,
-  madeLine, madeOn, MAX_PER_CLICK, mergePictures, NO_ANSWER, notesSummary, perClickLabel, pictureNote, progressSentence, promptSummary,
-  SAMPLE_NOTE, serviceLine, shownTotal,
+  captionFor, changedPointsLine, CHOSEN_BY_THE_SERVICE, clickSummary, DEFAULT_PER_CLICK, failureOf, FRAMINGS, framingsFor, helpLine,
+  isChanged, isSample, keptTotalOf, kindBadge,
+  madeLine, madeOn, MAX_PER_CLICK, mergePictures, NO_ANSWER, notesSummary, perClickLabel, pictureNote, pointEdits, pointLabel, pointProblem,
+  progressSentence, promptSummary, SAMPLE_NOTE, serviceLine, shownTotal, tidyPoint,
   type GeneratedPicture,
 } from '../lib/board-generations';
 
@@ -131,7 +132,57 @@ describe('a picture\'s label', () => {
     expect(notesSummary(picture({}))).toBe('From 4 notes');
     expect(notesSummary(picture({ notesUsed: 1, notesOmitted: 2, notesRepeated: 1 }))).toBe('From 1 note · 2 left out (too long to send) · 1 repeated, sent once');
     expect(promptSummary({ lines: [1, 2, 3], omitted: 1, repeated: 0 }))
-      .toBe('Built from your notes — no model wrote this prompt · 3 notes used · 1 left out (too long to send)');
+      .toBe('Built from your notes — no model wrote these points · 3 notes used · 1 left out (too long to send)');
+    // How many points a person changed, said under the picture; none says nothing, and an older answer has no count.
+    expect(notesSummary(picture({ pointsChanged: 1 }))).toBe('From 4 notes · 1 changed by hand');
+    expect(notesSummary(picture({ pointsChanged: 0 }))).toBe('From 4 notes');
+    expect(notesSummary(picture({ notesUsed: 60, pointsChanged: 3, notesOmitted: 2 }))).toBe('From 60 notes · 3 changed by hand · 2 left out (too long to send)');
+  });
+});
+
+describe('points a person may change (sir, 20 December)', () => {
+  const lines = [
+    { key: 'note:a1', suggested: 'For the wedding night' },
+    { key: 'pin:p1', suggested: 'Sleeve: Add a cuff with three buttons' },
+    { key: 'change:a2', suggested: 'Higher collar' },
+  ];
+
+  it('labels each point by where its words came from — never as a model\'s', () => {
+    expect(pointLabel({ source: 'note' })).toBe('From a note');
+    expect(pointLabel({ source: 'change' })).toBe('From a “what needs to change” note');
+    expect(pointLabel({ source: 'pin' })).toBe('From a pin');
+    for (const source of ['note', 'change', 'pin'] as const) expect(pointLabel({ source })).not.toMatch(/\bAI\b|model/i);
+  });
+
+  it('a draft that only adds spaces is not a change; an untouched point is not one either', () => {
+    expect(tidyPoint('  Higher \n  collar ')).toBe('Higher collar');
+    expect(isChanged('Higher collar', undefined)).toBe(false);
+    expect(isChanged('Higher collar', ' Higher   collar ')).toBe(false);
+    expect(isChanged('Higher collar', 'Mandarin collar')).toBe(true);
+  });
+
+  it('sends only the changed points, by key, tidied, in the order the points are listed', () => {
+    const drafts = { 'change:a2': '  Mandarin   collar ', 'note:a1': 'For the wedding night', 'pin:p1': 'Sleeve: a cuff with five buttons' };
+    expect(pointEdits(lines, drafts)).toEqual([
+      { key: 'pin:p1', text: 'Sleeve: a cuff with five buttons' },
+      { key: 'change:a2', text: 'Mandarin collar' },
+    ]);
+    expect(pointEdits(lines, {})).toEqual([]);
+    // A draft for a point the board no longer has is not sent.
+    expect(pointEdits(lines, { 'note:gone': 'old words' })).toEqual([]);
+  });
+
+  it('says what is wrong with a point before it is sent: empty, or how far past the limit', () => {
+    expect(pointProblem(undefined, 500)).toBeNull();
+    expect(pointProblem('Mandarin collar', 500)).toBeNull();
+    expect(pointProblem(' \n ', 500)).toBe('This point is empty. Write what you want, or press “Back to suggested”.');
+    expect(pointProblem('x'.repeat(500), 500)).toBeNull();
+    expect(pointProblem('x'.repeat(1_612), 500)).toBe('Too long by 1,112 characters (a point holds 500).');
+  });
+
+  it('beside the button, how many changed points the click uses', () => {
+    expect(changedPointsLine(1)).toBe('Uses the 1 point you changed.');
+    expect(changedPointsLine(3)).toBe('Uses the 3 points you changed.');
   });
 });
 

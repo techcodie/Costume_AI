@@ -57,7 +57,9 @@ test('content studio: the card shows the parser’s pages; a logline is written;
   await page.goto('/content-studio');
   await expect(page.getByTestId('content-studio-count')).toHaveText('1');
   // preview36's saved-script card: its facts row, each figure on its own.
-  await expect(page.getByTestId('content-studio-head').getByRole('heading', { level: 2 })).toHaveText('Content Studio');
+  // The head keeps its line; its title repeated the page's head line, so it is left out (named once).
+  await expect(page.getByTestId('content-studio-head')).toContainText('read as an e-book');
+  await expect(page.getByTestId('content-studio-head').getByRole('heading')).toHaveCount(0);
   await expect(page.getByTestId(`studio-figures-${scriptId}`).locator('span')).toHaveText(['2 scenes', '3 pages']);
   await page.getByTestId(`logline-edit-${scriptId}`).click();
   await page.getByTestId(`logline-input-${scriptId}`).fill('A widow returns to the harbour town.');

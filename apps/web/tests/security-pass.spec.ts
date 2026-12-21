@@ -196,16 +196,20 @@ test.describe('the signed-out pages load under the policy', () => {
   }
 });
 
-test('the teacher\'s faces load from the origin the policy names', async ({ page, context }) => {
+test('the teacher\'s faces load from this site, under the policy', async ({ page, context }) => {
   const org = await seedOrg('csp-faces');
   await useSession(context, org);
   await watchViolations(page);
+  const faces: string[] = [];
+  page.on('response', (r) => { if (r.request().resourceType() === 'font') faces.push(r.url()); });
   await page.goto('/designer');
   await pageReady(page);
-  // His Antonio and Instrument Serif come from the same Google Fonts the policy already names.
-  await expect(page.locator('link[rel="stylesheet"][href*="fonts.googleapis.com"][href*="Antonio"]')).toHaveCount(1);
+  // His Antonio and Instrument Serif are this site's files (app/fonts.css): no stylesheet from Google stands before the page.
+  await expect(page.locator('link[rel="stylesheet"][href*="fonts.googleapis.com"]')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
   expect(await page.evaluate(() => document.fonts.check('700 20px "Antonio"')), 'Antonio did not load').toBe(true);
+  expect(faces.filter((u) => new URL(u).pathname.startsWith('/fonts/antonio-')), 'Antonio came from somewhere else').not.toHaveLength(0);
+  expect(faces.filter((u) => new URL(u).origin !== new URL(page.url()).origin), 'a face came from another origin').toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
 

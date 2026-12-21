@@ -84,8 +84,9 @@ test.describe('Billing, as preview36 draws it', () => {
     await pageReady(page);
 
     const head = page.getByTestId('billing-head');
-    await expect(head.getByRole('heading', { level: 2, name: 'Billing' })).toBeVisible();
+    // The head keeps its line and its action; its title repeated the page's head line, so it is left out (named once).
     await expect(head).toContainText('each tagged to a project, scene and character');
+    await expect(head.getByRole('heading')).toHaveCount(0);
 
     /* Money out: the bills, the voucher and the expenses — ₹200 + ₹1,000 + ₹65 + ₹3,400.50 = ₹4,665.50, shown to two
        significant figures — and the dollars on their own. The ₹12,600 orders are not money out: counted, they would read ₹17,000. */
@@ -177,7 +178,8 @@ test('Courier Partners: preview36\'s head, the banner, then shipments as one-lin
   await page.reload();
   await pageReady(page);
 
-  await expect(page.getByTestId('courier-head').getByRole('heading', { level: 2 })).toHaveText('Courier Partners & Tracking');
+  // Its title repeated the page's head line (Courier Partners), so the head keeps only its line (named once).
+  await expect(page.getByTestId('courier-head').getByRole('heading')).toHaveCount(0);
   await expect(page.getByTestId('courier-head')).toContainText('Manage shipments across partners and connect Shiprocket for unified tracking.');
   const row = page.locator(`[data-testid="shipping-row"][data-shipment="${shipmentId}"]`);
   await expect(row).toContainText('Greatcoat for approval');
@@ -266,7 +268,8 @@ test('Reports: the Reports Library head, and each report a card that opens where
   await signedIn(page, context, 'p36-rep');
   await page.goto('/reports');
   const head = page.getByTestId('reports-head');
-  await expect(head.getByRole('heading', { level: 2 })).toHaveText('Reports Library');
+  // The head keeps its line; its title repeated the page's head line (Reports), so it is left out (named once).
+  await expect(head.getByRole('heading')).toHaveCount(0);
   await expect(head).toContainText('Each report opens exactly where it lives.');
   const cards = page.getByTestId('report');
   await expect(cards).toHaveCount(12);

@@ -63,6 +63,7 @@ import { loadBreakdown } from '../scene-dto.js';
 import { readLog } from './store.js';
 import { storyDayState } from './story-day.js';
 import { breakdownKeyOf } from './keys.js';
+import type { HeadingCorrection } from './types.js';
 import {
   groupElements, tagsByScene, type ElementGroup, type TaggedCategory,
 } from './tags.js';
@@ -169,6 +170,11 @@ export interface ExportCostume {
  */
 export type { ElementGroup as ExportElementGroup, TaggedCategory as ExportElementCategory } from './tags.js';
 
+/** A heading correction as a document carries it: what it says, and what the script says. No author id. */
+export type ExportHeadingCorrection = Pick<
+  HeadingCorrection, 'intExt' | 'location' | 'timeOfDay' | 'heading' | 'scriptHeading'
+>;
+
 export interface ExportScene {
   id: string;
   /** `p:`/`m:`/`a:` — the identity that survives a re-parse. */
@@ -191,6 +197,15 @@ export interface ExportScene {
   /** Resolved, and whether that resolution came from the scene before. */
   timeOfDay: string | null;
   timeOfDayInherited: boolean;
+  /**
+   * A PERSON'S CORRECTION to the heading facts above, or null.
+   *
+   * The fields above stay what the script says; a sheet that prints a heading
+   * prints `heading` from here with a "corrected" mark and the script's words
+   * beside it. Optional because a version frozen before corrections existed
+   * does not carry the key — read it as null.
+   */
+  headingCorrection?: ExportHeadingCorrection | null;
   printedPageStart: string | null;
   pageStart: number;
   /**
@@ -538,6 +553,13 @@ export async function breakdownExport(
       timeOfDayRaw: s.timeOfDayRaw,
       timeOfDay: s.timeOfDay,
       timeOfDayInherited: s.timeOfDayInherited,
+      headingCorrection: s.headingCorrection === null ? null : {
+        intExt: s.headingCorrection.intExt,
+        location: s.headingCorrection.location,
+        timeOfDay: s.headingCorrection.timeOfDay,
+        heading: s.headingCorrection.heading,
+        scriptHeading: s.headingCorrection.scriptHeading,
+      },
       printedPageStart: s.printedPageStart,
       pageStart: s.pageStart ?? 0,
       pageFrom: s.printedPageStart !== null ? 'printed' : 'physical',

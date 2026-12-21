@@ -4,6 +4,7 @@
  * prints a dash, never a guess. This is the page "Share with tailor" links to.
  */
 import type { Metadata } from 'next';
+import Link from 'next/link';
 
 import { PrintButtonClient } from '../../../../app/measurements/specs/[id]/print/PrintButtonClient';
 import { SamplePrintNote, isDemoOrg, type CurrentOrg } from '../../../../components/SamplePrintNote';
@@ -27,7 +28,13 @@ export default async function SheetPrint({ searchParams }: { searchParams: Promi
   const q = await searchParams;
   const id = q.character ?? q.performer;
   if (id === undefined || !UUID.test(id) || (q.character !== undefined && q.performer !== undefined)) {
-    return <main className="print-sheet"><p data-testid="sheet-print-missing">Name one person: a character or an actor.</p></main>;
+    return (
+      <main className="print-sheet">
+        <p data-testid="sheet-print-missing">Name one person: a character or an actor.</p>
+        {/* Opened with nothing named (a bookmark, a typed address), the page offers the way to pick someone. */}
+        <p><Link href="/designer/measurements">Open the measurement library</Link> and choose a person to print their sheet.</p>
+      </main>
+    );
   }
   let sheet: Sheet | null = null;
   let orgName = 'Costume department';
@@ -37,7 +44,7 @@ export default async function SheetPrint({ searchParams }: { searchParams: Promi
       apiFetch<{ sheet?: Sheet }>(session, `/v1/measurement-sheet?${q.character !== undefined ? 'character' : 'performer'}=${id}`),
       apiFetch<CurrentOrg>(session, '/v1/orgs/current'),
     ]);
-    if (s.status === 404) return <main className="print-sheet"><p data-testid="sheet-print-missing">No such person in this organisation.</p></main>;
+    if (s.status === 404) return <main className="print-sheet"><p data-testid="sheet-print-missing">No such person in this organisation.</p><p><Link href="/designer/measurements">Open the measurement library</Link></p></main>;
     if (!s.ok) throw new Error(String(s.status));
     sheet = s.body.sheet ?? null;
     if (org.ok && org.body !== null) orgName = org.body.name;

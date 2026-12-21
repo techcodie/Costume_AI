@@ -6,7 +6,8 @@
  * through as it arrives — no buffering, no compression — so each event reaches
  * the page when the API writes it. When the stream cannot be opened the
  * status and the API's sentence pass through, and `useEvents` falls back to
- * polling.
+ * polling. An API with no live updates (no Redis) answers 204, passed on as
+ * 204: the browser closes the EventSource without an error and the page polls.
  */
 import { API_BASE } from '../../../lib/api';
 import { readSession } from '../../../lib/proxy';
@@ -27,6 +28,7 @@ export async function GET(request: Request): Promise<Response> {
   } catch {
     return Response.json({ error: 'live updates could not be reached — pages refresh every 30 seconds instead' }, { status: 503 });
   }
+  if (upstream.status === 204) return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
   if (!upstream.ok || upstream.body === null) {
     const text = await upstream.text().catch(() => '');
     return new Response(text, { status: upstream.ok ? 502 : upstream.status, headers: { 'content-type': 'application/json' } });

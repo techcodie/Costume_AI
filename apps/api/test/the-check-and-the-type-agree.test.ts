@@ -121,24 +121,45 @@ describe('the CHECK and the type agree about which kinds exist', () => {
 });
 
 describe('the CHECK and the type agree about which kinds must be authored', () => {
-  it('the author constraint names its kinds by hand — which is why this exists', async () => {
-    const definition = await definitionOf(
-      'breakdown_operations_story_day_is_authored_and_keyed',
-    );
+  /*
+   * TWO CONSTRAINTS NOW, one per family, each named for what it governs:
+   * story day (0056, 0057) and the heading correction (0241). Widening the
+   * story-day one to cover a heading correction would have worked and would
+   * have made its name false in every refusal a person reads. So the guard
+   * reads BOTH and holds their UNION to AUTHORED_KINDS — a kind governed by
+   * either is governed.
+   */
+  const AUTHOR_CONSTRAINTS = [
+    'breakdown_operations_story_day_is_authored_and_keyed',
+    'breakdown_operations_heading_is_authored_and_keyed',
+  ] as const;
+
+  /** The literals in every author constraint that ARE kinds. The rest are 'sceneKey' and regexes. */
+  async function governedKinds(): Promise<Set<string>> {
+    const kinds = new Set<string>(OPERATION_KINDS);
+    const governed = new Set<string>();
+    for (const name of AUTHOR_CONSTRAINTS) {
+      for (const v of literalsIn(await definitionOf(name))) if (kinds.has(v)) governed.add(v);
+    }
+    return governed;
+  }
+
+  it.each(AUTHOR_CONSTRAINTS)('%s names its kinds by hand — which is why this exists', async (name) => {
+    const definition = await definitionOf(name);
     expect(
       definition,
-      'the author CHECK no longer enumerates kinds. If it now derives them — a '
-      + 'prefix match, say — this guard is unnecessary and should be deleted '
-      + 'rather than left passing over a shape it was not written for.',
-    ).toMatch(/kind <> ALL \(ARRAY\[|kind <> ALL \(\(ARRAY\[|NOT \(kind = ANY/);
+      `${name} no longer enumerates kinds. If it now derives them — a prefix `
+      + 'match, say — this guard is unnecessary for it and should stop reading '
+      + 'it rather than be left passing over a shape it was not written for.',
+    ).toMatch(/kind <> ALL \(ARRAY\[|kind <> ALL \(\(ARRAY\[|NOT \(kind = ANY|kind <> '[a-z_]+'::text/);
+    // Non-vacuity: the constraint governs at least one kind, or the union
+    // below could be satisfied by a constraint that names nothing.
+    const kinds = new Set<string>(OPERATION_KINDS);
+    expect(literalsIn(definition).filter((v) => kinds.has(v)).length).toBeGreaterThan(0);
   });
 
-  it('every kind that must be authored IS governed by the live constraint', async () => {
-    const definition = await definitionOf(
-      'breakdown_operations_story_day_is_authored_and_keyed',
-    );
-    const governed = new Set(literalsIn(definition));
-
+  it('every kind that must be authored IS governed by a live constraint', async () => {
+    const governed = await governedKinds();
     const ungoverned = AUTHORED_KINDS.filter((k) => !governed.has(k));
     expect(
       ungoverned,
@@ -149,19 +170,11 @@ describe('the CHECK and the type agree about which kinds must be authored', () =
     ).toEqual([]);
   });
 
-  it('and the constraint governs nothing that is not on the list', async () => {
-    // A kind the CHECK requires an author for, that nobody decided should be
-    // authored, refuses a legitimate write — and it refuses it at 23514, from a
-    // constraint whose name says "story day" about an operation that is not one.
-    const definition = await definitionOf(
-      'breakdown_operations_story_day_is_authored_and_keyed',
-    );
-    const kinds = new Set<string>(OPERATION_KINDS);
+  it('and the constraints govern nothing that is not on the list', async () => {
+    // A kind a CHECK requires an author for, that nobody decided should be
+    // authored, refuses a legitimate write at 23514.
     const authored = new Set<string>(AUTHORED_KINDS);
-    // Only the literals that ARE kinds: the definition also contains 'sceneKey'
-    // and two regexes, which are not part of this comparison.
-    const governedKinds = literalsIn(definition).filter((v) => kinds.has(v));
-    const surprising = governedKinds.filter((k) => !authored.has(k));
+    const surprising = [...await governedKinds()].filter((k) => !authored.has(k));
     expect(
       surprising,
       `the database requires an author for ${surprising.join(', ')}, which is not `

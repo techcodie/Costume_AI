@@ -231,7 +231,9 @@ export function PatternsLibrary({ vendorId = null, testid = 'patterns', layout =
   return (
     <section className="tprof__panel" data-testid={testid} data-hydrated={hydrated ? 'true' : 'false'}>
       <div className="tprof__panel-head">
-        <h3 className="tprof__panel-title">Patterns library {patterns === null ? null : <span className="tprof__pill">{shown.length}</span>}</h3>
+        {/* No heading: this layout is the Students workspace's Patterns page, whose head line already says Patterns (named
+            once, the client, 20 December). The count stays, worded, since it says what the title does not. */}
+        {patterns === null ? null : <p className="tprof__panel-title"><span className="tprof__pill" data-testid={`${testid}-count`}>{shown.length} pattern{shown.length === 1 ? '' : 's'}</span></p>}
         {controls}
       </div>
       {body}

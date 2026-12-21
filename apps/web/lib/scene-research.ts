@@ -16,6 +16,7 @@
  *     each `null` until someone sets it. A value nobody set is never assumed: a figure that needs it is
  *     `null`, and says which inputs it needs.
  */
+import { headingLabel, type HeadingCorrection } from './heading-correction';
 
 /** A scene's identity everywhere in the product: p:<fingerprint>, m:<hash>, a:<seq> — derived, never a row id or a position. */
 export type SceneKey = string;
@@ -65,6 +66,14 @@ export interface SrScene {
   slug: string;
   intExt: string | null;
   timeOfDay: string | null;
+  /**
+   * A person's correction to the heading, beside `slug`/`intExt`/`timeOfDay` (✎ Edit scene), and the time as the
+   * heading printed it — what a corrected time's mark says the script said. `label` already names a corrected
+   * heading as corrected. Optional: an older payload has none, read as "not corrected".
+   */
+  headingCorrection?: HeadingCorrection | null;
+  timeOfDayRaw?: string | null;
+  timeOfDayInherited?: boolean;
   /** Length in eighths of a page, as the breakdown has it; null when the parse has none. */
   eighths: number | null;
   /** Who is ON SCREEN (physically present). A voice-over is heard, not seen: not listed here, but its lines are in `dialogueLines`. */
@@ -209,9 +218,11 @@ export interface SrSuggestion { role: 'Base' | 'Support' | 'Neutral' | 'Accent' 
  * Worked out from the label and the slug the API gives, so it never makes a number up: a label that is not its
  * number followed by its slug gives nothing.
  */
-export function barLabel(scene: Pick<SrScene, 'label' | 'slug'>): string {
-  if (scene.slug === '' || scene.label === scene.slug || !scene.label.endsWith(scene.slug)) return '';
-  const head = scene.label.slice(0, scene.label.length - scene.slug.length).trim();
+export function barLabel(scene: Pick<SrScene, 'label' | 'slug' | 'headingCorrection'>): string {
+  // The heading the label carries: a corrected one, said corrected (`headingLabel`), as the API builds the label.
+  const heading = headingLabel(scene);
+  if (scene.slug === '' || scene.label === heading || !scene.label.endsWith(heading)) return '';
+  const head = scene.label.slice(0, scene.label.length - heading.length).trim();
   const m = /^Sc\s+(\S+)\s+·$/.exec(head);
   return m?.[1] ?? '';
 }

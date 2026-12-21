@@ -33,6 +33,9 @@ import { loadProjectTitles } from '../../lib/project-profile';
 
 export const dynamic = 'force-dynamic';
 
+/** The page's name: its own head says it, and the breadcrumb leaves out a crumb that would say it again. */
+const NAME = 'Tailor Requests';
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A derived costume change, `c:CHARACTER:<scene key>` — the shape the API's request route accepts. */
 const CHANGE_KEY = /^c:[^:]+:(p|m|a):[0-9a-z]+$/;
@@ -83,12 +86,12 @@ export default async function TailorRequestsPage({ searchParams }: {
     );
   }
   return (
-    <PageShell active="tailor-requests" title={<>Tailor <em>Requests</em></>} bare keepCrumbs
+    <PageShell active="tailor-requests" title={<>Tailor <em>Requests</em></>} bare keepCrumbs named={NAME}
       crumb={`${vendorId === null ? 'Every workshop' : (vendorName ?? 'One workshop')} · ${project === null ? 'every production' : (titleOf(project) ?? 'one production')}`}>
       <div className="sv-abp sv-sup sv-tnp sv-own" data-testid="s7-tailor-page">
         <div className="sv-sp-head">
           <span className="sv-sp-logo"><StudioIcon n="users" s={12} sw={2} /></span>
-          <h1 className="sv-sp-title">Tailor Requests</h1>
+          <h1 className="sv-sp-title">{NAME}</h1>
           <span className="sv-ms-sub">My Space · verified workshops, catalogues, patterns, quotes and orders</span>
           <Link className="sv-x sv-sp-x sv-a" href="/studio/my-space" data-testid="s7-tailor-close">✕ Close</Link>
         </div>

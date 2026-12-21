@@ -110,7 +110,7 @@ export function inrMinor(minor: number): string {
 }
 /** His short form: ₹4.5Cr, ₹6.0L. */
 export function lakh(rupees: number): string {
-  return rupees >= 1e7 ? `₹${(rupees / 1e7).toFixed(1)}Cr` : rupees >= 1e5 ? `₹${(rupees / 1e5).toFixed(1)}L` : `₹${Math.round(rupees)}`;
+  return rupees >= 1e7 ? `₹${(rupees / 1e7).toFixed(1)}Cr` : rupees >= 1e5 ? `₹${(rupees / 1e5).toFixed(1)}L` : `₹${Math.round(rupees).toLocaleString('en-IN')}`;
 }
 
 /** His avatar colour: a hue from the name's letters, so a name keeps its colour on every screen. */

@@ -224,7 +224,7 @@ export function SceneEditor({ scene, place, prev, next, archived }: {
         <div className="pc-card" style={{ marginTop: 14 }}>
           <div className="pc-lab">In the file</div>
           {preview === null ? <p className="pc-mut" role="status" style={{ fontSize: 13 }}>Writing the file…</p>
-            : <pre className="pc-mono" style={{ textAlign: 'left', whiteSpace: 'pre-wrap', fontSize: 11.5, maxHeight: 420, overflow: 'auto', margin: '10px 0 0' }} data-testid="ws-scene-fountain">{preview.text}</pre>}
+            : <pre className="pc-mono" tabIndex={0} style={{ textAlign: 'left', whiteSpace: 'pre-wrap', fontSize: 11.5, maxHeight: 420, overflow: 'auto', margin: '10px 0 0' }} data-testid="ws-scene-fountain">{preview.text}</pre>}
           <p className="pc-mut" style={{ fontSize: 12, margin: '10px 0 0' }}>This is what Scene Studio receives when you send. The parser reads it and finds the scenes and characters.</p>
         </div>
       </div>

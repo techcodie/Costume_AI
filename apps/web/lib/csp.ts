@@ -23,9 +23,12 @@
  *   img.youtube.com             that player's thumbnails
  *   images.pexels.com           Pexels results, shown before one is kept
  *   img.freepik.com             Freepik results, the same
- *   fonts.googleapis.com        the design's faces (app/layout.tsx, lib/themes.ts)
- *   fonts.gstatic.com           and their files — both until next/font
- *                               self-hosts them (Prompt 17); remove both then
+ *   fonts.googleapis.com        the faces a theme, Website fonts, the screenplay
+ *                               view and the Fashion Law Library load when shown
+ *                               (lib/themes.ts, lib/site-fonts.ts,
+ *                               ScreenplayText, FashionLawApp); the design's own
+ *                               faces are this site's (app/fonts.css)
+ *   fonts.gstatic.com           and their files
  *   data: and blob:             pictures drawn in the page (a garment's SVG,
  *                               a canvas) and files read before upload; and
  *                               one fetch of a canvas's data: URL

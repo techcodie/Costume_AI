@@ -15,6 +15,7 @@ import { sceneLabel, scriptLines } from './character-script';
 import { printsSceneNumbers } from './scene-frame';
 import { apiFetch } from './proxy';
 import { breakdownKeyOf } from './scene-keys';
+import { headingLabel } from './heading-correction';
 
 export interface ProjectSummary {
   id: string;
@@ -292,7 +293,7 @@ export async function loadReferenceNames(session: Session, projectId: string): P
     const label = sceneLabel(s, printsSceneNumbers(all));
     return {
       key: breakdownKeyOf(s),
-      label: `${label.text} · ${s.slug}`,
+      label: `${label.text} · ${headingLabel(s)}`,
       /* The scene's own spoken lines, each with the speaker the parser's rule
          gives it, for picking the line that carries a brand. */
       lines: scriptLines(s)

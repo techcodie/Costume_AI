@@ -430,7 +430,7 @@ export function StudentMoodboards({ initial }: { initial: StudyBoardListResponse
                         <img key={image.id} src={image.url ?? ''} alt="" onError={onImageError} />
                       ))}
                     </span>
-                    <span className="student-board-tile__name">{board.name}</span>
+                    <span className="student-board-tile__name" title={board.name}>{board.name}</span>
                     <span className="student-board-tile__count" data-testid="student-board-tile-count">
                       {plural(board.imagesTotal, 'pin')}
                     </span>

@@ -46,7 +46,8 @@ export interface ShownReply {
 
 /** How one question ended, for Talk (lib/useTalk.ts): what the reply says aloud, the failure's words, or a new page. */
 export type AskSettled =
-  | { kind: 'reply'; entryId: string; spoken: string | null }
+  /** `ownFile`: the reply quotes the file the visitor attached, whose words Talk says on the device only. */
+  | { kind: 'reply'; entryId: string; spoken: string | null; ownFile?: boolean }
   | { kind: 'failed'; text: string }
   | { kind: 'dropped' };
 
@@ -228,7 +229,9 @@ export function useAssistant(path: string, typing: () => boolean): {
       setEntries((e) => e.map((x) => (x.id === looking ? entry : x)));
       after?.();
       if (talk === undefined) return;
-      if (entry.kind === 'reply') talk.onSettled({ kind: 'reply', entryId: entry.id, spoken: entry.reply.media.spoken });
+      if (entry.kind === 'reply') {
+        talk.onSettled({ kind: 'reply', entryId: entry.id, spoken: entry.reply.media.spoken, ownFile: entry.reply.sources.some((s) => s.own) });
+      }
       else talk.onSettled({ kind: 'failed', text: entry.kind === 'failed' || entry.kind === 'note' ? entry.text : UNREACHED });
     };
     void (async () => {

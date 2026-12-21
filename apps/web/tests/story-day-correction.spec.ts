@@ -30,7 +30,8 @@ const FIXTURE = 'text-short-excerpt.txt';
 const SCENES = 2;
 
 async function loadFixture(page: Page): Promise<void> {
-  await page.goto('/scene');
+  // The scene's reading view, "Full script & breakdown" (sir's ss-14), is what this spec reads.
+  await page.goto('/scene?view=script');
   await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
   await page.setInputFiles('[data-testid="file-input"]', fixturePath(FIXTURE));
   await expectBreakdown(page);

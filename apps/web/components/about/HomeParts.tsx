@@ -122,7 +122,7 @@ export function HookGlobe({ countries }: { countries: number }): React.ReactElem
         </div>
         <div className="sv-hm-hint"><W s="home.hook">Hover a flag. Drag the globe.</W></div>
       </div>
-      <div ref={box} className="sv-hm-gl sv-hm-gl-d" aria-label="Interactive globe"><canvas ref={canvas} /></div>
+      <div ref={box} className="sv-hm-gl sv-hm-gl-d" role="img" aria-label="Interactive globe"><canvas ref={canvas} /></div>
     </>
   );
 }
@@ -388,7 +388,7 @@ export function GapStrip(): React.ReactElement {
           <button data-w-view type="button" aria-label="Next problem" onClick={() => by(1)} data-testid="about-gaps-next">›</button>
         </div>
       </div>
-      <div className="sv-qt-k" ref={strip}>
+      <div className="sv-qt-k" ref={strip} role="region" aria-label="Problems, one card each" tabIndex={0}>
         {GAPS.map((g, i) => (
           <article key={g.id} className="sv-qt-c" style={{ '--sv-h': (i * 53 + 190) % 360 } as React.CSSProperties} data-testid="about-gap" data-gap={g.id}>
             <p><W s="home.gaps">{g.text}</W></p>
@@ -459,7 +459,7 @@ export function CraftWall({ rows }: { rows: readonly (readonly (string | null)[]
   const tile = (): React.ReactElement => {
     const i = n++;
     return (
-      <div key={`t${i}`} className="sv-hm-t" style={{ '--sv-a': WALL_TINT(i) } as React.CSSProperties}>
+      <div key={`t${i}`} className="sv-hm-t" aria-hidden="true" style={{ '--sv-a': WALL_TINT(i) } as React.CSSProperties}>
         <Glyph i={i} colour={ABOUT_COLOUR.wallInk} width={2.2} /><i>{WALL_ROLE(i)}</i>
       </div>
     );
@@ -468,7 +468,10 @@ export function CraftWall({ rows }: { rows: readonly (readonly (string | null)[]
   return (
     <div ref={ref} className="sv-hm-wall sv-hm-s" data-hmsec
       onMouseMove={(e) => { const el = ref.current; if (el === null || prefersStill()) return; const r = el.getBoundingClientRect(); el.style.setProperty('--sv-mx', (((e.clientX - r.left) / r.width) * 2 - 1).toFixed(3)); }}>
-      <div className="sv-hm-wl">
+      {/* The wall is art: its tilted rows run past the window on purpose. Its words are said once, plainly, for a
+          screen reader, and the art itself is hidden from one. */}
+      <span className="visually-hidden">{rows.flat().filter((x): x is string => x !== null).join(' ')}</span>
+      <div className="sv-hm-wl" aria-hidden="true">
         {rows.map((row, k) => (
           <div key={k} className="sv-hm-wr" style={{ '--sv-k': tilt[k] ?? 0 } as React.CSSProperties}>
             {row.map((x, j) => (x === null ? tile() : <span key={`w${k}-${j}`} className="sv-hm-w"><W s="home.wall">{x}</W></span>))}

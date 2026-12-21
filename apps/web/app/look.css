@@ -486,6 +486,15 @@ table td, table th, .sidebar__count, .menubar__count { font-variant-numeric: tab
   opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur-1) var(--ease);
 }
 .signin__area:hover + .signin__tip, .signin__area:focus-visible + .signin__tip { opacity: 1; visibility: visible; }
+/* A tip centred under an item at the row's end ran out of the glass, and the gate's right side clips: on a phone the
+   first and last items' tips were cut when shown. At a row's ends the tip lines up with the item's outer edge. */
+.signin__studio-item:nth-child(4n + 1) .signin__tip { left: 0; transform: none; }
+.signin__studio-item:nth-child(4n) .signin__tip { left: auto; right: 0; transform: none; }
+@media (min-width: 1280px) {
+  .signin__studio-item:nth-child(4n + 1) .signin__tip, .signin__studio-item:nth-child(4n) .signin__tip { left: 50%; right: auto; transform: translateX(-50%); }
+  .signin__studio-item:nth-child(8n + 1) .signin__tip { left: 0; transform: none; }
+  .signin__studio-item:nth-child(8n) .signin__tip { left: auto; right: 0; transform: none; }
+}
 .signin__title { margin: 0; font: 600 var(--size-display-2)/1.05 var(--font-serif); letter-spacing: -.02em; color: var(--ink-secondary); }
 .signin__sub { margin: 10px 0 22px; font: 400 16px/1.4 var(--font-sans); color: var(--ink-body); }
 
@@ -894,6 +903,9 @@ input.phx__input, select.phx__input { max-height: 48px; }
 }
 .ledger-card:hover { transform: translateY(-2px); }
 .ledger-card__title { margin: 0; font-family: var(--font-serif); font-size: var(--size-title); color: var(--ink-secondary); overflow-wrap: anywhere; }
+/* A production's title on a card: four lines at most, the whole of it in the title attribute. A title that ran to a
+   paragraph made its card a screen tall (the budget overview's project cards, the Projects grid). */
+.ledger-card__title--clamp, .pc-pc .pc-pc-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; text-overflow: ellipsis; overflow-wrap: anywhere; }
 .ledger-card__sub, .ledger-card__line { margin: 0; font-size: var(--size-meta); color: var(--ink-tertiary); overflow-wrap: anywhere; }
 .ledger-card__figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; margin: 0; }
 .ledger-card__figures dt { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-label); }
@@ -1279,6 +1291,12 @@ a.phw__card:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); }
 .echip > .navicon { width: 14px; height: 14px; color: var(--highlight-ink); }
 a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(--accent); }
 .echip__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* A screen with no pointer to hover has no way to read the title, so there the label wraps instead of ending in "…"
+   (the no-break sweep, 20 December 2026: a cast member's long name in every chip). */
+@media (hover: none) {
+  .echip { padding-top: 4px; padding-bottom: 4px; }
+  .echip__label { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+}
 .echip--removed, .echip--unread, .echip--loading { color: var(--ink-muted); background: var(--inset); border-style: dashed; font-weight: 500; }
 .echip--removed > .navicon, .echip--unread > .navicon, .echip--loading > .navicon { color: var(--ink-muted); }
 
@@ -1367,7 +1385,7 @@ a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(-
   border-bottom: 1px solid var(--rule-faint); font-size: var(--size-meta);
 }
 .actv__at { min-width: 9.5rem; font: 500 var(--size-micro) var(--font-sans); font-variant-numeric: tabular-nums; color: var(--ink-tertiary); }
-.actv__who { font-weight: 600; color: var(--ink-secondary); }
+.actv__who { font-weight: 600; color: var(--ink-secondary); min-width: 0; overflow-wrap: anywhere; }
 .actv__summary { color: var(--ink-body); overflow-wrap: anywhere; }
 .actv__none { margin: 0; color: var(--ink-tertiary); font-size: var(--size-meta); }
 
@@ -2095,7 +2113,7 @@ a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(-
   padding: 20px 22px; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius-panel);
 }
 .dhome__hello-text { min-width: 0; }
-.dhome__greet { margin: 0 0 5px; font: 600 24px/1.2 var(--font-serif); letter-spacing: -.02em; color: var(--ink-secondary); flex-basis: auto; }
+.dhome__greet { margin: 0 0 5px; font: 600 24px/1.2 var(--font-serif); letter-spacing: -.02em; color: var(--ink-secondary); flex-basis: auto; overflow-wrap: anywhere; }
 .dhome__greet em { font-style: italic; font-weight: 500; color: var(--accent-hover); }
 .dhome__today { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink-label); }
 .dhome__today a, .dhome__today b { font-weight: 700; color: var(--ink-secondary); text-decoration: none; }
@@ -2188,6 +2206,9 @@ a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(-
   font: 700 10.5px var(--font-sans); letter-spacing: .04em; color: var(--ink-secondary); background: color-mix(in srgb, var(--surface) 92%, transparent);
 }
 .dhp__card--p36 .dhp__card-title { position: relative; z-index: 1; margin-top: auto; font: 600 19px/1.25 var(--font-serif); color: var(--on-accent); overflow-wrap: anywhere; }
+/* Four lines at most on the poster; the whole title is in the card's title attribute. A title that ran to a paragraph
+   made one card a screen tall and the grid's other cards a column of empty poster beside it. */
+.dhp__card--p36 .dhp__card-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; text-overflow: ellipsis; }
 .dhp__card--p36 .dhp__card-body { display: flex; flex-direction: column; gap: 0; padding: 12px 14px 14px; }
 .dhp__card-meta { margin: 0 0 8px; font-size: 12.5px; color: var(--ink-body); }
 .dhp__card-row { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; font-size: 12px; color: var(--ink-tertiary); border-top: 1px dashed var(--rule-faint); }
@@ -2215,6 +2236,9 @@ a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(-
 }
 .dhp__tree-row--house { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .dhp__tree-row--project { margin-left: 12px; background: var(--highlight-soft); border-color: color-mix(in srgb, var(--highlight) 35%, var(--highlight-soft)); }
+/* A production's title is whatever somebody typed; a very long one shows three lines and keeps the rest in its title,
+   so one card cannot run the hierarchy grid a page tall. */
+.dhp__tree-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; text-overflow: ellipsis; overflow-wrap: anywhere; min-width: 0; }
 .dhp__tree-top { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .dhp__tree-row--lead { margin-left: 24px; }
 .dhp__tree-row--lead b { font-weight: 400; }
@@ -2490,6 +2514,10 @@ a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(-
 .dstudio-pack__acts { display: grid; gap: 8px; }
 .dstudio-pack__acts .button { justify-content: center; width: 100%; }
 .dstudio-pack__past { margin-top: 10px; }
+/* Past requests sit in the narrow summary column, so a request's buttons go under its words rather than beside them,
+   and a long title stops at three lines (the whole title is on hover). */
+.dstudio-pack__past ~ .dhome__activity .dhome__event { grid-template-columns: minmax(0, 1fr); }
+.dstudio-pack__title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; text-overflow: ellipsis; overflow-wrap: anywhere; }
 /* preview36's library tiles: four to a row, taller than wide. */
 .dstudio-pack__designs .dcreate__picks { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .dstudio-pack__designs .dcreate__picks img { aspect-ratio: 3 / 4; }
@@ -2570,7 +2598,7 @@ a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(-
 .stu__card-who { margin: 2px 0 0; font-size: 12px; color: var(--ink-muted); }
 .stu__card-brief {
   margin: 6px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-body);
-  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
 }
 .stu__metrics {
   display: flex; gap: 12px; margin: auto 0 0; padding: 10px 0 0; border-top: 1px dashed var(--rule-soft);
@@ -2691,6 +2719,8 @@ a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(-
 .stuhero__who { display: grid; justify-items: center; gap: 4px; text-align: center; }
 .stuhero__who .monogram { box-shadow: 0 0 0 3px color-mix(in srgb, var(--on-accent) 30%, transparent); }
 .stuhero__who b { font: 600 13px var(--font-serif); color: var(--on-accent); }
+/* The student's name and programme are data: a long word breaks under the monogram instead of leaving the hero. */
+.stuhero__who > :is(b, small) { max-width: 100%; overflow-wrap: anywhere; }
 .stuhero__who small { font-size: 11px; color: color-mix(in srgb, var(--on-accent) 65%, transparent); }
 
 /* ── Community: Discover Communities, then From Your Communities (`#sw-community`, design 9789) ── */
@@ -2874,7 +2904,7 @@ button.stucomm__action { cursor: pointer; }
 }
 /* `p.mini`: preview36 computes #8a6e3a, which misses AA on the page ground; the label ink is the nearest that passes. */
 .pvt__line { margin: 2px 0 0; font-size: 11.5px; line-height: 1.55; color: var(--ink-label); }
-.pvt__aside { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pvt__aside { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
 
 /* ── Courier Partners (preview36 `dw-courier`, design 7834–7860: `.integration-banner`, `.ship-table-row`) ── */
 .pvo-ship { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
@@ -3105,6 +3135,8 @@ button.stucomm__action { cursor: pointer; }
   background: color-mix(in srgb, var(--brand-navy-deep) 60%, transparent); border: 1px solid color-mix(in srgb, var(--brand-ivory) 20%, transparent);
 }
 .pvr-tlib .tlib__name b { font: 600 17px/1.1 var(--font-serif); }
+/* A long workshop name stops at three lines over the cover; the whole name is on hover. */
+.tlib__name b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; text-overflow: ellipsis; }
 .pvr-tlib .tlib__name small { margin-top: 2px; font-size: 11px; }
 .pvr-tlib .tlib__body { gap: 0; padding: 11px 13px; }
 /* The team's rating: the figure, then whose — no stars. */
@@ -3236,6 +3268,7 @@ button.stucomm__action { cursor: pointer; }
 .pvr-vend__av .monogram { font-size: 17px; }
 .pvr-vend__who { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 .pvr-vend__name { margin: 0; font: 600 15px/1.25 var(--font-serif); color: var(--ink-secondary); overflow-wrap: anywhere; }
+.pvr-vend__card .pvr-vend__name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; text-overflow: ellipsis; }
 .pvr-vend__who small { margin-top: 1px; font-size: 11px; color: var(--ink-label); }
 .pvr-vend__pill {
   margin-top: 5px; padding: 2px 7px; border-radius: 5px; font: 700 9.5px var(--font-sans); letter-spacing: .05em; text-transform: uppercase;
@@ -3506,7 +3539,7 @@ label.mpg-merch__up-title:hover { text-decoration: underline; text-underline-off
 }
 .mpg-chips__chip:hover { border-color: var(--accent); }
 .mpg-chips__chip.is-on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.mpg-chips__n { opacity: .7; }
+.mpg-chips__n { font-weight: 400; }
 
 /* ── Community · Freelancers (preview36 `.flc`: `.flc-h`, `.flc-sk`, `.flc-ex`, `.flc-th`, `.btn-go`) ── */
 .mpg-comm__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }

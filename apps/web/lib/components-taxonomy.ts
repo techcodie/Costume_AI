@@ -16,8 +16,9 @@ export type CategoryColour = 'a' | 'b' | 'c' | 'd' | 'e' | 'f';
 export const CM_COLOUR: Readonly<Record<CategoryColour, { c: string; bg: string }>> = {
   a: { c: '#2a3cff', bg: '#e5e9ff' },
   b: { c: '#c2185b', bg: '#ffe0ea' },
-  c: { c: '#d97706', bg: '#fff0d9' },
-  d: { c: '#0f8a6a', bg: '#d8f3ea' },
+  // c and d are his amber and green, darkened in the same hue so the chosen chip's white words pass 4.5:1 (his were 3.2 and 4.3).
+  c: { c: '#b06105', bg: '#fff0d9' },
+  d: { c: '#0e8466', bg: '#d8f3ea' },
   e: { c: '#6b46d6', bg: '#ebe4ff' },
   f: { c: '#4a4a46', bg: '#e7e7e4' },
 };

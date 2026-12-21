@@ -54,3 +54,7 @@
 :where(.sr-seg) a { border: 0; background: transparent; font: 500 12px Inter; padding: 5px 11px; border-radius: 5px; cursor: pointer; color: var(--sr-mut); text-decoration: none; }
 :where(.sr-seg) a.sr-on { background: #fff; color: var(--sr-pri); box-shadow: 0 1px 2px #0001; }
 .sr-mods a { font: 600 13px Inter; padding: 8px 16px; }
+
+/* His row of actions under a card keeps its buttons on one line, which ran past a half-width card at 1024 ("Go to
+   the design map", "Go to the seven questions"). A row wraps only where it does not fit; where it fits, it is his. */
+.sr-card .sr-row { flex-wrap: wrap; }

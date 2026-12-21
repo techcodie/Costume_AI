@@ -14,6 +14,9 @@
  * studio does not have; here it says who can open the proposal, and that
  * per-person rights are not built.
  */
+/* Sir's 7 December Send proposal: our glue for his frame and his stored pages, loaded wherever these are drawn. */
+import '../../app/studio-s7-proposal.css';
+
 import { useState } from 'react';
 
 import {

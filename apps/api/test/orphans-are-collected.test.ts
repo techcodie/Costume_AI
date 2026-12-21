@@ -73,6 +73,8 @@ describe('every operation kind is classified', () => {
      * here would report one loss twice.
      */
     expect([...KIND_GROUPS.silentlyDeclined].sort()).toEqual([
+      // 0241. Attached at replay only when its key resolves, so it joins here.
+      'correct_heading',
       'costume_join', 'costume_split',
       'story_day_continue', 'story_day_examined', 'story_day_start',
       'tag', 'untag',

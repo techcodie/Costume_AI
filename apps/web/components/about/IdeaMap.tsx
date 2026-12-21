@@ -52,7 +52,7 @@ export function IdeaMap(): React.ReactElement {
       <p className="sv-imx-cap"><W s="inn.map">Hover or tap an idea to see what feeds it and what it feeds.</W></p>
       <div className="sv-imx-b">
         <div className="sv-imx-l">
-          <svg viewBox="-50 0 660 480" role="img" aria-label={`The ${IDEA_MAP.length} ideas and how each feeds the next`}>
+          <svg viewBox="-50 0 660 480" role="group" aria-label={`The ${IDEA_MAP.length} ideas and how each feeds the next`}>
             <circle cx={CX} cy={CY} r={R} className="sv-imx-o" />
             <circle cx={CX} cy={CY} r={R * 0.55} className="sv-imx-o sv-b" />
             {edges.map(([i, j], k) => {

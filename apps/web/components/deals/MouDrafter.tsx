@@ -13,6 +13,9 @@
  * clause, and the page says so rather than calling it AI. A clause a person changed is marked Edited; new terms
  * redraft only the clauses nobody edited.
  */
+/* Sir's 7 December Leads, Wish list and MOU: his My Library frame, and what his file draws for them. Loaded with these. */
+import '../../app/studio-s7-deals.css';
+
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -193,8 +196,8 @@ export function MouDrafter({ initialDraft, startFresh = false }: { initialDraft:
       <div className="sv-x2-pg">
         <div className="sv-x2-hd">
           <div>
+            {/* The head line above is the page's one h1 and its one name; this block keeps the group and the sentence (named once, the client, 20 December). */}
             <small>Send proposal</small>
-            <h1>MOU drafter</h1>
             <p>Describe the deal in your own words. The studio drafts the MOU clause by clause for you to review.</p>
           </div>
         </div>

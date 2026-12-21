@@ -18,8 +18,14 @@
  * from a mood board's notes — is a kind of AI picture, so it sits under
  * `aiImages`: either one off stops it, and the parent is checked first, so
  * the answer names the broader switch when both are off. It starts OFF.
+ *
+ * `aiVoice` (0240) — answers read aloud in OpenAI's voice (routes/speech.ts)
+ * — stands on its own: Talk quotes the library and writes nothing, so AI text
+ * off is no reason for the voice to stop. It starts OFF: nothing has been
+ * spoken through it yet (no key on the machine it was built on), and every
+ * page that reads aloud falls back to the browser's own voice while it is.
  */
-export const FEATURE_KEYS = ['aiText', 'aiImages', 'transcription', 'publicBoards', 'payments', 'signUps', 'emailSending', 'aiBoardImages'] as const;
+export const FEATURE_KEYS = ['aiText', 'aiImages', 'transcription', 'publicBoards', 'payments', 'signUps', 'emailSending', 'aiBoardImages', 'aiVoice'] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
 export const FEATURE_OFF = 'This is turned off for now by the CostumeAI team — your work is safe.';
@@ -34,6 +40,7 @@ export const FEATURE_NAMES: Readonly<Record<FeatureKey, string>> = {
   signUps: 'Sign-ups',
   emailSending: 'Sending email',
   aiBoardImages: 'AI pictures from mood-board notes',
+  aiVoice: 'Natural voice for answers read aloud (OpenAI)',
 };
 
 /** A switch that sits under another: both must be on. */
@@ -101,6 +108,9 @@ export const FEATURE_ROUTES: Readonly<Record<FeatureKey, readonly (readonly [str
   ],
   aiBoardImages: [
     ['POST', '/v1/moodboards/:id/generations'],
+  ],
+  aiVoice: [
+    ['POST', '/v1/speech'],
   ],
 };
 

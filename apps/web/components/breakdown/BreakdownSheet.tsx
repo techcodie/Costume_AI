@@ -21,10 +21,13 @@
 import Link from 'next/link';
 
 import { OUR_COUNT_MARK, numbersAnyScene, paperSceneNumber, sceneOriginLabel } from '../../lib/format';
+import { LEGEND, LEGEND_ASSUMED, breakdownCaveats, listOf } from '../../lib/breakdown-sheet-words';
 import {
   GarmentList, MODEL_BRIEF, eighthsLabel, storyDayLabel,
   type ExportCostume, type ExportElementCategory, type ExportElementGroup, type ExportScene,
 } from '../../lib/breakdown-export';
+import { scriptTimeWords, shownIntExt, shownLocation, shownTime } from '../../lib/heading-correction';
+import { CorrectedMark } from '../CorrectedMark';
 
 /** A scene as the sheet prints it. No row id: a frozen version holds none, and no cell needs one. */
 export type SheetScene = Omit<ExportScene, 'id'>;
@@ -121,11 +124,8 @@ export function CostumeCell(
   );
 }
 
-/** `Props`, `Props and Music`, `Props, Music and Vehicles`. */
-export function listOf(words: string[]): string {
-  if (words.length <= 1) return words.join('');
-  return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1] ?? ''}`;
-}
+/** `Props`, `Props and Music`, `Props, Music and Vehicles` (lib/breakdown-sheet-words.ts, shared with the PDF). */
+export { listOf };
 
 /**
  * ONE TAGGED CATEGORY'S CELL ON ONE ROW.
@@ -154,87 +154,34 @@ export function ElementCell(
   );
 }
 
-/** What this sheet does not carry, stated at the top. */
+/** What this sheet does not carry, stated at the top. The sentences are lib/breakdown-sheet-words.ts's, shared with the PDF. */
 export function BreakdownCaveats({ data }: { data: SheetData }): React.ReactElement {
-  const tagged = data.elementCategories;
-  /** A category's label when somebody tagged it in this script, else null. */
-  const taggedLabel = (key: string): string | null => tagged.find((c) => c.key === key)?.label ?? null;
   return (
     <>
     {/*
       WHAT THIS SHEET DOES NOT KNOW, stated at the top rather than left to
       be inferred from blanks. A gap a reader discovers by noticing an empty
       column is a gap they have already half-believed was an answer.
+
+      WHO PUT THE ELEMENTS THERE is one of them, in words: the `(tagged)` in
+      each header says it per column; the caveat says what a dash in one
+      means, which a header cannot.
     */}
     <section className="bd__caveats" data-testid="bd-caveats">
       <h2 className="bd__caveats-title">What this sheet does not carry</h2>
       <ul>
-        <li>
-          <strong>No actor names, shooting days, fittings or budgets.</strong> Nothing in
-          this product holds them; they are absent rather than blank.
-        </li>
-        <li>
-          <strong>No extras count.</strong> The field exists and every value recorded is
-          zero, so printing it would assert this production has no background artists.
-          {taggedLabel('extras') !== null
-            ? ` The ${taggedLabel('extras') ?? ''} (tagged) column lists what people tagged; it is not a head count.`
-            : null}
-        </li>
-        <li>
-          <strong>Cast is read from character cues.</strong> A character who appears
-          without speaking is not detected, so a scene showing no cast is a scene with no
-          dialogue, not necessarily an empty one.
-          {taggedLabel('cast') !== null
-            ? ` The ${taggedLabel('cast') ?? ''} (tagged) column lists who people added by hand.`
-            : null}
-        </li>
-        <li>
-          <strong>Costume numbers are ours, not the production&apos;s.</strong> They count
-          a character&apos;s costume changes in document order. No costume-change number
-          from a designer has been recorded, so do not quote these to a department.
-        </li>
-        {/*
-          WHO PUT THE ELEMENTS THERE, in words, at the top. The `(tagged)`
-          in each header says it per column; this says what a dash in one
-          means, which a header cannot.
-        */}
-        {tagged.length > 0 ? (
-          <li data-testid="bd-elements-note">
-            <strong>Breakdown elements are tagged by people, not detected.</strong>{' '}
-            The {listOf(tagged.map((c) => c.label))} column{tagged.length === 1 ? '' : 's'}{' '}
-            hold{tagged.length === 1 ? 's' : ''} what somebody on this production highlighted in
-            the script and gave a category in Scene Studio. A dash means nobody tagged one in
-            that scene, not that the scene has none, and a category nobody has tagged has no
-            column at all.
+        {breakdownCaveats(data).map((c) => (
+          <li key={c.key} {...(c.testid === null ? {} : { 'data-testid': c.testid })}>
+            <strong>{c.strong}</strong>{c.rest}
           </li>
-        ) : (
-          <li data-testid="bd-elements-none">
-            <strong>No breakdown elements have been tagged.</strong> Props, vehicles, music and
-            the other categories are tagged by people in Scene Studio — nothing detects them —
-            so this sheet has no column for any of them yet.
-          </li>
-        )}
-        {data.scenesNotAnalysed > 0 ? (
-          <li data-testid="bd-not-analysed">
-            <strong>{data.scenesNotAnalysed} of {data.scenes.length} scenes have not been
-            analysed.</strong> Their costume notes are absent because nobody asked, not
-            because there is nothing to say.
-          </li>
-        ) : null}
-        {data.unresolvableSpanKeys > 0 ? (
-          <li data-testid="bd-stale-spans">
-            <strong>{data.unresolvableSpanKeys} costume span reference(s) no longer
-            resolve</strong> against this parse, so the costume column is understated by
-            that much.
-          </li>
-        ) : null}
+        ))}
       </ul>
     </section>
     </>
   );
 }
 
-/** The marks the rows use, in words. */
+/** The marks the rows use, in words (lib/breakdown-sheet-words.ts `LEGEND`, shared with the PDF). */
 export function BreakdownLegend({ anyStoryDay }: { anyStoryDay: boolean }): React.ReactElement {
   return (
     <>
@@ -244,10 +191,10 @@ export function BreakdownLegend({ anyStoryDay }: { anyStoryDay: boolean }): Reac
       holding page 7 of a photocopy has not got this page.
     */}
     <section className="bd__legend" data-testid="bd-legend">
-      <span><span className="bd__attr bd__attr--script">navy<span className="bd__attr-from">(script)</span></span> the writer stated it</span>
-      <span><span className="bd__attr bd__attr--chosen">oxblood<span className="bd__attr-from">(chosen)</span></span> a designer decided it</span>
-      <span><span className="bd__attr bd__attr--state">bloodied<span className="bd__attr-from">(state)</span></span> a second garment was built</span>
-      {anyStoryDay ? <span><em>assumed</em> — nothing observed this day&apos;s start</span> : null}
+      {LEGEND.map((l) => (
+        <span key={l.kind}><span className={`bd__attr bd__attr--${l.kind}`}>{l.example}<span className="bd__attr-from">({l.kind})</span></span> {l.meaning}</span>
+      ))}
+      {anyStoryDay ? <span><em>{LEGEND_ASSUMED.word}</em> — {LEGEND_ASSUMED.meaning}</span> : null}
     </section>
     </>
   );
@@ -289,6 +236,9 @@ export function BreakdownTable({ data, sceneSheetFor }: { data: SheetData; scene
         {data.scenes.map((scene) => {
           const day = storyDayLabel(scene.storyDay);
           const paper = paperSceneNumber(scene, numbered);
+          const side = shownIntExt(scene);
+          const place = shownLocation(scene);
+          const when = shownTime(scene);
           return (
             <tr key={scene.key} data-testid="bd-row" data-scene={scene.key}>
               <th scope="row" className="bd__scene">
@@ -335,10 +285,29 @@ export function BreakdownTable({ data, sceneSheetFor }: { data: SheetData; scene
                   >scene sheet</Link>
                 )}
               </th>
-              <td>{scene.intExt ?? <span className="bd__unset">—</span>}</td>
+              {/*
+                A PERSON'S CORRECTION to the heading prints here as what the
+                heading says now, marked, with the script's words beside it —
+                this sheet is read on paper, where a mark with no words is a
+                mark nobody can check. Unmarked is the script's.
+              */}
+              <td>
+                {side.value ?? <span className="bd__unset">—</span>}
+                {side.corrected ? (
+                  <> <CorrectedMark script={side.script} full testId="bd-int-ext-corrected" /></>
+                ) : null}
+              </td>
               <td className="bd__location">
-                {scene.location ?? <span className="bd__unset">—</span>}
-                {scene.timeOfDayRaw !== null ? (
+                {place.value ?? <span className="bd__unset">—</span>}
+                {place.corrected ? (
+                  <> <CorrectedMark script={place.script} full testId="bd-location-corrected" /></>
+                ) : null}
+                {when.corrected ? (
+                  <span className="bd__time" data-testid="bd-time">
+                    {when.value}
+                    {' '}<CorrectedMark script={scriptTimeWords(scene)} full testId="bd-time-corrected" />
+                  </span>
+                ) : scene.timeOfDayRaw !== null ? (
                   <span className="bd__time" data-testid="bd-time">
                     {scene.timeOfDayRaw}
                     {scene.timeOfDayInherited ? (

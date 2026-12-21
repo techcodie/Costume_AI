@@ -8,8 +8,11 @@
  * as `event: <type>` / `data: <json>`, with a comment line every 25 s so
  * proxies keep it open.
  *
- * Without Redis configured it answers 503 with a sentence, and the web hook
- * falls back to polling.
+ * Without Redis configured it answers 204 No Content. A browser's EventSource
+ * treats that as "no stream here" and closes without reconnecting or logging an
+ * error, and the web hook polls every 30 s instead (apps/web/lib/use-events.ts).
+ * It used to answer 503, which every page that listens showed as a failed
+ * request, again on every reconnect.
  */
 import type { FastifyInstance } from 'fastify';
 import type postgres from 'postgres';
@@ -26,7 +29,7 @@ export function registerEvents(app: FastifyInstance, sql: postgres.Sql, bus: Eve
     if (userId === undefined) return reply.code(401).send({ error: 'unauthenticated' });
     const orgId = request.headers['x-org-id'];
     if (typeof orgId !== 'string' || !isUuid(orgId)) return reply.code(400).send({ error: 'x-org-id header must be a uuid' });
-    if (bus === null) return reply.code(503).send({ error: 'live updates are not set up — pages refresh every 30 seconds instead' });
+    if (bus === null) return reply.code(204).send();
     try {
       await withOrgContext(sql, userId, orgId, async () => undefined);
     } catch (error) {

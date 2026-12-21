@@ -32,7 +32,7 @@ export default async function Research({ searchParams }: { searchParams: Promise
     <PageShell active="ai-research" title={title} crumb="Search everything you keep">
       {/* `?q=` — a question asked in the top bar's Costume AI Research box, with what the box was given
           (its files, a YouTube link, the books, the web, the output asked for; lib/research-request.ts). */}
-      <ResearchPanel mode="page" persona={persona} request={readResearchRequest(sp)} />
+      <ResearchPanel mode="page" persona={persona} request={readResearchRequest(sp)} named />
     </PageShell>
     </WordsProvider>
   );

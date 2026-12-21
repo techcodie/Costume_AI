@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 
+/* The design's faces, from this site rather than Google's (its header says why), before anything that names them. */
+import './fonts.css';
 import './globals.css';
 /* The ease-of-use pass. Its own file, after globals.css — see its header. */
 import './ux.css';
@@ -21,10 +23,6 @@ import './studio-ss.css';
 import './studio-ss-app.css';
 // Sir's 7 December commerce pages (Marketplace, Shop, My Library, Plan a collection, Pinterest mood board): their glue.
 import './studio-commerce.css';
-/* Sir's 7 December Operations: his Billing & Expenses and Inventory apps (copied, scripts/studio-css.mts, obl-/oin- prefixes), then our glue. */
-import './studio-obl.css';
-import './studio-oin.css';
-import './studio-s7-ops.css';
 /* Sir's 7 December CMS (copied, scripts/studio-css.mts, cms- prefix), then our glue for it. */
 import './cms.css';
 /* Sir's 14 December CMS additions (the same script, over the rules of his 14 December file that the pages here use). */
@@ -37,16 +35,10 @@ import './cms-site.css';
 import './studio-people.css';
 /* Sir's 7 December Design customizations and styling: our glue for his shop and design studio. */
 import './studio-s7-customize.css';
-/* Sir's 7 December Settings (his `.set` rules are in studio.css): our glue for his frame. */
-import './studio-s7-settings.css';
-/* Sir's 7 December Send proposal (his editor, his contract panel): our glue for his frame and his stored pages. */
-import './studio-s7-proposal.css';
-/* Sir's 7 December Leads, Wish list and MOU (components/deals/*): his My Library frame, and what his file draws for them. */
-import './studio-s7-deals.css';
 /* Sir's 10 December Payments (0192): the wallet, add-ons, the plans' cycle switch and the admin console's Payments. */
 import './payments.css';
-// 0227 · reference pictures: the consent form, the watermark, saving turned off, Pinterest shown by Pinterest.
-import './reference-pictures.css';
+/* His small grey labels, darkened in the same hue to pass 4.5:1 (the file says which). Last, so it wins. */
+import './studio-contrast.css';
 
 import { Suspense } from 'react';
 
@@ -86,7 +78,13 @@ export const metadata: Metadata = {
  * chrome adds two (the look as preview36 draws it, 23–24 November 2026):
  * Fraunces at 800 (+ New Project, the helper's label) and Manrope at 700 (the
  * Menu bar's two dropdowns and Back). A theme's own faces load only when that
- * theme is chosen.
+ * theme is chosen. They are served from this site (app/fonts.css), so nothing
+ * from another origin stands between a phone and the first paint. None is
+ * preloaded: each loads when a page draws it, and text shows in the fallback
+ * face until then (font-display: swap). Preloading three of them was tried and
+ * measured: on a throttled phone their bytes queued ahead of the stylesheets
+ * and the sign-in painted later (perf:budget's sign-in LCP, 3,080 ms to
+ * 3,372 ms), while /about's paint did not move.
  *
  * THE NONCE (Update 5, Prompt 19.2). Every page's Content-Security-Policy
  * (lib/csp.ts, set by middleware.ts) refuses inline scripts that do not carry
@@ -105,12 +103,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         {/* A fixed string from lib/themes.ts; nothing in it comes from a user. */}
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;0,9..144,800;1,9..144,500&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@700&family=Courier+Prime:wght@400;700&family=Antonio:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap"
-          rel="stylesheet"
-        />
       </head>
       <body>{children}<SiteFonts />{signedIn ? <Suspense fallback={null}><PageViewBeacon /></Suspense> : null}</body>
     </html>

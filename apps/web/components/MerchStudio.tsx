@@ -101,10 +101,10 @@ export function MerchStudio({ figures, collections, boards, referenceImages }: {
   const shown = STUDIO_ORDER.filter((t) => category === 'all' || t === category);
 
   return (
-    <section className="dstudio-merch mpg-merch" data-testid="merch-studio" aria-labelledby="merch-studio-title">
+    <section className="dstudio-merch mpg-merch" data-testid="merch-studio">
       <div className="dstudio-merch__head mpg-merch__head">
         <div>
-          <h2 className="dstudio-merch__title mpg-merch__title" id="merch-studio-title"><W s="merchandise.studio">Movie Merchandise Studio</W></h2>
+          {/* No heading: the page's head line already says Movie Merchandise (named once, the client, 20 December). */}
           <p className="mpg-merch__line"><W s="merchandise.studio">Upload your brand, logo or artwork onto garment templates — create official movie merch instantly.</W></p>
         </div>
         <UploadArtwork boards={boards} />

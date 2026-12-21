@@ -118,13 +118,15 @@ const SUITES: string[] = [
  * A spec kept out of the full run on purpose is still a spec file on disk. The
  * no-break sweep (apps/web/sweep/) runs only under its own config
  * (playwright.sweep.config.ts), because it takes well over an hour and stays red
- * until its findings are worked through. Its config's listing is what proves the
+ * until its findings are worked through; the picture tour (apps/web/tour/) runs
+ * only under playwright.tour.config.ts, because it photographs every page for a
+ * person to judge. A config's listing is what proves the
  * runner can see it, and loading it is what proves it does not throw at import —
  * so every config is listed, and the files they collect BETWEEN THEM are what is
  * compared with the files on disk. A file neither collects is still a failure.
  */
 const PLAYWRIGHT_SUITES: { dir: string; configs: string[] }[] = [
-  { dir: 'apps/web', configs: ['playwright.config.ts', 'playwright.sweep.config.ts'] },
+  { dir: 'apps/web', configs: ['playwright.config.ts', 'playwright.sweep.config.ts', 'playwright.tour.config.ts'] },
 ];
 
 /**

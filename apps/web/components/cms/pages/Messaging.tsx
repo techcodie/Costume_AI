@@ -26,7 +26,7 @@ import { send, useRead } from '../api';
 import { Btn, Chip, Empty, Note, Sw, Tabs } from '../bits';
 import { Kpi } from '../charts';
 import { CmsTable } from '../CmsTable';
-import { colAt, cx, fmt, pct, tS } from '../format';
+import { colAt, cx, fmt, pctText, tS } from '../format';
 import { FormModal, useLayer } from '../layer';
 import { usePlanNames } from '../plan-names';
 
@@ -86,7 +86,7 @@ export function Messaging(): React.ReactElement {
           <div key={m.id} className={cx('card')} style={{ boxShadow: 'inset 0 0 0 1px var(--cms-ln)' }} data-testid="cms-template" data-row={m.id}>
             <div className={cx('row')}><b>{m.name}</b><span className={cx('sp')} /><Chip t={m.ev} tone="v" /></div>
             <p className={cx('sub')} style={{ margin: '10px 0', minHeight: 54 }}>{m.text}</p>
-            <div className={cx('row')} style={{ gap: 12 }}>
+            <div className={cx('row')} style={{ gap: 12, flexWrap: 'wrap' }}>
               {CH_FIELDS.map(([name, k]) => (
                 <span key={k} className={cx('row')} style={{ gap: 6, fontSize: 12 }}>
                   <Sw on={m[k]} label={`${m.name} by ${name}`} onChange={(v) => {
@@ -156,7 +156,7 @@ export function Messaging(): React.ReactElement {
     <>
       <div className={cx('bento')} style={{ marginBottom: 14 }}>
         <div className={cx('c3')}><Kpi l="Messages" v={fmt(h.length)} d="all channels" k={colAt(0)} ico="mail" testId="cms-kpi-messages" /></div>
-        <div className={cx('c3')}><Kpi l="Sent" v={`${pct(sent, h.length)}%`} d="taken by the mail server" k={colAt(2)} ico="check" testId="cms-kpi-sent" /></div>
+        <div className={cx('c3')}><Kpi l="Sent" v={pctText(sent, h.length)} d="taken by the mail server" k={colAt(2)} ico="check" testId="cms-kpi-sent" /></div>
         <div className={cx('c3')}><Kpi l="Failed" v={fmt(failed)} d="retry from History" k="#c33" ico="alert" testId="cms-kpi-failed" /></div>
         <div className={cx('c3')}><Kpi l="Templates" v={fmt(templates.length)} d="WhatsApp, email, SMS" k={colAt(3)} ico="note" testId="cms-kpi-templates" /></div>
       </div>

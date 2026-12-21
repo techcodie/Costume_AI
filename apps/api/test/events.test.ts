@@ -5,7 +5,7 @@
  * An event published to org A reaches A's client and not B's; to prove B's
  * stream is live (and not just silent), B then receives its own org's event.
  * A user-addressed event reaches only that user. A non-member is refused, and
- * a server without Redis says live updates are not set up.
+ * a server without Redis answers 204, no stream and no error.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
@@ -119,12 +119,16 @@ describe('GET /v1/events', () => {
     expect(r.status).toBe(403);
   });
 
-  it('without Redis it says live updates are not set up', async () => {
+  it('without Redis it answers 204 with no stream, which a browser closes without an error', async () => {
     const plain = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 1, storage: TEST_STORAGE });
     await plain.ready();
     const r = await plain.inject({ method: 'GET', url: '/v1/events', headers: { authorization: `Bearer ${plain.jwt.sign({ sub: users['a1'] ?? '' })}`, 'x-org-id': ORG_A } });
-    expect(r.statusCode).toBe(503);
-    expect(r.json().error).toBe('live updates are not set up — pages refresh every 30 seconds instead');
+    expect(r.statusCode).toBe(204);
+    expect(r.body).toBe('');
+    expect(r.headers['content-type']).toBeUndefined();
+    // Still a signed-in route: no token is refused before the missing bus is reached.
+    const anonymous = await plain.inject({ method: 'GET', url: '/v1/events', headers: { 'x-org-id': ORG_A } });
+    expect(anonymous.statusCode).toBe(401);
     await plain.close();
   });
 });

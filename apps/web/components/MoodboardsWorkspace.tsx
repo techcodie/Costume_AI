@@ -24,6 +24,7 @@
 import {
   useCallback, useEffect, useMemo, useRef, useState,
 } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 
 import {
@@ -429,14 +430,15 @@ export function MoodboardsWorkspace(
       .filter((board) => board.images.length > 0);
   }, [moodboards, categoryFilter]);
 
-  /* preview36's "Moodboard Studio" line: the pins across the boards, counted from what is kept. */
+  /* preview36's "Moodboard Studio" line: the pins across the boards, counted from what is kept. Its heading is not
+     drawn: the head line above already names the page (the client, 20 December 2026). */
   const pins = moodboards.reduce((n, b) => n + b.imagesTotal, 0);
   return (
     // 0227 · sir's reference pictures: the consent form, the watermark and saving turned off. Never over the
     // Pinterest view: Pinterest's rules forbid marking a pin.
     <ReferencePictures mark={view === 'pinterest' ? 'none' : 'page'}>
     <div className="moodboards" data-testid="moodboards-page" data-hydrated={hydrated ? 'true' : 'false'}>
-      <SectionHead title="Moodboard Studio" testid="moodboards-head"
+      <SectionHead testid="moodboards-head"
         line={`${projectTitle === null ? 'Curated references' : `Curated references for ${projectTitle}`} — ${pins} pin${pins === 1 ? '' : 's'} across ${moodboards.length} board${moodboards.length === 1 ? '' : 's'}.`}
         aside={view === 'boards' ? <a className="button button--sm" href="#moodboards-new-board" data-testid="moodboards-head-new">+ New Board</a> : undefined} />
       <nav className="moodboards__views" aria-label="Moodboards sections">
@@ -452,6 +454,9 @@ export function MoodboardsWorkspace(
             {label}
           </button>
         ))}
+        {/* Design Requests is Mood board's tab (navigation as preview36), in this one row: a second row above it
+            selected "Boards" too (the client, 20 December 2026). */}
+        <Link className="button button--ghost" href="/design-requests" data-testid="mood-tab-requests">Design requests</Link>
       </nav>
 
       {view === 'pinterest' ? (

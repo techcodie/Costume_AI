@@ -1,124 +1,42 @@
 /**
- * The shim announces itself, permanently and in the interface.
+ * WHETHER THE DEVELOPMENT SHIM'S BANNER AND BUTTON RENDER AT ALL, DECIDED ON THE SERVER.
  *
- * Every other guard around the dev login is invisible in a screenshot. This one
- * is the point: a stub that looks like the real thing is what quietly becomes
- * the real thing, and nobody demos a screen with an orange bar across the top
- * and calls it finished.
- */
-'use client';
-
-import { useEffect, useState } from 'react';
-
-/** What commit the answering server booted at. Null until the probe returns. */
-interface ServerIdentity {
-  sha: string | null;
-  branch: string | null;
-  startedAt: string;
-}
-
-/**
- * Ask the SERVER whether the shim is live. The route answers 404 when it is
- * not, which is also what a production build does — so nothing here peeks at an
- * env var, and nothing renders on a guess.
+ * They used to decide in the browser: each mounted, asked `GET /api/dev-login`,
+ * and drew only on a 200. With the shim off — every production build, the live
+ * site included — that route answers 404 by design, so EVERY page load made one
+ * request that failed, and the browser logged it as a console error on every
+ * page (the no-break sweep, 20 December 2026: 1,341 of them).
  *
- * The same response now carries WHICH server answered — see
- * `lib/dev-server-identity.ts`. One request, two facts.
- */
-function useDevShim(): { on: boolean; server: ServerIdentity | null } {
-  const [on, setOn] = useState(false);
-  const [server, setServer] = useState<ServerIdentity | null>(null);
-  useEffect(() => {
-    fetch('/api/dev-login')
-      .then(async (r) => {
-        setOn(r.ok);
-        if (!r.ok) return;
-        const body = await r.json() as { server?: ServerIdentity };
-        setServer(body.server ?? null);
-      })
-      .catch(() => setOn(false));
-  }, []);
-  return { on, server };
-}
-
-/**
- * How long this server has been up, in the units a reader acts on.
+ * ── THE SAME PREMISE, NOT A PROXY FOR IT ──
  *
- * THE AGE IS THE POINT, not the timestamp. "Started 4 days ago" is the sentence
- * that would have ended the investigation; an ISO string is a fact somebody
- * still has to do arithmetic on. Both are rendered — the age to be read, the
- * timestamp to be quoted.
+ * The route answers 200 if and only if `DEV_LOGIN_ENABLED` is true
+ * (app/api/dev-login/route.ts), and the route and this component run in the same
+ * server process reading the same constant. So "the route said 200" and
+ * "`DEV_LOGIN_ENABLED` is true here" are one fact, read at its source instead
+ * of through a request. Nothing here reads a NEXT_PUBLIC copy, a build flag or
+ * a guess: the banner still shows whenever the shim is on, and now from the
+ * first paint rather than after a round trip.
+ *
+ * A server module (no 'use client'), imported only by server components
+ * (PageShell, StatePanels). The drawing lives in DevBannerLive.tsx.
  */
-function age(startedAt: string): string {
-  const ms = Date.now() - new Date(startedAt).getTime();
-  const minutes = Math.floor(ms / 60_000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
-}
+import { DEV_LOGIN_ENABLED } from '../lib/dev-login';
+import { DevBannerLive, DevSignInButton } from './DevBannerLive';
 
+/** The shim's banner, on every page where the shim is live; nothing anywhere else. */
 export function DevBanner(): React.ReactElement | null {
-  const { on, server } = useDevShim();
-  if (!on) return null;
-  return (
-    <div className="dev-banner" role="note" data-testid="dev-banner">
-      <b>DEVELOPMENT LOGIN</b>
-      <span>You are signed in as a seeded user, with no password.</span>
-      {/*
-        ── WHICH SERVER IS ANSWERING ──
-
-        A next-server ran FOUR DAYS against a deleted `.next` and 404'd the
-        chunk of every route newer than itself. Nothing on screen said the
-        server was old, so the symptom — one page failing to load — was
-        indistinguishable from a broken import, and the diagnosis needed
-        process start times from a terminal.
-
-        This is the dev-side twin of a deployed-commit endpoint. Read at boot
-        from git and from process uptime, so it goes stale exactly when the
-        server does and cannot report freshness it does not have.
-      */}
-      {server === null ? null : (
-        <span className="dev-banner__server" data-testid="dev-banner-server">
-          serving <code data-testid="dev-banner-sha">{server.sha ?? 'unknown commit'}</code>
-          {server.branch === null ? null : <> on <code>{server.branch}</code></>}
-          {' · started '}
-          <time dateTime={server.startedAt} title={server.startedAt}>
-            {age(server.startedAt)}
-          </time>
-        </span>
-      )}
-      <details className="dev-banner__why">
-        <summary>Why?</summary>
-        This shim exists so the app can be used before the auth service is built, and it
-        refuses to start under NODE_ENV=production.
-      </details>
-    </div>
-  );
+  return DEV_LOGIN_ENABLED ? <DevBannerLive /> : null;
 }
 
 /**
- * Signs in, then reloads so the server components pick up the cookies.
+ * The development sign-in, under the real one on the signed-out panel.
  *
- * GATED ON THE SAME PROBE as the banner. It rendered unconditionally at first,
- * which put a "Sign in as the development user" button on the production
- * no-session screen — a button that 404s, offering an entry that does not
- * exist. Caught by the production-build test, which is what that test is for.
+ * GATED ON THE SAME CONDITION as the banner. It rendered unconditionally at
+ * first, which put a "Sign in as the development user" button on the
+ * production no-session screen — a button that 404s, offering an entry that
+ * does not exist. Caught by the production-build test, which is what that test
+ * is for.
  */
 export function DevSignIn(): React.ReactElement | null {
-  const { on } = useDevShim();
-  if (!on) return null;
-  return (
-    <button
-      type="button"
-      className="button"
-      data-testid="dev-signin"
-      onClick={() => {
-        void fetch('/api/dev-login', { method: 'POST' }).then(() => window.location.reload());
-      }}
-    >
-      Sign in as the development user (no password)
-    </button>
-  );
+  return DEV_LOGIN_ENABLED ? <DevSignInButton /> : null;
 }

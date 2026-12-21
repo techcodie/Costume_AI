@@ -24,6 +24,7 @@
  * is nothing to count, and the page then prints nothing for it — never a 0
  * that reads as a measurement.
  */
+import { headingLabelOf } from '../breakdown/heading-correction.js';
 import type { OrgTx } from '../org-context.js';
 import type { Storage } from '../storage.js';
 import { productionBreakdown, type ProductionBreakdown } from './production.js';
@@ -427,7 +428,8 @@ export async function readDetail(
   const sceneText = (key: string | null): { scene: string | null; sceneMissing: boolean } => {
     if (key === null) return { scene: null, sceneMissing: false };
     const s = sceneByKey.get(key);
-    return s === undefined ? { scene: null, sceneMissing: true } : { scene: `${s.number} · ${s.slug}`, sceneMissing: false };
+    // A corrected heading is named corrected (`headingLabelOf`): this line is read as text, with no mark beside it.
+    return s === undefined ? { scene: null, sceneMissing: true } : { scene: `${s.number} · ${headingLabelOf(s)}`, sceneMissing: false };
   };
   const costumeByKey = new Map((breakdown?.costumes ?? []).map((c) => [c.changeKey, c]));
   const changeKeys = rows.filter((r) => r.item_kind === 'costume' && r.change_key !== null).map((r) => r.change_key as string);

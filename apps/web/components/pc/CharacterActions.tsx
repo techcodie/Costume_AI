@@ -84,7 +84,7 @@ export function IdCard({ characterId, name, actor, photoUrl, standing, productio
             <div className="pc-ib"><b>Costume<em>AI</em></b><span>COSTUME DEPT · ON-LOCATION PASS</span></div>
             <div className="pc-ib2">
               <div className="pc-idp" style={photoUrl !== null ? { backgroundImage: `url(${photoUrl})` } : { background: hue(name) }}>{photoUrl === null ? name.slice(0, 1) : null}</div>
-              <div className="pc-idn"><h4>{name}</h4><div className="pc-ids">{actor ?? 'Cast'}</div><div className="pc-idj">{production.title}</div>
+              <div className="pc-idn"><h4>{name}</h4><div className="pc-ids">{actor ?? 'Cast'}</div><div className="pc-idj" title={production.title}>{production.title}</div>
                 <div className="pc-idt">{standing ?? 'Cast'}{production.contentLabel === null ? '' : ` · ${production.contentLabel}`}</div></div>
             </div>
             <div className="pc-idfo"><span className="pc-mono" data-testid="pc-id-number">ID {id}</span><span className="pc-mono">{production.shootStart === null ? 'Production pass' : `Shoot ${production.shootStart}`}</span></div>

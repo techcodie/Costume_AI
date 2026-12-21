@@ -319,7 +319,9 @@ function ProposalDocument({ data, kept, edit }: {
   if (!anyOn) return <p className="prop__note" data-testid="proposal-empty">Switch on at least one section above.</p>;
 
   return (
-    <article className="prop__doc" data-testid="proposal-document">
+    /* data-printed-document: this is the paper, drawn as it prints. Its cover names the production, as a proposal's
+       cover must, even though the page's head line names it too (tests/page-tops-read.ts leaves the paper out). */
+    <article className="prop__doc" data-testid="proposal-document" data-printed-document="">
       {isOn('cover') ? (
         <>
           <section className="prop__cover" aria-label="Cover" data-testid="proposal-section-cover">

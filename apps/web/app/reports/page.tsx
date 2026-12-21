@@ -48,7 +48,8 @@ export default async function Reports(): Promise<React.ReactElement> {
     <PageShell active="report-library" title={<><em>Reports</em></>} crumb={session === null ? 'Not signed in' : 'Every printable document'}>
       {session === null ? <NoSession /> : counts === null ? <ApiUnreachable what="the report counts." /> : (
         <div className="dhome__stack">
-          <SectionHead title="Reports Library" line="Each report opens exactly where it lives." testid="reports-head" />
+          {/* No title: the head line already says Reports (named once, the client, 20 December). */}
+          <SectionHead line="Each report opens exactly where it lives." testid="reports-head" />
           <ul className="pvo-cards" data-testid="reports">
             {REPORTS.map((r) => (
               <li key={r.key} data-testid="report" data-report={r.key}>

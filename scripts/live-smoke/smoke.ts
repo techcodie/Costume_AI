@@ -436,7 +436,8 @@ export function scenePage(html: string, expected: SceneExpectation): Verdict {
   if (phase !== 'ready') return no(`the studio is not ready (data-phase=${phase ?? 'none'})`);
   const counter = only(page, 'scene-count', 'scene count');
   if (!counter.ok) return counter;
-  const count = /^(\d+) scenes\b/.exec(textOf(page, counter.value))?.[1];
+  // "1 scene" or "N scenes": the page says a count of one in the singular.
+  const count = /^(\d+) scenes?\b/.exec(textOf(page, counter.value))?.[1];
   if (count === undefined) return no('the scene count is not a number of scenes');
   if (Number(count) !== expected.count) return no(`the page counts ${count} scenes and the API ${expected.count}`);
   const cards = tagsWith(page, 'scene-card').map((t) => t.attrs.get('data-scene-id') ?? '');

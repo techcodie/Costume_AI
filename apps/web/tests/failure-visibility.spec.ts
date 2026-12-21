@@ -58,7 +58,10 @@ test.describe('a failed read is never rendered as a finding', () => {
     await loadBreakdown(page, 'fail-tags', context);
 
     await page.route('**/api/scripts/*/tags', (route) => route.abort('failed'));
-    await page.reload();
+    // Tags are drawn in the full-script view (Scenes is the first view now): open it on the same script.
+    const url = new URL(page.url());
+    url.searchParams.set('view', 'script');
+    await page.goto(url.toString());
     await expectBreakdown(page);
 
     const failed = page.getByTestId('tags-unavailable');

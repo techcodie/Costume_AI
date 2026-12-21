@@ -10,6 +10,7 @@
 import type { Metadata } from 'next';
 
 import { PrintButtonClient } from '../../../../measurements/specs/[id]/print/PrintButtonClient';
+import { HeadingWithMark } from '../../../../../components/CorrectedMark';
 import { SamplePrintNote } from '../../../../../components/SamplePrintNote';
 import { DeskPrintFailed, DeskPrintGate } from '../../../../../components/TailorShell';
 import type { DeskMe, Note, ProductionBreakdown } from '../../../../../lib/desk';
@@ -26,7 +27,8 @@ export default async function DeskNotePrint({ params }: { params: Promise<{ id: 
   const { id } = await params;
   let me: DeskMe;
   let note: Note | undefined;
-  let scene: string | null = null;
+  /* The scene line: the breakdown's scene (its heading drawn with the corrected mark), or why there is none. */
+  let scene: { said: string } | { number: string; scene: ProductionBreakdown['scenes'][number] } | null = null;
   try {
     const [notes, mine] = await Promise.all([deskFetch<{ notes: Note[] }>(session, '/notes'), deskFetch<DeskMe>(session, '/me')]);
     if (notes.status === 401 || mine.status === 401) return <DeskPrintGate what="this note" closed />;
@@ -37,7 +39,7 @@ export default async function DeskNotePrint({ params }: { params: Promise<{ id: 
       const key = note.sceneKey;
       const b = await deskFetch<ProductionBreakdown>(session, `/productions/${encodeURIComponent(note.projectId)}/breakdown`);
       const s = b.ok ? b.body.scenes.find((x) => x.key === key) : undefined;
-      scene = !b.ok ? 'The scene could not be read just now' : s === undefined ? 'A scene this script no longer has' : `${s.number} · ${s.slug}`;
+      scene = !b.ok ? { said: 'The scene could not be read just now' } : s === undefined ? { said: 'A scene this script no longer has' } : { number: s.number, scene: s };
     }
   } catch {
     return <DeskPrintFailed what="this note" />;
@@ -56,7 +58,9 @@ export default async function DeskNotePrint({ params }: { params: Promise<{ id: 
         <h1 className="print-sheet__title" data-testid="desk-note-print-title">{note.title ?? 'Untitled note'}</h1>
         <dl className="print-sheet__meta">
           {note.production === null ? null : <><dt>Production</dt><dd>{note.production}</dd></>}
-          {scene === null ? null : <><dt>Scene</dt><dd>{scene}</dd></>}
+          {scene === null ? null : (
+            <><dt>Scene</dt><dd data-testid="desk-note-print-scene">{'said' in scene ? scene.said : <>{scene.number} · <HeadingWithMark scene={scene.scene} empty="" /></>}</dd></>
+          )}
           {note.character === null ? null : <><dt>Character</dt><dd>{note.character}</dd></>}
           {note.assignee === null ? null : <><dt>Assigned to</dt><dd>{note.assignee}</dd></>}
         </dl>

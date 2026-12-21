@@ -160,7 +160,7 @@ export function AssignmentsBoard({ projects }: { projects: readonly { id: string
     <div className="stu" data-testid="assignments">
       <header className="stu__head">
         <div>
-          <h2 className="stu__title">Assignments</h2>
+          {/* No heading: the page's head line already says Assignments (named once, the client, 20 December). */}
           <p className="stu__lede">Open an assignment to draft, parse the script into scenes and plan every character’s costume — by hand.</p>
         </div>
         <div className="stu__actions">

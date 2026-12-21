@@ -409,3 +409,130 @@ describe('who cannot do what', () => {
     expect((await get()).prompts.find((p) => p.id === id)?.render ?? null).toBeNull();
   });
 });
+
+/*
+ * A GARMENT PICTURE FROM ITS POINTS (sir, 20 December; 0239): the costume page's route shows a garment's prompt as
+ * points (garment, what the script says, our choice, the condition), takes a person's words for some of them by key,
+ * builds the prompt through the same template, and records which points were changed. Drawn by the FAKE; every
+ * refusal comes before anything is spent.
+ */
+describe('a garment picture drawn from its points, one of them changed', () => {
+  const spent = async (): Promise<number> => (await owner<{ n: number }[]>`
+    select count(*)::int as n from usage_events where org_id = ${ORG} and kind = 'image'`)[0]?.n ?? -1;
+  const costumeKeyNow = async (): Promise<string> => {
+    const key = (await get()).scenes[0]?.cast.find((c) => c.characterId === vesna)?.costumeKey ?? null;
+    expect(key, 'VESNA has no costume in the first scene').not.toBeNull();
+    return key ?? '';
+  };
+  const draw = (payload: Record<string, unknown>) => app.inject({
+    method: 'POST', url: `/v1/scripts/${script}/images?projectId=${project}`,
+    headers: { authorization: `Bearer ${app.jwt.sign({ sub: who.designer })}`, 'x-org-id': ORG }, payload,
+  });
+
+  it('the points come from the record, and the prompt they make is the one that would be sent', async () => {
+    const costumeKey = await costumeKeyNow();
+    const r = await app.inject({
+      method: 'GET', url: `/v1/scripts/${script}/images/prompt?projectId=${project}&costumeKey=${encodeURIComponent(costumeKey)}&item=${encodeURIComponent('rubber boots')}`,
+      headers: { authorization: `Bearer ${app.jwt.sign({ sub: who.designer })}`, 'x-org-id': ORG },
+    });
+    expect(r.statusCode, r.body).toBe(200);
+    const body = r.json() as { prompt: string; points: { key: string; label: string; suggested: string }[]; pointMax: number; proposesFirst: boolean; swatch: boolean };
+    expect(body.points[0]).toEqual({ key: 'garment', label: 'Garment', suggested: 'rubber boots' });
+    expect(body.points.map((p) => p.key)).not.toContain('state');
+    expect(body.prompt.startsWith('A single rubber boots, photographed alone')).toBe(true);
+    expect(body.pointMax).toBe(300);
+    expect(typeof body.proposesFirst).toBe('boolean');
+  });
+
+  it('a changed garment point is drawn, kept as the prompt, marked edited, and recorded as the point changed', async () => {
+    const costumeKey = await costumeKeyNow();
+    const before = await spent();
+    const words = 'knee-high rubber boots with a ridged sole';
+    const r = await draw({ costumeKey, item: 'rubber boots', points: [{ key: 'garment', text: words }] });
+    expect(r.statusCode, r.body).toBe(201);
+    const made = r.json() as { id: string; prompt: string; promptSource: string; pointsChanged: string[] };
+    expect(made.pointsChanged).toEqual(['garment']);
+    expect(made.promptSource).toBe('user_edited');
+    expect(made.prompt.startsWith(`A single ${words}, photographed alone as a product shot`)).toBe(true);
+    expect(made.prompt).toContain('no person, no model, no mannequin');
+    const [row] = await owner<{ prompt: string; prompt_source: string; points_changed: string[] }[]>`
+      select prompt, prompt_source, points_changed from costume_images where id = ${made.id}::uuid`;
+    expect(row).toEqual({ prompt: made.prompt, prompt_source: 'user_edited', points_changed: ['garment'] });
+    expect(await spent()).toBe(before + 1);
+    // The costume page's list and the Look studio's wardrobe both say it.
+    const listed = await app.inject({
+      method: 'GET', url: `/v1/scripts/${script}/images?projectId=${project}`,
+      headers: { authorization: `Bearer ${app.jwt.sign({ sub: who.designer })}`, 'x-org-id': ORG },
+    });
+    const images = (listed.json() as { images: { id: string; pointsChanged: string[] }[] }).images;
+    expect(images.find((i) => i.id === made.id)?.pointsChanged).toEqual(['garment']);
+    const boots = (await get()).scenes[0]?.cast.find((c) => c.characterId === vesna)?.look.wardrobe
+      .find((g) => g.item === 'rubber boots') as { picture: { id: string; pointsChanged: string[] } | null } | undefined;
+    expect(boots?.picture).toMatchObject({ id: made.id, pointsChanged: ['garment'] });
+  });
+
+  it('a draw with no changed point records none, and is the record\'s own prompt', async () => {
+    const costumeKey = await costumeKeyNow();
+    const r = await draw({ costumeKey, item: 'rubber boots' });
+    expect(r.statusCode, r.body).toBe(201);
+    const made = r.json() as { id: string; promptSource: string; pointsChanged: string[]; prompt: string };
+    expect(made.pointsChanged).toEqual([]);
+    expect(made.promptSource).toBe('generated');
+    expect(made.prompt.startsWith('A single rubber boots, photographed alone')).toBe(true);
+    const [row] = await owner<{ points_changed: string[] }[]>`select points_changed from costume_images where id = ${made.id}::uuid`;
+    expect(row?.points_changed).toEqual([]);
+  });
+
+  it('every bad set of points is refused in plain words, naming the point, before anything is spent', async () => {
+    const costumeKey = await costumeKeyNow();
+    const before = await spent();
+    const kept = async (): Promise<number> => (await owner<{ n: number }[]>`
+      select count(*)::int as n from costume_images where script_id = ${script}::uuid`)[0]?.n ?? -1;
+    const keptBefore = await kept();
+    expect(keptBefore, 'the count read nothing').toBeGreaterThan(0);
+
+    const empty = await draw({ costumeKey, item: 'rubber boots', points: [{ key: 'garment', text: ' \n ' }] });
+    expect(empty.statusCode).toBe(400);
+    expect(empty.json()).toEqual({
+      error: 'point_empty', point: 'garment', message: 'The “Garment” point is empty. Write what you want in it, or put back the suggested words.',
+    });
+    const long = await draw({ costumeKey, item: 'rubber boots', points: [{ key: 'garment', text: 'b'.repeat(301) }] });
+    expect(long.statusCode).toBe(400);
+    expect(long.json()).toMatchObject({ error: 'point_too_long', point: 'garment' });
+    const unknownKey = await draw({ costumeKey, item: 'rubber boots', points: [{ key: 'sleeves', text: 'long' }] });
+    expect(unknownKey.statusCode).toBe(400);
+    expect(unknownKey.json()).toMatchObject({ error: 'points_malformed' });
+    /*
+     * A point the garment does not have. Read first rather than assumed: `rubber boots` HAS a script point (rubber is
+     * a material the script names), and the purse names nothing, so its points carry no script point to change.
+     */
+    const keysOf = async (item: string): Promise<string[]> => {
+      const r = await app.inject({
+        method: 'GET', url: `/v1/scripts/${script}/images/prompt?projectId=${project}&costumeKey=${encodeURIComponent(costumeKey)}&item=${encodeURIComponent(item)}`,
+        headers: { authorization: `Bearer ${app.jwt.sign({ sub: who.designer })}`, 'x-org-id': ORG },
+      });
+      expect(r.statusCode, r.body).toBe(200);
+      return (r.json() as { points: { key: string }[] }).points.map((p) => p.key);
+    };
+    expect(await keysOf('rubber boots')).toContain('script');
+    const purse = await keysOf('purse');
+    expect(purse).toContain('garment');
+    expect(purse).not.toContain('script');
+    const script409 = await draw({ costumeKey, item: 'purse', points: [{ key: 'script', text: 'colour: black' }] });
+    expect(script409.statusCode).toBe(409);
+    expect(script409.json()).toMatchObject({ error: 'point_not_on_garment', point: 'script' });
+    // And this is no picture of a state, so there is no condition point.
+    const state409 = await draw({ costumeKey, item: 'rubber boots', points: [{ key: 'state', text: 'muddy' }] });
+    expect(state409.statusCode).toBe(409);
+    expect(state409.json()).toMatchObject({ error: 'point_not_on_garment', point: 'state' });
+    const both = await draw({ costumeKey, item: 'rubber boots', prompt: 'A whole prompt', points: [{ key: 'garment', text: 'boots' }] });
+    expect(both.statusCode).toBe(400);
+    expect(both.json()).toEqual({ error: 'points and a prompt', message: 'Send changed points or a whole prompt, not both.' });
+    const plate = await draw({ costumeKey, scope: 'costume', points: [{ key: 'garment', text: 'boots' }] });
+    expect(plate.statusCode).toBe(400);
+    expect(plate.json()).toMatchObject({ error: 'a costume plate has no points' });
+
+    expect(await spent()).toBe(before);
+    expect(await kept()).toBe(keptBefore);
+  });
+});

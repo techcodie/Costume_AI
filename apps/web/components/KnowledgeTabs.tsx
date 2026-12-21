@@ -53,13 +53,19 @@ async function counts(): Promise<Partial<Record<TabKey, number>>> {
   return out;
 }
 
-export async function KnowledgeTabs({ active }: { active: TabKey }): Promise<React.ReactElement> {
+/**
+ * `home`: on Articles & knowledge's own page, whose head line already says the name, the head drops its title (and the
+ * open book drawn beside it) and keeps its line (a page names itself once, the client, 20 December). On Brands and Shops the title names the group
+ * the page is a tab of, which their own head lines do not say, so it stays.
+ */
+export async function KnowledgeTabs({ active, home = false }: { active: TabKey; home?: boolean }): Promise<React.ReactElement> {
   const n = await counts();
   return (
     <div className="pvr-kn">
       <SectionHead
-        icon={<FluentIcon name="open-book" size={24} />}
-        title="Articles & knowledge"
+        /* The open book goes with the title: on its own above the line it would be a picture of nothing. */
+        icon={home ? undefined : <FluentIcon name="open-book" size={24} />}
+        title={home ? undefined : 'Articles & knowledge'}
         line="Write down how things are done, and keep the links, shops, brands, videos and references your team relies on."
         testid="articles-head"
       />

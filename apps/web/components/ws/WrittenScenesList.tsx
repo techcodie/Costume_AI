@@ -197,7 +197,7 @@ export function WrittenScenesList({ initial }: { initial: WrittenScenesRead }): 
           {preview === 'loading' ? <p className="pc-mut" role="status" style={{ fontSize: 13 }}>Writing the file…</p>
             : preview === 'failed' ? <p role="alert" style={{ fontSize: 13 }} data-testid="ws-preview-failed">The file could not be read just now.</p>
               : preview.text === '' ? <p className="pc-mut" style={{ fontSize: 13 }}>Choose a scene to send.</p>
-                : <pre className="pc-mono" style={{ textAlign: 'left', whiteSpace: 'pre-wrap', fontSize: 11.5, maxHeight: 360, overflow: 'auto', margin: '10px 0 0' }} data-testid="ws-fountain">{preview.text}</pre>}
+                : <pre className="pc-mono" tabIndex={0} style={{ textAlign: 'left', whiteSpace: 'pre-wrap', fontSize: 11.5, maxHeight: 360, overflow: 'auto', margin: '10px 0 0' }} data-testid="ws-fountain">{preview.text}</pre>}
         </div>
 
         <div className="pc-card" style={{ marginTop: 14 }} data-testid="ws-sends">

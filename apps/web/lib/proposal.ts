@@ -27,6 +27,7 @@
 import type { Amount } from './amounts';
 import type { LookSketchFacts } from './look-sketch';
 import type { Scene, Session } from './api';
+import { headingLabel } from './heading-correction';
 import { CATEGORY_LABEL, type PlanView } from './budget-plan';
 import { sceneLabel } from './character-script';
 import { printsSceneNumbers } from './scene-frame';
@@ -209,7 +210,8 @@ function toScene(s: Scene, numbered: boolean): ProposalScene {
     key: breakdownKeyOf(s),
     label: label.text,
     ours: label.ours,
-    slug: s.slug,
+    // The heading as the frames show it; a corrected one says so (`headingLabel`).
+    slug: headingLabel(s),
     /* The cues as printed, of the characters the parser found speaking. */
     speaking: s.characters.filter((c) => c.speaking).map((c) => c.cue),
   };

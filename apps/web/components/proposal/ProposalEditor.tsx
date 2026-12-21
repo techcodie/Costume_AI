@@ -33,6 +33,9 @@
  * Once its mail is queued, the document is read-only (the API refuses changes
  * too): the house reads what was sent.
  */
+/* Sir's 7 December Send proposal: our glue for his frame and his stored pages, loaded wherever these are drawn. */
+import '../../app/studio-s7-proposal.css';
+
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 
 import {
@@ -604,7 +607,7 @@ export const ProposalEditor = forwardRef<EditorHandle, EditorProps>(function Pro
           <span className="sv-pr-ais">Filled from {production.title}&rsquo;s records as they stand now · no model writes here · review before sending</span>
         </div>
 
-        <div className="sv-pr-vp" ref={vpRef} data-vp>
+        <div className="sv-pr-vp" ref={vpRef} data-vp role="region" aria-roledescription="carousel" aria-label="Proposal pages">
           <div
             className="sv-pr-tr"
             data-tr

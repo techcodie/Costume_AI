@@ -199,7 +199,7 @@ function CastStrip({ projectId, characters, actors }: {
           <li key={c.id}>
             <Link className="prj__cast-card" href={hrefFor('character', c.id)} data-testid="project-cast-card" data-character={c.id}>
               <b>{actorOf.get(c.id) ?? (actors.ok ? 'No actor yet' : 'Actor not read')}</b>
-              <small>as {c.canonicalName}</small>
+              <small title={`as ${c.canonicalName}`}>as {c.canonicalName}</small>
             </Link>
           </li>
         ))}

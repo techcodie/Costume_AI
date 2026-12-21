@@ -64,7 +64,7 @@ export default async function SizeUniverse({ searchParams }: { searchParams: Pro
   ]);
   return (
     <WordsProvider page="size-universe" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
-    <PageShell active="size-universe" title={title} crumb="Size guides · Body types · Conversions" bare keepCrumbs>
+    <PageShell active="size-universe" title={title} crumb="Size guides · Body types · Conversions" bare keepCrumbs named="Size Universe">
       <TeacherSizeUniverse />
       <div className="suv" data-testid="size-universe" style={{ padding: '0 28px' }}>
         {standard !== null && standard.ok ? <StandardSizeCharts charts={standard.body.charts} /> : (

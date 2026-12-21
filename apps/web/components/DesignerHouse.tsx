@@ -88,7 +88,8 @@ function ProjectsStrip({ read }: { read: Loaded<ProjectSummary[]> }): React.Reac
             <li key={p.id}>
               <Link className="dhp__strip-card" href={hrefFor('production', p.id)} data-testid="designer-strip-project" data-project={p.id}>
                 <ProjectPoster title={p.title} cover={p.coverUrl} size="sm" type={p.contentType} plain />
-                <span className="dhp__strip-text"><b>{p.title}</b><small>{typeAndHouse(p)}</small></span>
+                {/* One line each in a strip of cards, ending in "…": the whole of each on hover. */}
+                <span className="dhp__strip-text"><b title={p.title}>{p.title}</b><small title={typeAndHouse(p)}>{typeAndHouse(p)}</small></span>
               </Link>
             </li>
           ))}
@@ -172,7 +173,7 @@ export function ProjectCard({ p, looks, testid = 'designer-project-card', action
           {p.contentLabel === null ? null : <span className="dhp__card-badge">{p.contentLabel}</span>}
           {current ? <span className="dhp__card-badge is-current" data-testid="project-current-badge">Current</span> : null}
         </span>
-        <b className="dhp__card-title">{p.title}</b>
+        <b className="dhp__card-title" title={p.title}>{p.title}</b>
       </span>
       <span className="dhp__card-body">
         <span className="dhp__card-meta">{[p.houseName ?? 'No production house set', ...kind].join(' · ')}</span>

@@ -297,6 +297,56 @@ describe('breakdown_operations: the body must agree with the column', () => {
     );
   });
 
+  /*
+   * ── 0241: A HEADING CORRECTION IS AUTHORED AND KEYED ──
+   *
+   * `correct_heading` overrules what the parser read about a scene's heading.
+   * Its own CHECK, the same shape as story day's. Each case inserts the row the
+   * constraint exists to refuse and asks for the refusal back BY NAME.
+   */
+  const heading = (over: Record<string, unknown> = {}) => storyDay({
+    kind: 'correct_heading',
+    body: {
+      kind: 'correct_heading', sceneKey: 'p:abc123def456',
+      location: { script: 'WAR ROOM', corrected: 'RADIO ROOM' },
+    },
+    ...over,
+  });
+
+  it('accepts an authored heading correction on a derived key — 0241 widened kind_valid', async () => {
+    await expect(heading()()).resolves.toBeDefined();
+  });
+
+  it('REFUSES an UNAUTHORED heading correction', async () => {
+    await expectCheckViolation(
+      'breakdown_operations_heading_is_authored_and_keyed',
+      heading({ created_by: null }),
+    );
+  });
+
+  it('REFUSES a heading correction carrying no scene key — the NULL arm fires', async () => {
+    // `body ->> 'sceneKey'` is NULL here; without the IS NOT NULL arm the
+    // regex test would be UNKNOWN and the row would be admitted.
+    await expectCheckViolation(
+      'breakdown_operations_heading_is_authored_and_keyed',
+      heading({ body: { kind: 'correct_heading', location: { script: null, corrected: 'RADIO ROOM' } } }),
+    );
+  });
+
+  it('REFUSES a row uuid as the heading correction scene key — a re-parse orphans it', async () => {
+    await expectCheckViolation(
+      'breakdown_operations_heading_is_authored_and_keyed',
+      heading({ body: { kind: 'correct_heading', sceneKey: '2c97742c-9f71-48d9-a0da-279cb7bebde8' } }),
+    );
+  });
+
+  it('REFUSES a heading correction scene key with no derived prefix', async () => {
+    await expectCheckViolation(
+      'breakdown_operations_heading_is_authored_and_keyed',
+      heading({ body: { kind: 'correct_heading', sceneKey: 'scene-12' } }),
+    );
+  });
+
   it('leaves every OTHER kind free to have no author, as they always were', async () => {
     // The permitted case is its own arm rather than something the others fall
     // through to. A backfilled merge still has no user and must still insert.
@@ -9081,12 +9131,13 @@ describe('the operations console (0133): every CHECK refuses its bad row, by nam
     await expect(insert('ownership_transfers', transfer())()).resolves.toBeDefined();
   });
 
-  it('every switch is seeded as 0234 leaves it — on, except aiBoardImages — and a switch is a boolean or nothing at all is refused', async () => {
+  it('every switch is seeded as 0240 leaves it — on, except aiBoardImages and aiVoice — and a switch is a boolean or nothing at all is refused', async () => {
     const rows = await sql<{ key: string; value: unknown }[]>`select key, value from platform_settings where key like 'feature.%' order by key`;
     // 0234 adds the eighth switch OFF: no real picture had been drawn through it when it was built (0234's header).
+    // 0240 adds the ninth OFF too: nothing had been spoken in the natural voice when it was built (0240's header).
     expect(rows.map((r) => [r.key, r.value])).toEqual([
       ['feature.aiBoardImages', false],
-      ['feature.aiImages', true], ['feature.aiText', true], ['feature.emailSending', true], ['feature.payments', true],
+      ['feature.aiImages', true], ['feature.aiText', true], ['feature.aiVoice', false], ['feature.emailSending', true], ['feature.payments', true],
       ['feature.publicBoards', true], ['feature.signUps', true], ['feature.transcription', true],
     ]);
     await expectCheckViolation('platform_settings_feature_switch', () => sql`update platform_settings set value = null where key = 'feature.aiText'`);
@@ -13494,6 +13545,14 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['moodboard_generations', 'notes_used', 'moodboard_generations_notes_used_listed'],
     ['moodboard_generations', 'notes_omitted', 'moodboard_generations_counts_valid'],
     ['moodboard_generations', 'notes_repeated', 'moodboard_generations_counts_valid'],
+    // 0239 · which points of a picture's prompt a person changed.
+    ['moodboard_generations', 'points_changed', 'moodboard_generations_points_changed_used'],
+    ['moodboard_generations', 'notes_used', 'moodboard_generations_points_changed_used'],
+    ['costume_images', 'points_changed', 'costume_images_points_changed_known'],
+    ['costume_images', 'points_changed', 'costume_images_points_changed_by_hand'],
+    ['costume_images', 'prompt_source', 'costume_images_points_changed_by_hand'],
+    ['costume_images', 'scope', 'costume_images_points_changed_by_hand'],
+    ['costume_images', 'points_changed', 'costume_images_points_changed_state_needs_a_state'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -13516,6 +13575,13 @@ describe('the NOT NULLs these constraints silently depend on', () => {
    */
   it('every CHECK in the schema has been audited for the NULL hole', async () => {
     const AUDITED = new Set([
+      /*
+       * 0241 · `breakdown_operations_heading_is_authored_and_keyed`. Its first arm is `kind IS NOT NULL AND kind NOT
+       * IN (...)`, total because `kind` is NOT NULL; the second leads with `created_by IS NOT NULL` and
+       * `(body ->> 'sceneKey') IS NOT NULL` before any comparison, so a missing key is FALSE, never UNKNOWN. Refusal
+       * tests in the breakdown_operations block (no author, no key, a uuid key, an underived key).
+       */
+      'breakdown_operations_heading_is_authored_and_keyed',
       /*
        * 0235 · a library note's pictures. Three. `position` and `image_sha` are NOT NULL (pinned in the 0235 block's
        * own LOAD_BEARING, before the 0232 refusal tests), so `position_valid` and `sha_shape` are total.
@@ -16450,6 +16516,21 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        *   still over NOT NULL `origin`. Each has a refusal test at the end of this file.
        */
       'moodboard_generations_framing_valid', 'moodboard_generations_notes_used_listed', 'moodboard_generations_counts_valid',
+      /*
+       * 0239 · which points of a picture's prompt a person changed. Four, each opening with `points_changed IS NOT
+       * NULL` though the column is NOT NULL (pinned in LOAD_BEARING with the columns each reads).
+       *   `moodboard_generations_points_changed_used` decides the type with CASE before it measures; its ELSE is
+       *     FALSE. Inside, jsonb_path_exists never returns NULL for a non-NULL array, and `@>` over two non-NULL jsonb
+       *     is total. The path refuses an element missing any of the three keys, which `@>` alone would admit.
+       *   `costume_images_points_changed_known` refuses a NULL element with array_position (which finds a NULL)
+       *     before `<@`, which is then total.
+       *   `costume_images_points_changed_by_hand` reads NOT NULL `prompt_source` and `scope`: total.
+       *   `costume_images_points_changed_state_needs_a_state` — array_position is NULL when 'state' is absent, and
+       *     both arms are IS [NOT] NULL tests: total.
+       * Each has a refusal test at the end of this file.
+       */
+      'moodboard_generations_points_changed_used', 'costume_images_points_changed_known',
+      'costume_images_points_changed_by_hand', 'costume_images_points_changed_state_needs_a_state',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -18648,5 +18729,140 @@ describe("pictures generated from a mood board's notes (0234): the record refuse
   it('the switch starts off, as a boolean', async () => {
     const [s] = await sql<{ v: unknown }[]>`select value as v from platform_settings where key = 'feature.aiBoardImages'`;
     expect(s?.v).toBe(false);
+  });
+});
+
+describe('which points of a picture\'s prompt a person changed (0239): each CHECK refuses its own bad row, by name', () => {
+  let boardId = '';
+  let n = 0;
+  const hex = (seed: string): string => seed.repeat(64 / seed.length);
+  const PIC = '00000000-0000-4000-8000-0000000000a1';
+  const PIN = '00000000-0000-4000-8000-0000000000b2';
+  // Sent as text and cast twice, as the 0234 block does: `${string}::jsonb` would store a jsonb STRING.
+  const USED = JSON.stringify([
+    { pictureId: PIC, source: 'note', sourceId: PIC },
+    { pictureId: PIC, source: 'pin', sourceId: PIN },
+  ]);
+  beforeAll(async () => {
+    const [b] = await sql<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}, 'character', ${characterId}::uuid, 'Points rig', ${userId}::uuid) returning id`;
+    boardId = b?.id ?? '';
+  });
+  const receipt = async (sha: string): Promise<string> => {
+    n += 1;
+    const [f] = await sql<{ id: string }[]>`
+      insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'picture', ${`orgs/${ORG}/projects/org/${sha}`}, ${sha}, 1000, 'image/png', ${`points-${n}.png`}, ${userId}) returning id`;
+    const [g] = await sql<{ id: string }[]>`
+      insert into image_generations (org_id, brief_id, file_id, model, size, prompt, input_tokens, output_tokens, cost_usd, created_by)
+      values (${ORG}, null, ${f?.id ?? ''}::uuid, 'fake-image', '1024', 'A real photograph for a mood board', 10, 196, 0.00593, ${userId}::uuid)
+      returning id`;
+    return g?.id ?? '';
+  };
+  const boardRow = (generationId: string, changed: string) => () => sql`
+    insert into moodboard_generations (org_id, project_id, moodboard_id, generation_id, framing, notes_used, notes_omitted, notes_repeated, points_changed, created_by)
+    values (${ORG}, ${projectId}, ${boardId}::uuid, ${generationId}::uuid, 'whole', ${USED}::text::jsonb, 0, 0, ${changed}::text::jsonb, ${userId}::uuid)
+    returning id`;
+
+  it('a board picture: a changed note it was not built from, a partial note, a non-list or a scalar element is refused by moodboard_generations_points_changed_used', async () => {
+    const g = await receipt(hex('d1'));
+    const OTHER = '00000000-0000-4000-8000-0000000000c3';
+    await expectCheckViolation('moodboard_generations_points_changed_used',
+      boardRow(g, JSON.stringify([{ pictureId: OTHER, source: 'note', sourceId: OTHER }])));
+    // `@>` alone would admit these two: a partial object is contained in a whole one.
+    await expectCheckViolation('moodboard_generations_points_changed_used', boardRow(g, '[{}]'));
+    await expectCheckViolation('moodboard_generations_points_changed_used', boardRow(g, JSON.stringify([{ pictureId: PIC, source: 'note' }])));
+    await expectCheckViolation('moodboard_generations_points_changed_used', boardRow(g, JSON.stringify({ pictureId: PIC, source: 'note', sourceId: PIC })));
+    await expectCheckViolation('moodboard_generations_points_changed_used', boardRow(g, '["note"]'));
+    await expectCheckViolation('moodboard_generations_points_changed_used', boardRow(g, '"pin"'));
+  });
+
+  it('a board picture with a NULL list is refused by NOT NULL, not admitted by a CHECK going UNKNOWN', async () => {
+    const g = await receipt(hex('d2'));
+    let caught: { code?: string; column_name?: string } | undefined;
+    try {
+      await sql`
+        insert into moodboard_generations (org_id, project_id, moodboard_id, generation_id, framing, notes_used, notes_omitted, notes_repeated, points_changed, created_by)
+        values (${ORG}, ${projectId}, ${boardId}::uuid, ${g}::uuid, 'whole', ${USED}::text::jsonb, 0, 0, null, ${userId}::uuid)`;
+    } catch (error) { caught = error as { code?: string; column_name?: string }; }
+    expect(caught?.code, 'a NULL points_changed was ACCEPTED').toBe('23502');
+    expect(caught?.column_name).toBe('points_changed');
+  });
+
+  it('a board picture whose changed notes are among its notes is accepted, and an old writer that names no column gets an empty list', async () => {
+    const g = await receipt(hex('d3'));
+    const [r] = await boardRow(g, JSON.stringify([{ pictureId: PIC, source: 'pin', sourceId: PIN }]))();
+    expect(r).toBeDefined();
+    const g2 = await receipt(hex('d4'));
+    const [old] = await sql<{ points_changed: unknown }[]>`
+      insert into moodboard_generations (org_id, project_id, moodboard_id, generation_id, framing, notes_used, notes_omitted, notes_repeated, created_by)
+      values (${ORG}, ${projectId}, ${boardId}::uuid, ${g2}::uuid, 'whole', ${USED}::text::jsonb, 0, 0, ${userId}::uuid)
+      returning points_changed`;
+    expect(old?.points_changed).toEqual([]);
+  });
+
+  let k = 0;
+  const imageRow = (over: { changed: string[] | null; source?: string; scope?: string; state?: string | null }) => () => {
+    k += 1;
+    const scope = over.scope ?? 'garment';
+    return sql`
+      insert into costume_images (org_id, project_id, script_id, costume_key, item, storage_key, width, height,
+                                  provider, model, prompt, cost_usd, scope, prompt_source, garment_count, garments,
+                                  state_name, points_changed)
+      values (${ORG}, ${projectId}, ${scriptId}, 'c:points', ${scope === 'garment' ? 'wool overcoat' : null},
+              ${`k/points/${k}`}, 1024, 1024, 'openai', 'gpt-image-2', 'a wool overcoat, flat', 0.0064,
+              ${scope}, ${over.source ?? 'user_edited'},
+              ${scope === 'costume' ? 1 : null}, ${scope === 'costume' ? sql.json(['wool overcoat']) : null},
+              ${over.state ?? null}, ${over.changed === null ? null : sql.array(over.changed)}::text[])`;
+  };
+
+  it('a garment picture: a point the prompt does not have, or a NULL element, is refused by costume_images_points_changed_known', async () => {
+    await expectCheckViolation('costume_images_points_changed_known', imageRow({ changed: ['garment', 'sleeves'] }));
+    await expectCheckViolation('costume_images_points_changed_known', () => sql`
+      insert into costume_images (org_id, project_id, script_id, costume_key, item, storage_key, width, height,
+                                  provider, model, prompt, cost_usd, scope, prompt_source, points_changed)
+      values (${ORG}, ${projectId}, ${scriptId}, 'c:points', 'wool overcoat', 'k/points/null-element', 1024, 1024,
+              'openai', 'gpt-image-2', 'a wool overcoat, flat', 0.0064, 'garment', 'user_edited', array['garment', null]::text[])`);
+  });
+
+  it('a changed point on a prompt nobody edited, or on a whole-costume plate, is refused by costume_images_points_changed_by_hand', async () => {
+    await expectCheckViolation('costume_images_points_changed_by_hand', imageRow({ changed: ['garment'], source: 'generated' }));
+    await expectCheckViolation('costume_images_points_changed_by_hand', imageRow({ changed: ['garment'], scope: 'costume' }));
+  });
+
+  it('a changed condition point on a picture of no condition state is refused by costume_images_points_changed_state_needs_a_state', async () => {
+    await expectCheckViolation('costume_images_points_changed_state_needs_a_state', imageRow({ changed: ['state'], state: null }));
+  });
+
+  it('a NULL list is refused by NOT NULL; the good rows go in, and an old writer gets an empty list', async () => {
+    let caught: { code?: string; column_name?: string } | undefined;
+    try { await imageRow({ changed: null })(); } catch (error) { caught = error as { code?: string; column_name?: string }; }
+    expect(caught?.code, 'a NULL points_changed was ACCEPTED').toBe('23502');
+    expect(caught?.column_name).toBe('points_changed');
+    await expect(imageRow({ changed: ['garment', 'chosen'] })()).resolves.toBeDefined();
+    await expect(imageRow({ changed: ['state'], state: 'bloodied' })()).resolves.toBeDefined();
+    await expect(imageRow({ changed: [], source: 'generated' })()).resolves.toBeDefined();
+    const [old] = await sql<{ points_changed: string[] }[]>`
+      insert into costume_images (org_id, project_id, script_id, costume_key, item, storage_key, width, height,
+                                  provider, model, prompt, cost_usd)
+      values (${ORG}, ${projectId}, ${scriptId}, 'c:points', 'wool overcoat', 'k/points/old-writer', 1024, 1024,
+              'openai', 'gpt-image-2', 'a wool overcoat, flat', 0.0064)
+      returning points_changed`;
+    expect(old?.points_changed).toEqual([]);
+  });
+});
+
+describe('the natural voice (0240): its switch starts off, and is a boolean or nothing at all is refused, by name', () => {
+  it('starts off, as a boolean', async () => {
+    const [s] = await sql<{ v: unknown }[]>`select value as v from platform_settings where key = 'feature.aiVoice'`;
+    expect(s?.v).toBe(false);
+  });
+
+  it('refuses NULL and a word, naming the CHECK; takes true and false', async () => {
+    await expectCheckViolation('platform_settings_feature_switch', () => sql`update platform_settings set value = null where key = 'feature.aiVoice'`);
+    await expectCheckViolation('platform_settings_feature_switch', () => sql`update platform_settings set value = '"on"'::jsonb where key = 'feature.aiVoice'`);
+    await expect(sql`update platform_settings set value = 'true'::jsonb where key = 'feature.aiVoice'`).resolves.toBeDefined();
+    await sql`update platform_settings set value = 'false'::jsonb where key = 'feature.aiVoice'`;
   });
 });

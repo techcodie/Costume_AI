@@ -1,6 +1,7 @@
 /**
  * THE TEACHER'S SCENE STUDIO HEAD ("CostumeAI · Projects, Characters & Scene
- * Studio", 2 December 2026): his title and figures above the studio, every
+ * Studio", 2 December 2026): his title above the studio and his figures under
+ * its tabs (his 10 December order), every
  * figure counted from the script's own breakdown ("—" where there is nothing
  * to count, never 0), and his "Ask about this script" box routing to the
  * views that answer it — no model reads the script.
@@ -16,8 +17,8 @@ test('no script yet: his head, and nothing counted', async ({ page, context }) =
   await pageReady(page);
   const hero = page.getByTestId('ss-hero');
   await expect(hero.locator('h1')).toContainText('Scene Studio');
-  await expect(hero.getByTestId('ss-stat-scenes')).toContainText('—');
-  await expect(hero.getByTestId('ss-stat-budget')).toContainText('—');
+  await expect(page.getByTestId('ss-stats').getByTestId('ss-stat-scenes')).toContainText('—');
+  await expect(page.getByTestId('ss-stats').getByTestId('ss-stat-budget')).toContainText('—');
   // The studio itself is still there, under his head.
   await expect(page.getByTestId('attach')).toBeVisible();
 });
@@ -29,9 +30,9 @@ test('a parsed script: his figures are the breakdown’s, and his box routes que
   await page.goto('/scene');
   await pageReady(page);
   const hero = page.getByTestId('ss-hero');
-  await expect(hero.getByTestId('ss-stat-scenes')).toContainText('2');
-  await expect(hero.getByTestId('ss-stat-scenes')).toHaveAttribute('href', '/scene');
-  await expect(hero.getByTestId('ss-stat-changes')).toHaveAttribute('href', '/scene/flow');
+  await expect(page.getByTestId('ss-stats').getByTestId('ss-stat-scenes')).toContainText('2');
+  await expect(page.getByTestId('ss-stats').getByTestId('ss-stat-scenes')).toHaveAttribute('href', '/scene');
+  await expect(page.getByTestId('ss-stats').getByTestId('ss-stat-changes')).toHaveAttribute('href', '/scene/flow');
   await hero.getByTestId('ss-ask').pressSequentially('flag every costume change');
   await hero.getByTestId('ss-send').click();
   await expect(page).toHaveURL(/\/scene\/flow$/);
@@ -54,10 +55,9 @@ test('an upload: the figures and the composer follow the new script without a re
   await useSession(context, org);
   await page.goto('/scene');
   await pageReady(page);
-  const hero = page.getByTestId('ss-hero');
-  const stats = hero.getByTestId('ss-stats');
+  const stats = page.getByTestId('ss-stats');
   await expect(stats).toHaveAttribute('data-script', '');
-  await expect(hero.getByTestId('ss-stat-scenes').locator('b')).toHaveText('—');
+  await expect(page.getByTestId('ss-stats').getByTestId('ss-stat-scenes').locator('b')).toHaveText('—');
 
   // A mark on this document: a reload would replace the document and lose it.
   await page.evaluate(() => { Object.assign(window, { costumeNoReload: true }); });
@@ -71,8 +71,8 @@ test('an upload: the figures and the composer follow the new script without a re
   // Read again for the uploaded script: named by identity, settled, and the same count the studio shows.
   await expect(stats).not.toHaveAttribute('data-script', '');
   await expect(stats).toHaveAttribute('data-state', 'read');
-  await expect(hero.getByTestId('ss-stat-scenes').locator('b')).toHaveText(scenes);
-  await expect(hero.getByTestId('ss-stat-characters').locator('b')).toHaveText(/^\d+$/);
+  await expect(page.getByTestId('ss-stats').getByTestId('ss-stat-scenes').locator('b')).toHaveText(scenes);
+  await expect(page.getByTestId('ss-stats').getByTestId('ss-stat-characters').locator('b')).toHaveText(/^\d+$/);
   // Without a reload: the document that was marked before the upload is the one showing the new figures.
   expect(await page.evaluate(() => 'costumeNoReload' in window)).toBe(true);
 });

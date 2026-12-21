@@ -22,7 +22,7 @@ import {
   asDesign, blankDesign, blockId, designHtml, FIELDS, FONTS, GLYPH, LABEL, makeBlock, renderBlock, STARTERS, starter, TYPES,
   type Block, type BlockType, type Design, type FieldDef,
 } from '../marketing/email-blocks';
-import { handOver, presetOf, sample, takeComposer, takeHandoff, type Template } from '../marketing/model';
+import { handOver, presetOf, previewHtml, takeComposer, takeHandoff, type Template } from '../marketing/model';
 
 type Ret = 'composer' | 'tpl';
 
@@ -163,7 +163,7 @@ export function EmailDesigner(): React.ReactElement {
   const preview = (): void => {
     open(<Modal title="Preview" sub={view === 'm' ? 'Mobile' : 'Desktop'} testId="edz-preview">
       <div style={{ background: '#f3f1ec', borderRadius: 10, padding: 10, display: 'flex', justifyContent: 'center' }}>
-        <iframe title="Email preview" sandbox="" style={{ border: 0, width: view === 'm' ? 375 : Math.min(d.w + 40, 700), height: 480, background: '#fff' }} srcDoc={sample(html())} />
+        <iframe title="Email preview" sandbox="" style={{ border: 0, width: view === 'm' ? 375 : Math.min(d.w + 40, 700), height: 480, background: '#fff' }} srcDoc={previewHtml(html())} />
       </div>
     </Modal>);
   };

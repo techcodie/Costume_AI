@@ -128,6 +128,7 @@ export function ScheduleBoard({ projectId, events, summary, options, today }: {
                   </div>
                   {list.map((e) => (
                     <button key={e.id} type="button" onClick={() => setEditing({ mode: 'edit', event: e })} data-testid="schedule-chip" data-event={e.id}
+                      title={`${e.startsAt === null ? '' : `${e.startsAt} `}${eventName(e)}`}
                       style={{ display: 'block', width: '100%', textAlign: 'left', border: 0, borderLeft: `3px solid ${KIND_COLOUR[e.kind]}`, background: 'var(--pc-card)',
                         borderRadius: 4, padding: '2px 4px', margin: '3px 0 0', fontSize: 10.5, cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                         textDecoration: e.status === 'cancelled' ? 'line-through' : undefined }}>

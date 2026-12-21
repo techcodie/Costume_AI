@@ -104,9 +104,9 @@ export default async function ContentTypes({ searchParams }: { searchParams: Pro
       <PageShell active="content" title={<>Content <em>types</em></>} crumb={session === null ? 'Not signed in' : 'Videos and links you bookmark'}>
         {session === null ? <NoSession /> : (
           <div className="dhome__stack">
-            {/* preview36's u-head for `sec-content`. */}
+            {/* preview36's u-head for `sec-content`, without its title: the head line says Content types and the lit tab
+                says Inspiration board, so a third saying of both is left out (named once, the client, 20 December). */}
             <SectionHead
-              title="Content types · Inspiration board"
               line="Bookmark videos and links — YouTube plays right here; Instagram, LinkedIn, Facebook and anything else opens from its card. Or upload a video of your own."
               testid="content-head"
             />

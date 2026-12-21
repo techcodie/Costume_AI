@@ -13,6 +13,7 @@
  * `sceneDetail` and `charDetail` do. No React here, so a spec can import it.
  */
 import type { BodyElement } from './api';
+import { headingLabel, type Correctable, type HeadingCorrection } from './heading-correction';
 
 export const HOUSE_TABS = [
   { key: 'team', label: 'Team' },
@@ -54,7 +55,7 @@ export interface HouseTeamMember { id: string; name: string; role: string | null
 export interface SpeakingCharacter { id: string | null; name: string }
 
 export interface HouseBreakdown {
-  scenes: { key: string; label: string; heading: string; characters: SpeakingCharacter[]; looks: number; garments: number }[];
+  scenes: { key: string; label: string; heading: string; headingCorrection?: HeadingCorrection | null; characters: SpeakingCharacter[]; looks: number; garments: number }[];
   characters: { id: string; name: string; actor: string | null; scenes: number; looks: number; garments: number }[];
 }
 
@@ -76,18 +77,18 @@ export interface HouseSceneLayout {
 }
 
 export interface HouseScene {
-  scene: { key: string; label: string; heading: string; body: string } & HouseSceneLayout;
+  scene: { key: string; label: string; heading: string; headingCorrection?: HeadingCorrection | null; body: string } & HouseSceneLayout;
   characters: { id: string | null; name: string; actor: string | null; looks: HouseLook[] }[];
 }
 
 export interface HouseCharacter {
   character: { id: string; name: string; actor: string | null };
-  scenes: { key: string; label: string; heading: string; looks: HouseLook[] }[];
+  scenes: { key: string; label: string; heading: string; headingCorrection?: HeadingCorrection | null; looks: HouseLook[] }[];
   looks: (HouseLook & { sceneKey: string | null; sceneLabel: string | null; sceneMissing: boolean })[];
 }
 
 export interface HouseScript {
-  scenes: ({ key: string; label: string; heading: string; body: string; characters: SpeakingCharacter[]; garments: number } & HouseSceneLayout)[];
+  scenes: ({ key: string; label: string; heading: string; headingCorrection?: HeadingCorrection | null; body: string; characters: SpeakingCharacter[]; garments: number } & HouseSceneLayout)[];
   characters: { id: string; name: string; garments: number }[];
   counts: { scenes: number; characters: number; looks: number; garments: number };
 }
@@ -122,6 +123,19 @@ export function houseTeamTree(team: readonly HouseTeamMember[]): HouseTeamBranch
 }
 
 /** "INT. WAR ROOM - NIGHT" without its INT./EXT. — the design's scene-by-scene card (15737). */
+/**
+ * A portal scene as the heading helpers read it. Its `heading` is the script's slug; a person's correction rides
+ * beside it (✎ Edit scene), so every portal screen draws it the way the studio does.
+ */
+export function portalHeading(s: { heading: string; headingCorrection?: HeadingCorrection | null }): Correctable {
+  return { slug: s.heading, headingCorrection: s.headingCorrection ?? null };
+}
+
+/** The place a portal card names: from the corrected heading when there is one, said corrected (`headingLabel`). */
+export function portalPlace(s: { heading: string; headingCorrection?: HeadingCorrection | null }): string {
+  return placeOf(headingLabel(portalHeading(s)));
+}
+
 export function placeOf(heading: string): string {
   const rest = heading.replace(/^(?:INT\.?\/EXT\.?|EXT\.?\/INT\.?|I\/E\.?|INT\.?|EXT\.?)\s+/i, '');
   return rest === '' ? heading : rest;

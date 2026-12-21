@@ -34,7 +34,8 @@ for (const foreign of [false, true]) {
     test.beforeEach(async ({ page, context }) => {
       const org = await seedOrg(foreign ? 'in-flow-foreign' : 'in-flow');
       await useSession(context, org);
-      await page.goto('/scene');
+      // The reading view ("Full script & breakdown") is the panel this spec scrolls to.
+      await page.goto('/scene?view=script');
       await upload(page, 'pdf-standard.pdf');
       await expectBreakdown(page);
       if (foreign) await page.addStyleTag({ content: FOREIGN_STUDIO_RULE });

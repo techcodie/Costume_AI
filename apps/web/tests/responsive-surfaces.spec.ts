@@ -206,7 +206,11 @@ const SURFACES: readonly Surface[] = [
     critical: [
       { id: 'scene-count', label: 'the scene count' },
       { id: 'scene-card', label: 'a scene card' },
-      { id: 'analyze-bar', label: 'the analyse bar' },
+      // Sir's order (10 December): the model step in the head, the selected scene, its budget and checks.
+      { id: 'analyze-bar', label: 'the model step' },
+      { id: 'scene-workspace', label: 'the selected scene' },
+      { id: 'sstudio-budget', label: 'the budget overview' },
+      { id: 'scene-checks', label: 'the checks' },
     ],
   },
   {

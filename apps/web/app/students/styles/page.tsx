@@ -15,7 +15,7 @@ export default async function Page(): Promise<React.ReactElement> {
         {/* preview36's "Styling AI" (`renderStyling`, design 16597) is "Styles" here: no model makes anything on this page. */}
         <header className="stu__head stu__head--page" data-testid="student-styles-head">
           <div>
-            <h2 className="stu__title">Styles</h2>
+            {/* No heading: the page's head line already says Styles (named once, the client, 20 December). */}
             <p className="stu__lede">Styles you are studying, with era and region — share one with the class when it is ready.</p>
           </div>
         </header>

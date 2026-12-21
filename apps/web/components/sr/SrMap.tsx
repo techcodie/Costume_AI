@@ -8,6 +8,7 @@
 import { useState } from 'react';
 
 import { SR_COLOUR, SR_PIXAR, SR_REGIONS, SR_REGION_ORDER, SR_SILHOUETTE_READ, luminance } from '../../lib/scene-research-content';
+import { scriptTimeWords, shownHeading, shownTime, withCorrectedText } from '../../lib/heading-correction';
 import { useSr } from './SrContext';
 import { dialogueOf, dialogueWords } from './SrParts';
 
@@ -25,12 +26,15 @@ export function ConceptMap(): React.ReactElement {
   const beat = scene.input.pixarStage === null ? undefined : SR_PIXAR[scene.input.pixarStage - 1];
   const top = SR_REGION_ORDER.filter((r) => (analysis?.brain[r] ?? null) !== null).sort((a, b) => (analysis?.brain[b] ?? 0) - (analysis?.brain[a] ?? 0)).slice(0, 3);
   const colour = at?.colour ?? null;
+  // Plain text, so a corrected heading or time carries its mark in words (`withCorrectedText`).
+  const heading = withCorrectedText(shownHeading(scene));
+  const time = withCorrectedText({ ...shownTime(scene), script: scriptTimeWords(scene) });
   const N: Record<NodeKey, MapNode> = {
-    scene: { x: 480, y: 210, r: 46, t: `SCENE ${scene.label}`, c: SR_COLOUR.ink, d: `${scene.slug}. ${scene.input.drama ?? 'What happens: not set.'}` },
+    scene: { x: 480, y: 210, r: 46, t: `SCENE ${scene.label}`, c: SR_COLOUR.ink, d: `${heading}. ${scene.input.drama ?? 'What happens: not set.'}` },
     intent: { x: 480, y: 60, r: 34, t: 'Intent', c: SR_COLOUR.pri, d: scene.input.intent === null ? 'Scene intent: not set.' : `${intent(scene.input.intent) ?? ''}: ${scene.input.takeaway ?? 'the takeaway is not set.'}` },
     beat: { x: 300, y: 80, r: 30, t: 'Story beat', c: SR_COLOUR.och, d: beat === undefined ? 'Pixar beat: not set.' : `Pixar stage ${scene.input.pixarStage ?? ''} · ${beat[0]}. ${beat[3]}` },
     dlg: { x: 660, y: 80, r: 30, t: 'Dialogue', c: SR_COLOUR.heatMid, d: dl.level === null ? `${dialogueWords(dl)}.` : `${dialogueWords(dl)}, so ${dl.level === 'heavy' || dl.level === 'medium' ? 'faces carry the scene and the collar must stay quiet' : 'the whole frame carries meaning'}.` },
-    loc: { x: 140, y: 210, r: 32, t: 'Location', c: SR_COLOUR.heatLow, d: `${scene.slug}${scene.timeOfDay === null ? '' : ` · ${scene.timeOfDay}`}${scene.input.light === null ? '' : ` · ${scene.input.light}`}. Set colour decides how much contrast the garment needs${scene.input.setColour === null ? ' — not set yet' : ''}.` },
+    loc: { x: 140, y: 210, r: 32, t: 'Location', c: SR_COLOUR.heatLow, d: `${heading}${time === '' ? '' : ` · ${time}`}${scene.input.light === null ? '' : ` · ${scene.input.light}`}. Set colour decides how much contrast the garment needs${scene.input.setColour === null ? ' — not set yet' : ''}.` },
     light: { x: 200, y: 340, r: 28, t: 'Light', c: SR_COLOUR.och, d: scene.input.light === null ? 'Light: not set.' : `${scene.input.light}. In low light separate by value, not hue.` },
     chr: { x: 340, y: 350, r: 32, t: 'Character', c: SR_COLOUR.teal, d: ch === undefined ? `Focal character: not set. ${scene.characters.length} on screen.` : `${ch.name} (focal), skin tone ${ch.skinTone === null ? 'not set' : `${ch.skinTone} of 6`}. ${scene.characters.length} on screen.` },
     gar: { x: 620, y: 350, r: 36, t: 'Garment', c: SR_COLOUR.bad, d: costume === undefined ? (ch === undefined ? 'Set the focal character to see their garment.' : `No costume made for ${ch.name} in this scene yet.`) : `${costume.name}${at?.silhouette ? `; ${at.silhouette}` : ''}${at?.fabric ? `, ${at.fabric}` : ''}.` },

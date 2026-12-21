@@ -9,27 +9,34 @@
  *
  * EVERY FIGURE IS COUNTED, NOT ESTIMATED (lib/scene-hero.ts says where each
  * comes from), and FOLLOWS THE SCRIPT ON SCREEN: an upload happens after this
- * head is drawn, so the figures and the composer's names are read again when
- * the studio announces another script (SceneHeroLive.tsx). His "✦ Run AI
- * analysis" is not drawn: the breakdown is the parser's, deterministic, and a
- * button calling it AI would say otherwise.
+ * head is drawn, so the composer's names are read again when the studio
+ * announces another script (SceneHeroLive.tsx). The bar of figures is read with
+ * them but drawn under the tabs, in sir's order (ss/SceneFigures.tsx).
+ *
+ * HIS "✦ RUN AI ANALYSIS" SLOT HOLDS THE REAL MODEL STEP, NAMED FOR WHAT IT
+ * WRITES. The breakdown is the parser's, deterministic, so a button calling the
+ * breakdown AI would say otherwise. What a model does write is the scenes'
+ * moods and costume briefs, and that step (the studio's AnalyzeBar, with its
+ * scope, cost and off state) is placed in his slot by the studio, labelled
+ * "Write moods and costume briefs (model)" — see SceneHeroControls.tsx.
  */
 import { typeLabel } from '../../lib/pc';
 import { apiFetch, readSession } from '../../lib/proxy';
-import { heroFigures } from '../../lib/scene-hero';
+import type { HeroFigures } from '../../lib/scene-hero';
 import { SceneHeroControls } from './SceneHeroControls';
 import { SceneHeroLive } from './SceneHeroLive';
 import { ScriptCrumb } from '../ScriptCrumb';
 
-export async function SceneHero({ scriptId, filename }: { scriptId: string | null; filename: string | null }): Promise<React.ReactElement | null> {
+export async function SceneHero({ filename, figures }: {
+  filename: string | null;
+  /** Read once by the page (lib/scene-hero.ts) and shared with the bar of figures under the tabs. */
+  figures: HeroFigures;
+}): Promise<React.ReactElement | null> {
   const session = await readSession();
   if (session === null) return null;
   const p = session.projectId;
-  const [overview, figures] = await Promise.all([
-    apiFetch<{ projects?: { id: string; title: string; contentType: string | null; contentLabel: string | null; houseName: string | null }[] }>(session, '/v1/projects/overview')
-      .then((r) => (r.ok ? r.body : null)).catch(() => null),
-    heroFigures(session, scriptId),
-  ]);
+  const overview = await apiFetch<{ projects?: { id: string; title: string; contentType: string | null; contentLabel: string | null; houseName: string | null }[] }>(session, '/v1/projects/overview')
+    .then((r) => (r.ok ? r.body : null)).catch(() => null);
   const projects = (overview?.projects ?? []).map((x) => ({ id: x.id, label: `${x.title}${x.contentLabel === null ? '' : ` · ${x.contentLabel.toLowerCase()}`}` }));
   const here = overview?.projects?.find((x) => x.id === p) ?? null;
   const chips = [

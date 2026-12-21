@@ -51,12 +51,13 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 
 import { seedBigData, type BigData } from '../tests/big-data-seed';
 import { FRAME_PARTS, MARKER, WITNESS_FLOOR, witnessFor } from '../tests/big-data-witnesses';
-import { clippedText, cutOffAtRight, squeezedText } from '../tests/cut-off';
+import { clippedText, cutOffAtRight, cutOffAtRightExcusingDecoration, squeezedText } from '../tests/cut-off';
 import { deskFor } from '../tests/desk-session';
 import { useSession } from '../tests/fixtures';
 import { ROLES, WIDTHS, planFor, type Role } from '../tests/no-break-plan';
+import { FAKE_SOURCES_ORIGIN } from '../tests/ports';
 import {
-  BUSY_TEXT, CLIP_EXCUSES, CLIP_RULES, classifyConsole, classifyPageError, elementOf, isServerFailure, summarise, tally, type Finding,
+  BUSY_TEXT, CLIP_EXCUSES, CLIP_RULES, CUT_EXCUSES, classifyConsole, classifyPageError, elementOf, isServerFailure, summarise, tally, type Finding,
 } from '../tests/no-break-verdict';
 
 /* One test per role, so `--workers=N` splits the run and `-g designer` runs one role. Each worker seeds its own org. */
@@ -77,7 +78,18 @@ type Noted = Omit<Finding, 'role' | 'url' | 'width'>;
 
 /** A browser signed in as the role, with motion reduced so no box is measured mid-animation. */
 async function contextFor(browser: Browser, role: Role, data: BigData): Promise<BrowserContext> {
-  if (role.kind === 'visitor') return browser.newContext({ storageState: { cookies: [], origins: [] }, reducedMotion: 'reduce' });
+  if (role.kind === 'visitor') {
+    const visitor = await browser.newContext({ storageState: { cookies: [], origins: [] }, reducedMotion: 'reduce' });
+    /*
+     * THE SIGN-IN'S VIDEO IS THE SUITE'S, NOT THE SITE'S. playwright.config.ts points the hero video and its poster
+     * at the stand-in's /brand/hero-e2e*, which answers 404 until a spec puts a video there. Matching the console
+     * line on its location did not hold: Chrome gives a failed load's console line no address, so every signed-out
+     * page reported the 404 (round of 21 December). The sweep answers that one path itself, with nothing, so the
+     * page shows its poster-less panel and logs nothing; any other 404, the site's own included, is still a finding.
+     */
+    await visitor.route(`${FAKE_SOURCES_ORIGIN}/brand/hero-e2e*`, (r) => r.fulfill({ status: 204, body: '' }));
+    return visitor;
+  }
   if (role.kind === 'desk') {
     const desk = await deskFor(browser, { org: data.owner, vendorId: data.workshop.vendorId, vendorName: data.workshop.vendorName });
     await desk.shop.close();
@@ -179,6 +191,7 @@ async function visit(
     });
     page.on('console', (m) => {
       if (m.type() !== 'error') return;
+      // The suite's own hero video no longer 404s: contextFor answers its path (the visitor's context).
       const v = classifyConsole(m.text());
       if (v.kind !== 'allowed') once({ kind: v.kind, element: null, detail: v.detail });
     });
@@ -212,7 +225,8 @@ async function visit(
       cw: document.documentElement.clientWidth,
     }));
     if (doc.sw > doc.cw + 1) once({ kind: 'page-overflow', element: null, detail: `the page scrolls sideways: ${doc.sw}px of content in ${doc.cw}px` });
-    for (const line of await cutOffAtRight(page, 'body')) once({ kind: 'cut-off', element: elementOf(line), detail: line });
+    const cut = await cutOffAtRightExcusingDecoration(page, 'body');
+    for (const line of cut.lines) once({ kind: 'cut-off', element: elementOf(line), detail: line });
     const clipped = await clippedText(page, 'body', CLIP_RULES);
     const own = await ownContent(page);
     if (own.texts === 0) once({ kind: 'blank', element: null, detail: `the page's own content drew no text (${own.root}; the frame's text does not count)` });
@@ -228,7 +242,7 @@ async function visit(
     });
     if (menu !== null) once({ kind: 'menu-scrolls', element: 'aside[sidebar].sv-sb', detail: `the side menu scrolls sideways: ${menu}` });
     const squeezed = size.width <= 390 ? (await squeezedText(page, 'body')).length : 0;
-    return { measured: own.texts > 0, squeezed, excused: clipped.excused };
+    return { measured: own.texts > 0, squeezed, excused: { ...clipped.excused, decoration: cut.decoration, 'carousel (cut-off)': cut.carousel } };
   } catch (e) {
     once({ kind: 'not-ready', element: null, detail: `could not be measured: ${String(e).split('\n')[0] ?? ''}` });
     return { measured: false, squeezed: 0, excused: {} };
@@ -280,7 +294,8 @@ for (const role of ROLES) {
     });
     process.stdout.write(`\n  ${role.name}: ${visits} visits of ${mine.urls.length} pages, ${measured} with the page's own content measured; ${findings.length} breaks ${JSON.stringify(tally(findings))}; `
       + `${squeezed} squeezed texts at 390 (counted, not failed)\n`
-      + `${CLIP_EXCUSES.map((e) => `    excused by ${e.rule}: ${excused[e.rule] ?? 0} — ${e.why}`).join('\n')}\n${summary}\n`);
+      + `${CLIP_EXCUSES.map((e) => `    clipped text excused by ${e.rule}: ${excused[e.rule] ?? 0} — ${e.why}`).join('\n')}\n`
+      + `${CUT_EXCUSES.map((e) => `    cut-off excused by ${e.rule}: ${excused[e.rule === 'carousel' ? 'carousel (cut-off)' : e.rule] ?? 0} — ${e.why}`).join('\n')}\n${summary}\n`);
 
     // Non-vacuity: every planned visit measured text in the page's own content. A visit that threw, or drew only the
     // frame, is not measured — and is also a finding below; soft, so the grouped report still prints beside it.

@@ -8,6 +8,9 @@
  */
 import { useState } from 'react';
 
+/** Where the studio places its model step: his "✦ Run AI analysis" slot, between Upload and Share. */
+export const MODEL_STEP_SLOT = 'ss-model-step';
+
 export function SceneHeroControls({ projects, current }: { projects: { id: string; label: string }[]; current: string }): React.ReactElement {
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -31,6 +34,10 @@ export function SceneHeroControls({ projects, current }: { projects: { id: strin
         if (input === null) { say('The script picker is not on this page yet — it appears once the studio has loaded.'); return; }
         input.click();
       }}>Upload script</button>
+      {/* HIS "✦ Run AI analysis" SLOT. The studio puts the real model step here once it has a script
+          (SceneStudio.tsx, `ModelStep`): what a model writes — moods and costume briefs — named as such, with
+          its scope and cost. Empty, it takes no room. */}
+      <div id={MODEL_STEP_SLOT} className="sstudio-ms__slot" data-testid="ss-model-slot" />
       <button type="button" data-testid="ss-share" onClick={() => {
         void navigator.clipboard.writeText(window.location.href).then(() => say('Link copied'), () => say('Copy the address from the bar above'));
       }}>Share</button>

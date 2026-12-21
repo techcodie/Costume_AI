@@ -63,7 +63,9 @@ test('a client is added on the board and taken through the seven steps, each kep
   await pageReady(page);
   // Its own page under Design Studio, not one tab of his four-page file: no strip of the other three; its bar and its board.
   await expect(page.getByTestId('mtm-mods')).toHaveCount(0);
-  await expect(page.getByTestId('mtm-board').getByRole('heading', { name: 'Made to Measure Board' })).toBeVisible();
+  // The board keeps its line; its heading repeated the page's head line, so it is left out (named once).
+  await expect(page.getByTestId('mtm-board')).toContainText('Client profiles with measurements');
+  await expect(page.getByTestId('mtm-board').getByRole('heading')).toHaveCount(0);
   await expect(page.getByTestId('mtm-card')).toHaveCount(0);
 
   await page.getByTestId('mtm-add').click();

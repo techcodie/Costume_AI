@@ -1315,7 +1315,7 @@ a.button {
 .unit-toggle__option:disabled { cursor: not-allowed; opacity: .55; }
 .unit-toggle__option:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* The unit a standard means, on the option itself: "US in", "UK cm". */
-.unit-toggle__unit { margin-left: 5px; opacity: .7; font-weight: 400; }
+.unit-toggle__unit { margin-left: 5px; font-weight: 400; }
 /* Current / US / UK, and one line saying in words what the numbers are in. */
 .unit-standard { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .unit-standard__note {
@@ -1455,7 +1455,8 @@ a.button {
   color: var(--ink-label); text-transform: uppercase; width: 76px; flex: 0 0 76px; font-weight: 700;
 }
 .preview__fact dd { margin: 0; font-size: var(--size-body-lg); color: var(--ink); min-width: 0; }
-.preview__unset { color: var(--rule-faint); font-style: italic; }
+/* Muted ink, not a rule colour: "not set yet" is words a person reads (a rule colour drew it under 1.5:1). */
+.preview__unset { color: var(--ink-muted); font-style: italic; }
 .preview__accessories {
   display: flex; flex-wrap: wrap; gap: var(--space-sm);
   margin-top: var(--space-lg); padding-top: var(--space-lg); border-top: 1px solid var(--rule);
@@ -1694,6 +1695,8 @@ a.button {
   cursor: pointer; text-decoration: none; font-family: var(--font-sans);
 }
 .sizes-tiles__action:hover { text-decoration: underline; }
+/* A link sitting inside a sentence is underlined, so it does not rely on colour alone. */
+a.sizes-tiles__action { text-decoration: underline; text-underline-offset: 2px; }
 
 .sizes-toolbar__label {
   font-family: var(--font-sans); font-size: 10.5px; letter-spacing: .08em;
@@ -1746,6 +1749,9 @@ a.button {
 .sizes-card.is-unmeasured .sizes-card__avatar { background: var(--inset); color: var(--ink-tertiary); border: 1px solid var(--rule-strong); }
 .sizes-card__who { flex: 1; min-width: 0; }
 .sizes-card__name { font-family: var(--font-serif); font-size: var(--size-h3); font-weight: 400; color: var(--ink); margin: 0; overflow-wrap: anywhere; }
+/* A long name stops at three lines on the card, and its button at two; the whole name is on hover. */
+.sizes-card .sizes-card__name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; text-overflow: ellipsis; }
+.sizes-card .sizes-card__action { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; text-overflow: ellipsis; }
 .sizes-card__meta { margin: 2px 0 0; font-size: var(--size-meta); color: var(--ink-tertiary); }
 .sizes-card__meta b { color: var(--ink-body); font-weight: 600; }
 .sizes-card__status {
@@ -1778,11 +1784,25 @@ a.button {
 .sizes-card__total { border: 1px solid var(--rule); border-radius: var(--radius); padding: var(--space-sm); text-align: center; min-width: 0; }
 .sizes-card__total dd { margin: 2px 0 0; font-family: var(--font-mono); font-size: var(--size-body-lg); color: var(--ink); }
 .sizes-card__action { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; margin-top: auto; }
+/* The action carries the character's name, which can be longer than the card: it wraps inside the button, which
+   grows to hold it, instead of a centred one-line pill running out of both sides (look.css gives a primary button
+   overflow: hidden for its shimmer, so the ends were cut, not merely spilled). Two classes, to outweigh look.css's
+   later `.button`; no min-height here, so the phone and finger minimums there still apply. */
+.sizes-card .sizes-card__action { height: auto; padding-block: 6px; white-space: normal; overflow-wrap: anywhere; text-align: center; }
 .sizes-card__body--empty { grid-template-columns: 72px minmax(0, 1fr); align-items: center; }
+/* A CARD OFF SCREEN IS NOT LAID OUT (20 Dec 2026). A cast of fifty made /measurements lay out fifty figures and
+   their grids on a phone before anything else could happen; the browser now skips a card until it is scrolled
+   near, and `auto` keeps a card's real height once it has been drawn. Until then it holds the height a measured
+   card draws at (369px wide, 499px on a phone, less 34px of padding and border), so the page is about as long as
+   it will be. A card holds no popover, and its padding keeps focus rings inside the box the skipping clips to.
+   Printing draws every card. */
+.sizes-card { content-visibility: auto; contain-intrinsic-size: auto 335px; }
+@media print { .sizes-card { content-visibility: visible; } }
 .sizes-card__todo { margin: 0; font-size: var(--size-body); color: var(--ink-tertiary); line-height: 1.55; }
 @media (max-width: 700px) {
   .sizes-card__body { grid-template-columns: minmax(0, 1fr); }
   .sizes-card__figure { flex-direction: row; }
+  .sizes-card { contain-intrinsic-size: auto 465px; }
 }
 
 .sizes-skeleton { display: flex; flex-direction: column; gap: var(--space-lg); }
@@ -2098,8 +2118,11 @@ a.sizes-buckets__link:focus-visible { outline: 2px solid var(--accent); outline-
  * not just read as JSX+CSS in isolation.
  */
 .meta-bar .field--wide { width: auto; flex: 1 1 200px; }
+/* A field holding a <select> is as wide as the select's longest option unless it may shrink: the select's own
+   max-width: 100% cannot cap what it asks of the row. min-width: 0 lets the field take the row's width instead. */
+.meta-bar .field--wide { min-width: 0; max-width: 100%; }
 .meta-bar .field__label { font-size: 10px; margin-bottom: var(--space-sm); display: block; }
-.meta-bar .field__label em { font-style: normal; opacity: .68; }
+.meta-bar .field__label em { font-style: normal; }
 .meta-bar .field__input {
   background: transparent; border: none; border-bottom: 1px solid var(--rule-soft);
   border-radius: 0; padding: var(--space-xs) 0; box-shadow: none; font-size: var(--size-body-lg);
@@ -2269,6 +2292,8 @@ a.sizes-buckets__link:focus-visible { outline: 2px solid var(--accent); outline-
   background: var(--inset); border: 1px solid var(--rule); padding: 1px;
 }
 .actorws__group--end { margin-left: auto; }
+/* On a phone a group wider than the bar wraps its choices instead of cutting the last one ("Fitting" lost 13px at 390). */
+@media (max-width: 700px) { .actorws__group { flex-wrap: wrap; max-width: 100%; } }
 .actorws__seg {
   appearance: none; border: 0; background: transparent; cursor: pointer;
   font-family: var(--font-mono); font-size: var(--size-micro);
@@ -2775,6 +2800,17 @@ th.spec-table__base-col { background: var(--rule-strong); }
   border: 1px solid var(--rule); padding: var(--space-sm) var(--space-md); text-align: left; font-size: var(--size-meta);
 }
 .print-sheet__table thead th { background: var(--inset); font-weight: 700; }
+/* A SHEET IS PAPER: no word on it may be wider than the page. A name or a note that is one unbroken word breaks
+   where the sheet ends, on screen and in print, instead of pushing the sheet (and the window) sideways. In a table
+   only the cells' words give way: a heading keeps its words whole, so a column is never narrower than its heading,
+   and a figure is never split. From 700px down (the chosen phone width) the cells' sides tighten, so a seven-column
+   chart fits 390px. */
+.print-sheet, .budget-voucher { overflow-wrap: anywhere; }
+.print-sheet__table th { overflow-wrap: normal; }
+.print-sheet__table .print-sheet__value { white-space: nowrap; }
+@media screen and (max-width: 700px) {
+  .print-sheet__table th, .print-sheet__table td { padding-left: var(--space-sm); padding-right: var(--space-sm); }
+}
 .print-sheet__note {
   font-size: var(--size-micro); color: var(--ink-tertiary); margin: 0 0 var(--space-sm);
 }
@@ -2824,6 +2860,9 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .print-sheet__embroidery { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
 .print-sheet__composed { display: flex; flex-direction: column; gap: var(--space-sm); }
 .print-sheet__workflow td:first-child { font-weight: 600; white-space: nowrap; }
+/* The Go to links break only between words: beside a long unbroken spec in Stored, the sheet's break-anywhere rule
+   squeezed this column to a letter a line ("De/sc/rib/e"). */
+.print-sheet__workflow td:nth-child(3) { overflow-wrap: normal; min-width: 8em; }
 .print-sheet__workflow tr[data-state="missing"] td:nth-child(2),
 .print-sheet__workflow tr[data-state="undescribed"] td:nth-child(2),
 .print-sheet__workflow tr[data-state="no-specification"] td:nth-child(2),
@@ -2897,6 +2936,10 @@ th.spec-table__base-col { background: var(--rule-strong); }
   background: var(--inset); font-weight: 700; font-family: var(--font-sans);
   font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-tertiary);
 }
+/* On screen the table sits in `.table-scroll`, so its words stay whole and a narrow window scrolls it. The sheet's
+   break-anywhere rule let every column shrink to one letter: a phone read the cast a letter a line, and a laptop
+   split LOCATION as LOCATIO/N. Paper keeps break-anywhere, where the page is the edge. */
+@media screen { .bd__table th, .bd__table td { overflow-wrap: break-word; } }
 .bd__scene { font-family: var(--font-mono); white-space: nowrap; }
 /* The master row's way to its own scene sheet. On screen only — `no-print`. */
 .bd__sheet-link { display: block; margin-top: var(--space-xs); font-family: var(--font-sans); font-size: var(--size-micro); }
@@ -2946,6 +2989,8 @@ th.spec-table__base-col { background: var(--rule-strong); }
 }
 .bd__garments { margin: 2px 0 0; padding-left: var(--space-lg); }
 .bd__garments li { margin-bottom: 1px; }
+/* In the scene picker's one-line entries the provenance mark sits beside the number, not on a line of its own. */
+.bd__garments a .bd__from { display: inline; margin: 0 2px 0 4px; }
 .bd__item { font-weight: 600; }
 .bd__brief { margin: var(--space-sm) 0 0; font-size: var(--size-micro); color: var(--ink-tertiary); }
 
@@ -2969,7 +3014,8 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .bd__back { margin-bottom: var(--space-md); font-size: var(--size-meta); }
 .bd__scene-ref { display: block; margin-bottom: 2px; }
 .bd__day-line { display: block; margin-bottom: 2px; }
-.bd__index { columns: 3; margin: var(--space-lg) 0 0; padding-left: var(--space-lg); }
+/* Up to three columns, each at least 14em: a phone gets one, so a long name is not split mid-word. */
+.bd__index { columns: 14em 3; margin: var(--space-lg) 0 0; padding-left: var(--space-lg); }
 
 .bd__caveats {
   margin-top: var(--space-lg); border: 1px solid var(--rule);
@@ -4725,6 +4771,18 @@ th.spec-table__base-col { background: var(--rule-strong); }
 }
 .workspace-link:hover { color: var(--ink); border-color: var(--ink); }
 .workspace { display: flex; flex-direction: column; gap: var(--space-xl); }
+/* A BLOCK READ AFTER THE PAGE, ITS ROOM KEPT (/costume, 20 Dec 2026). The spend meter and the stage bar are read in
+   the browser and drew nothing until their answer came, so the palette below them jumped down (a layout shift of
+   0.12 on a desktop). Each sits in a slot that holds its usual height while it is EMPTY and nothing once it has
+   drawn, so what was drawn looks exactly as before. The heights are what the two drew, margins included, for a
+   script with a breakdown: 38px and 88px at 1350px wide, 61px and 189px at 412px. */
+.workspace__slot { display: block; }
+.workspace__slot--spend:empty { min-height: 38px; }
+.workspace__slot--stages:empty { min-height: 88px; }
+@media (max-width: 700px) {
+  .workspace__slot--spend:empty { min-height: 61px; }
+  .workspace__slot--stages:empty { min-height: 189px; }
+}
 
 /* ── spend to date ──────────────────────────────────────────────────────────
    Beside the buttons that spend, not on a settings page: the moment the figure
@@ -7830,6 +7888,10 @@ th.spec-table__base-col { background: var(--rule-strong); }
 /* Name, character and Create on ONE row: the global `.field--wide` (width 100%) put each on a line of its own, and the
    form took the top of the page (8 December 2026). It still wraps on a narrow screen. */
 .moodboards__create-row .field--wide { width: auto; flex: 2 1 260px; }
+/* The Character field is as wide as its <select>'s longest option unless it may shrink, and a character's name can be
+   thousands of pixels long: the field stood 12,000px past a phone's edge (the no-break sweep, 21 December 2026). It
+   may shrink to the row, and the select holds to the field. */
+.moodboards__create-row > .field { min-width: 0; max-width: 100%; }
 .moodboards__create { padding: var(--space-md) var(--space-lg); gap: var(--space-sm); }
 
 .moodboards__orphan-count {
@@ -7924,6 +7986,35 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .moodboards__gen-badge { display: inline-block; padding: 0 var(--space-sm); border-radius: var(--radius-pill); border: 1px solid var(--rule-strong); color: var(--ink-secondary); font-weight: 600; }
 .moodboards__gen-badge.is-sample { border-style: dashed; color: var(--warn-ink); }
 .moodboards__gen-details summary { cursor: pointer; color: var(--ink-secondary); }
+.moodboards__gen-uses { margin: 0; font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-secondary); }
+.moodboards__gen-uses.is-problem { color: var(--warn-ink); }
+/* A long board's points scroll inside their own list, so Generate stays in reach. */
+.moodboards__gen-points { max-height: 32rem; overflow-y: auto; overscroll-behavior: contain; }
+
+/* ── A picture's prompt, point by point (0239; components/PromptPoints.tsx) ──
+   Both picture flows: a mood board's notes and a garment's costume record. One numbered field per point, its source
+   above it in small type, readable at a glance and obvious to edit; full width at 390px. Colours come from the
+   surrounding text (currentColor), so the list sits in the Look studio's theme and the costume page's alike. */
+.prompt-points { margin: 0; padding: 0 0 0 1.6em; display: grid; gap: 14px; font-family: inherit; }
+.prompt-points__item { display: grid; gap: 4px; padding-right: 2px; }
+.prompt-points__item::marker { font-size: 0.85em; font-variant-numeric: tabular-nums; opacity: 0.65; }
+.prompt-points__label { font-size: 0.8rem; letter-spacing: 0.01em; opacity: 0.75; }
+.prompt-points__mark { font-weight: 600; opacity: 1; }
+.prompt-points__text {
+  width: 100%; box-sizing: border-box; min-height: 2.8em; resize: vertical; margin: 0;
+  padding: 8px 10px; border: 1px solid color-mix(in srgb, currentColor 28%, transparent); border-radius: 8px;
+  background: color-mix(in srgb, currentColor 4%, transparent); color: inherit;
+  font: inherit; font-size: 0.95rem; line-height: 1.45;
+}
+.prompt-points__text:focus-visible { outline: 2px solid color-mix(in srgb, currentColor 55%, transparent); outline-offset: 1px; }
+.prompt-points__item.is-changed .prompt-points__text { border-color: color-mix(in srgb, currentColor 70%, transparent); border-width: 1.5px; }
+.prompt-points__text[aria-invalid="true"] { border-color: var(--warn-ink, #b4532a); }
+.prompt-points__problem { margin: 0; font-size: 0.8rem; color: var(--warn-ink, #b4532a); }
+.prompt-points__reset {
+  justify-self: start; margin: 0; padding: 2px 0; border: 0; background: none; color: inherit; cursor: pointer;
+  font: inherit; font-size: 0.8rem; text-decoration: underline; text-underline-offset: 2px; opacity: 0.85;
+}
+.prompt-points__reset:disabled { cursor: default; opacity: 0.5; }
 
 /* ═══════════════════════════════════════════════════════════════════════════
    DASHBOARD  (/dashboard)
@@ -8158,6 +8249,9 @@ th.spec-table__base-col { background: var(--rule-strong); }
   color: var(--ink-body);
   vertical-align: baseline;
 }
+/* A row's second line (what an order was for, who added it) is whatever somebody typed. One unbroken word in it set
+   the column's least width, and the Party, Amount and Print columns went past the card's edge on a laptop. */
+.phx__table td .tprof__muted { overflow-wrap: anywhere; }
 
 /* A count is machine-generated, so it is set in mono — the same rule the
    ledger and the summary figures follow. */
@@ -8415,7 +8509,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
   border-bottom: 1px solid var(--rule-faint);
 }
 
-.psw__title { font-family: var(--font-serif); font-size: var(--size-body-lg); color: var(--ink); }
+.psw__title { font-family: var(--font-serif); font-size: var(--size-body-lg); color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
 .psw__house { font-size: var(--size-meta); color: var(--ink-tertiary); flex: 1 1 auto; }
 
 .psw__current {
@@ -8750,11 +8844,12 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .merchandise-catalogue__description { font-size: var(--size-body-lg); color: var(--ink-body); max-width: 62ch; }
 
 .merchandise-product-card {
-  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  min-width: 0; background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
   padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm); align-items: flex-start;
 }
 .merchandise-product-card__thumb { max-width: 120px; }
-.merchandise-product-card__name { font-family: var(--font-serif); font-size: var(--size-h3); margin: 0; color: var(--ink); }
+/* The card's items sit at their own width (flex-start), so a name is capped at the card and breaks inside it. */
+.merchandise-product-card__name { font-family: var(--font-serif); font-size: var(--size-h3); margin: 0; color: var(--ink); max-width: 100%; overflow-wrap: anywhere; }
 .merchandise-product-card__type {
   font-family: var(--font-sans); font-size: 10.5px; color: var(--ink-label);
   text-transform: uppercase; letter-spacing: .08em; margin: 0; font-weight: 700;
@@ -8918,7 +9013,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
   padding: var(--space-xs) var(--space-sm); margin: 0;
 }
 .merch-customizer__caption { font-size: var(--size-meta); color: var(--ink-tertiary); margin: 0; }
-.merch-customizer__caption--muted { opacity: .75; line-height: 1.5; }
+.merch-customizer__caption--muted { line-height: 1.5; }
 .merch-customizer__export-row { display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap; }
 
 /* Prepare-for-sale panel (Phase 50) */
@@ -9043,8 +9138,10 @@ th.spec-table__base-col { background: var(--rule-strong); }
   display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(280px, 1.1fr); gap: var(--space-xl);
   align-items: start;
 }
+/* minmax(0, …), not 1fr: a bare 1fr is at least its widest content, and a target dropdown is as wide as its longest
+   option, so one long collection name pushed the column — with its Save and Generate buttons — past a phone's edge. */
 @media (max-width: 900px) {
-  .design-request__layout { grid-template-columns: 1fr; }
+  .design-request__layout { grid-template-columns: minmax(0, 1fr); }
 }
 .design-request__reference, .design-request__controls {
   display: flex; flex-direction: column; gap: var(--space-lg);
@@ -9181,6 +9278,10 @@ a.students-start-option:hover { border-color: var(--accent); }
 .student-board-tile__name {
   font-family: var(--font-serif); font-size: var(--size-body-lg); color: var(--ink);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* The tile's one line names the board in full on hover (its title); where nothing can hover, it wraps instead. */
+@media (hover: none) {
+  .student-board-tile__name { white-space: normal; overflow-wrap: anywhere; }
 }
 .student-board-tile__count { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); }
 .student-board-tile--new { border-style: dashed; align-items: center; justify-content: center; min-height: 140px; }
@@ -9409,55 +9510,132 @@ a.students-start-option:hover { border-color: var(--accent); }
 }
 
 /* ── character scripts (/scene/character) ──────────────────────────────────
- * One character's scenes with their lines marked, beside the cast to pick
- * from. The script text reuses the scene panel's `.script__*` treatments, so a
- * line reads the same on both screens; only the marking is new. */
+ * Sir's card grid (CharacterGrid.tsx) above one character's scenes with their
+ * lines marked. The script text reuses the scene panel's `.script__*`
+ * treatments, so a line reads the same on both screens; only the marking is new. */
 
 .sides {
-  display: grid; grid-template-columns: 260px minmax(0, 1fr);
-  gap: var(--space-3xl); align-items: start; margin-top: var(--space-xl);
+  display: flex; flex-direction: column; gap: var(--space-2xl); margin-top: var(--space-xl);
 }
-@media (max-width: 900px) { .sides { grid-template-columns: minmax(0, 1fr); gap: var(--space-xl); } }
 
-.sides__rail {
-  position: sticky; top: var(--space-xl); max-height: calc(100vh - 2 * var(--space-xl));
-  overflow-y: auto; background: var(--surface); border: 1px solid var(--rule);
-  border-radius: var(--radius); padding: var(--space-lg);
+/* THE GRID — sir's 10 December Characters tab: a card per speaking character,
+   his sizes (44px initial, 14px corners, 12px dots on a 2px line), drawn in
+   the theme's tokens. Six costume tones, the same hues as the costume flow's,
+   at his dot weights; every ink on them is his dark ink, which clears 4.5:1. */
+.sides-grid__bar {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-md) var(--space-xl);
+  margin-bottom: var(--space-lg);
 }
-@media (max-width: 900px) { .sides__rail { position: static; max-height: 300px; } }
-.sides__search { display: flex; flex-direction: column; gap: var(--space-sm); }
-.sides__search-label {
+.sides-grid__count {
+  margin: 0 auto 0 0; align-self: center; font-family: var(--font-mono);
+  font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+.sides-grid__field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sides-grid__label {
   font-family: var(--font-sans); font-size: 10.5px; letter-spacing: .08em;
   text-transform: uppercase; color: var(--ink-label); font-weight: 700;
 }
-.sides__search-input {
+.sides-grid__input {
   height: 30px; padding: 0 var(--space-md); border: 1px solid var(--rule-strong);
-  border-radius: var(--radius); background: var(--ground); color: var(--ink);
-  font: inherit; font-size: var(--size-body); min-width: 0;
+  border-radius: var(--radius); background: var(--surface); color: var(--ink);
+  font: inherit; font-size: var(--size-body); min-width: 0; max-width: 100%;
 }
-.sides__search-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.sides__rail-count { font-size: var(--size-micro); color: var(--ink-tertiary); margin: var(--space-md) 0; }
-.sides__roster { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.sides__who {
-  width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
-  padding: var(--space-md); border: 1px solid transparent; border-radius: var(--radius);
-  background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+.sides-grid__input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sides-grid__cards {
+  list-style: none; margin: 0; padding: 0; display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
 }
-.sides__who:hover { background: var(--inset); }
-.sides__who:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.sides__who.is-selected {
-  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
-  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+.sides-grid__item { display: flex; min-width: 0; }
+.sides-grid__card {
+  width: 100%; min-width: 0; display: flex; flex-direction: column; text-align: left;
+  padding: 14px 16px; border: 1px solid var(--rule); border-radius: 14px;
+  background: var(--surface); color: var(--ink); font: inherit; cursor: pointer;
+  transition: transform .2s, box-shadow .2s;
 }
-.sides__who-name {
-  font-family: var(--font-mono); font-size: var(--size-meta); font-weight: 600;
-  letter-spacing: .5px; overflow-wrap: anywhere;
+.sides-grid__card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px -14px color-mix(in srgb, var(--accent) 60%, transparent);
 }
-.sides__who.is-selected .sides__who-name { color: var(--accent); }
-.sides__who-meta { font-size: var(--size-micro); color: var(--ink-tertiary); }
+.sides-grid__card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sides-grid__card.is-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+@media (prefers-reduced-motion: reduce) {
+  .sides-grid__card { transition: none; }
+  .sides-grid__card:hover { transform: none; }
+}
+.sides-grid__top { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.sides-grid__avatar {
+  flex: 0 0 44px; width: 44px; height: 44px; border-radius: 50%;
+  display: grid; place-items: center; color: var(--on-accent);
+  font-family: var(--font-serif); font-size: 18px; font-weight: 500;
+}
+.sides-grid__who { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.sides-grid__name {
+  font-family: var(--font-mono); font-weight: 700; letter-spacing: .05em; overflow-wrap: anywhere;
+}
+.sides-grid__meta { font-size: 12px; color: var(--ink-tertiary); }
+/* Under the counts rather than beside the name, so the counts keep one line on a narrow card. */
+.sides-grid__money {
+  margin-top: 2px; overflow-wrap: anywhere;
+  font-family: var(--font-mono); font-size: 12.5px; font-weight: 700;
+}
+/* Not a figure: no weight, so "not priced yet" never reads like an amount. */
+.sides-grid__money:is(.is-unpriced, .is-unread, .is-none-needed) { font-weight: 400; color: var(--ink-tertiary); }
+/* THE WHOLE SCRIPT IS THE LINE. Dots sit at their scene's place along it and
+   shrink as the script grows (`dotSize`), so 117 scenes fit a phone's card. */
+.sides-grid__line { position: relative; display: block; height: 26px; margin: 12px 0 4px; }
+.sides-grid__line::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px;
+  background: var(--rule);
+}
+.sides-grid__dot {
+  position: absolute; top: 50%; width: var(--dot, 12px); height: var(--dot, 12px);
+  border-radius: 50%; transform: translate(-50%, -50%);
+  background: var(--tone, var(--ink-tertiary)); box-shadow: 0 0 0 1px var(--surface);
+}
+.sides-grid__dot.is-new {
+  width: calc(var(--dot, 12px) + 4px); height: calc(var(--dot, 12px) + 4px);
+  box-shadow: 0 0 0 2px var(--accent); z-index: 1;
+}
+.sides-grid__dot.is-voice { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--ink-tertiary); }
+.sides-grid__ends {
+  display: flex; justify-content: space-between; gap: var(--space-md);
+  font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-tertiary);
+}
+.sides-grid__empty, .sides-grid__note {
+  margin: var(--space-lg) 0 0; font-size: var(--size-meta); line-height: 1.55; color: var(--ink-body);
+}
+.sides-grid__note {
+  padding: var(--space-md) var(--space-lg); background: var(--inset);
+  border-left: 3px solid var(--ink-secondary); border-radius: var(--radius); max-width: 120ch;
+}
+.sides-grid [data-tone="1"], .sides__appear [data-tone="1"] { --tone: #e4a79d; }
+.sides-grid [data-tone="2"], .sides__appear [data-tone="2"] { --tone: #9fbbd8; }
+.sides-grid [data-tone="3"], .sides__appear [data-tone="3"] { --tone: #a9cd9a; }
+.sides-grid [data-tone="4"], .sides__appear [data-tone="4"] { --tone: #e0c273; }
+.sides-grid [data-tone="5"], .sides__appear [data-tone="5"] { --tone: #cfa9d6; }
+.sides-grid [data-tone="6"], .sides__appear [data-tone="6"] { --tone: #93c7bb; }
 
-.sides__main { min-width: 0; }
-/* The pick and empty panels line up with the top of the cast list beside them. */
+/* APPEARANCES ACROSS THE SCRIPT — sir's strip: every scene of the draft, theirs
+   filled. Cells share the width and the gaps close up on a long script. */
+.sides__appear { margin-top: var(--space-xl); }
+.sides__appear-label {
+  font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .1em;
+  text-transform: uppercase; color: var(--ink-label);
+}
+.sides__strip { display: flex; gap: var(--strip-gap, 3px); margin: 10px 0; }
+.sides__cell {
+  flex: 1 1 0; min-width: 0; max-width: 34px; height: 22px; border-radius: 4px;
+  background: var(--rule); display: grid; place-items: center; overflow: hidden;
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 600; color: #241f4d;
+}
+.sides__cell.is-in { background: var(--tone, var(--ink-tertiary)); }
+.sides__cell.is-voice { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--ink-tertiary); }
+.sides__cell.is-new { box-shadow: inset 0 0 0 2px var(--accent); }
+.sides__places {
+  margin: 0; font-family: var(--font-mono); font-size: 12px; line-height: 1.55; color: var(--ink-tertiary);
+}
+
+.sides__main { min-width: 0; scroll-margin-top: var(--space-xl); }
 .sides__main > .panel { margin-top: 0; }
 .sides__head {
   background: var(--surface); border: 1px solid var(--rule); border-top: 3px solid var(--accent);
@@ -9917,8 +10095,87 @@ a.costume-flow__chip:focus-visible { outline: 2px solid var(--accent); outline-o
 .costume-flow__change-who .costume-flow__chip { width: 22px; height: 20px; }
 .costume-flow__change-why { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); }
 
+/* Sir's open questions at the foot of the flow (FlowContinuity.tsx): the
+   workspace's panel, framed like the change list above it. */
+.costume-flow__questions {
+  margin-top: var(--space-2xl); background: var(--surface); border: 1px solid var(--rule);
+  border-radius: var(--radius); padding: var(--space-xl) var(--space-3xl) var(--space-2xl);
+}
+.costume-flow__questions .continuity { margin: var(--space-sm) 0 0; padding: 0; border: 0; background: none; }
+.costume-flow__fold-line {
+  margin-top: var(--space-sm); cursor: pointer; font-size: var(--size-body); color: var(--ink);
+}
+.costume-flow__fold-line:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── the Costume workspace: sir's Production numbers and Sizes ─────────────
+ * ProductionNumbers.tsx and CastSizes.tsx. His figures — a big number over a
+ * small capital label — in the theme's tokens, each with its source under it. */
+.costume-numbers, .costume-sizes {
+  margin: var(--space-xl) 0; padding: var(--space-xl) var(--space-2xl);
+  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+}
+.costume-numbers__title, .costume-sizes__title {
+  margin: 0; font-family: var(--font-serif); font-size: var(--size-h2); font-weight: 500; color: var(--ink);
+}
+.costume-numbers__figures {
+  margin: var(--space-lg) 0 0; display: grid; gap: var(--space-md);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+}
+.costume-numbers__figure {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+  padding: var(--space-md) var(--space-lg); background: var(--inset); border-radius: 12px;
+}
+/* A kicker (Inter 10.5px/700, uppercase, .12em): a label in capitals is never monospace, which is for values. */
+.costume-numbers__label {
+  order: 2; font-family: var(--font-sans); font-size: 10.5px; font-weight: 700; letter-spacing: .12em;
+  text-transform: uppercase; color: var(--ink-tertiary);
+}
+.costume-numbers__value {
+  order: 1; margin: 0; font-family: var(--font-serif); font-size: 28px; line-height: 1.1;
+  color: var(--ink); font-variant-numeric: tabular-nums;
+}
+.costume-numbers__figure:is([data-state="unread"], [data-state="reading"]) .costume-numbers__value { color: var(--ink-tertiary); }
+/* Where a figure came from is a sentence ("our numbering · a costume after a character's first"), so it is set in
+   the sans: monospace is for values. */
+.costume-numbers__source {
+  order: 3; margin: 2px 0 0; font-family: var(--font-sans); font-size: var(--size-micro);
+  line-height: 1.4; color: var(--ink-tertiary); overflow-wrap: anywhere;
+}
+.costume-numbers__note, .costume-sizes__note {
+  margin: var(--space-md) 0 0; font-size: var(--size-meta); line-height: 1.5; color: var(--ink-tertiary);
+}
+.costume-sizes__head {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-md);
+}
+.costume-sizes__sub {
+  margin-left: var(--space-sm); font-family: var(--font-mono); font-size: var(--size-micro);
+  font-weight: 400; color: var(--ink-tertiary);
+}
+.costume-sizes__link { font-size: var(--size-meta); color: var(--accent); }
+.costume-sizes__list {
+  list-style: none; margin: var(--space-lg) 0 0; padding: 0; display: grid; gap: var(--space-sm) var(--space-xl);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+}
+.costume-sizes__row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-md);
+  min-width: 0; padding: var(--space-sm) 0; border-bottom: 1px solid var(--rule);
+}
+.costume-sizes__name {
+  font-family: var(--font-mono); font-size: var(--size-meta); font-weight: 700; letter-spacing: .05em;
+  color: var(--ink); min-width: 0; overflow-wrap: anywhere; text-decoration: none;
+}
+a.costume-sizes__name:hover, a.costume-sizes__name:focus-visible { color: var(--accent); }
+.costume-sizes__size { white-space: nowrap; font-size: var(--size-meta); }
+.costume-sizes__size b { font-family: var(--font-mono); color: var(--accent); }
+.costume-sizes__chest, .costume-sizes__none {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); white-space: nowrap;
+}
 @media (max-width: 700px) {
-  .costume-flow__head, .costume-flow__changes { padding-left: var(--space-xl); padding-right: var(--space-xl); }
+  .costume-numbers, .costume-sizes { padding-left: var(--space-lg); padding-right: var(--space-lg); }
+}
+
+@media (max-width: 700px) {
+  .costume-flow__head, .costume-flow__changes, .costume-flow__questions { padding-left: var(--space-xl); padding-right: var(--space-xl); }
   .costume-flow__grid { --flow-who: 124px; }
 }
 

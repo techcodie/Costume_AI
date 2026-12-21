@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { CLIP_RULES_IMPLEMENTED } from '../tests/cut-off';
 import {
-  CLIP_EXCUSES, CLIP_RULES, CONSOLE_ALLOWED, HYDRATION_SAMPLES, classifyConsole, classifyPageError, elementOf,
+  CLIP_EXCUSES, CLIP_RULES, CONSOLE_ALLOWED, CUT_EXCUSES, HYDRATION_SAMPLES, classifyConsole, classifyPageError, elementOf,
   isServerFailure, summarise, tally, type Finding,
 } from '../tests/no-break-verdict';
 
@@ -57,6 +57,11 @@ describe('clipping excuses', () => {
     expect([...CLIP_RULES].sort()).toEqual([...CLIP_RULES_IMPLEMENTED].sort());
     expect(new Set(CLIP_RULES).size).toBe(CLIP_RULES.length);
     for (const e of CLIP_EXCUSES) expect(e.why.trim().length, e.rule).toBeGreaterThan(20);
+  });
+
+  it('the cut-off read excuses decoration and marked carousels only, each with its reason', () => {
+    expect(CUT_EXCUSES.map((e) => e.rule)).toEqual(['decoration', 'carousel']);
+    for (const e of CUT_EXCUSES) expect(e.why.trim().length, e.rule).toBeGreaterThan(20);
   });
 });
 

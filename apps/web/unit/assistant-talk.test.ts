@@ -1,6 +1,7 @@
 /**
- * TALK'S RULES (lib/assistant-talk.ts), held without a browser: the loop as a state machine, the choice of voice,
- * what counts as the person interrupting, and how an answer is cut for a browser voice.
+ * TALK'S RULES (lib/assistant-talk.ts), held without a browser: the loop as a state machine and what counts as the
+ * person interrupting. The choice of voice, and how an answer is cleaned and cut for one, are the app's one speaking
+ * module's (lib/voice.ts), held in unit/voice.test.ts.
  *
  * The loop's one promise is that ONLY THE LATEST QUESTION IS EVER SAID: an answer that comes back after the person
  * asked something else, stopped it, or ended Talk is shown but not spoken. It is asserted over every short sequence
@@ -9,8 +10,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  bargesIn, hasDevanagari, pickVoice, QUIET_LIMIT, speechChunks, TALK_OFF, talkLine, talkStep, voiceScore, wordsOf,
-  type TalkEffect, type TalkEvent, type TalkState, type VoiceLike,
+  bargesIn, QUIET_LIMIT, TALK_OFF, talkLine, talkStep, wordsOf, type TalkEffect, type TalkEvent, type TalkState,
 } from '../lib/assistant-talk';
 
 /** Runs events from `from`, collecting every effect. */
@@ -166,60 +166,6 @@ describe('the loop', () => {
   });
 });
 
-describe('the voice', () => {
-  const v = (name: string, lang: string, extra: Partial<VoiceLike> = {}): VoiceLike => ({ name, lang, voiceURI: name, localService: true, default: false, ...extra });
-  const permutations = <T,>(xs: readonly T[]): T[][] => (xs.length <= 1 ? [[...xs]]
-    : xs.flatMap((x, i) => permutations([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p])));
-
-  it('chooses an Indian English natural voice over the rest, whatever order the browser lists them in', () => {
-    const voices = [
-      v('Samantha', 'en-US'), v('Veena (Enhanced)', 'en-IN'),
-      v('Rishi', 'en-IN'), v('Daniel', 'en-GB'), v('Amélie', 'fr-CA'),
-    ];
-    for (const order of permutations(voices)) {
-      expect(pickVoice(order, { hindi: false })?.name).toBe('Veena (Enhanced)');
-    }
-  });
-
-  it('never chooses a voice that runs on a server: the answer may quote a file the visitor attached', () => {
-    const online = { localService: false };
-    const voices = [
-      v('Microsoft Neerja Online (Natural) - English (India)', 'en-IN', online), v('Microsoft Heera - English (India)', 'en-IN'),
-      v('Microsoft Swara Online (Natural) - Hindi (India)', 'hi-IN', online), v('Google हिन्दी', 'hi-IN', online), v('Lekha', 'hi-IN'),
-    ];
-    for (const order of permutations(voices)) {
-      expect(pickVoice(order, { hindi: false })?.name).toBe('Microsoft Heera - English (India)');
-      expect(pickVoice(order, { hindi: true })?.name).toBe('Lekha');
-    }
-    expect(pickVoice([v('Google US English', 'en-US', online), v('Google हिन्दी', 'hi-IN', online)], { hindi: false })).toBeNull();
-    expect(voiceScore(v('Microsoft Neerja Online (Natural) - English (India)', 'en-IN', online), false)).toBeNull();
-  });
-
-  it('reads the language as browsers spell it, en_IN or en-in', () => {
-    expect(voiceScore(v('Veena', 'en_IN'), false)).toBe(60);
-    expect(voiceScore(v('Veena', 'EN-in'), false)).toBe(60);
-  });
-
-  it('a Hindi text gets a Hindi voice, and never an English one', () => {
-    expect(hasDevanagari('यह रेशम है')).toBe(true);
-    expect(hasDevanagari('This is silk')).toBe(false);
-    const voices = [v('Lekha', 'hi-IN'), v('Rishi', 'en-IN'), v('Kiyara (Premium)', 'hi-IN')];
-    expect(pickVoice(voices, { hindi: true })?.name).toBe('Kiyara (Premium)');
-    expect(pickVoice([v('Rishi', 'en-IN')], { hindi: true })).toBeNull();
-  });
-
-  it('never chooses a novelty voice or a language that cannot read the text', () => {
-    expect(pickVoice([v('Zarvox', 'en-US'), v('Bad News', 'en-US'), v('Whisper', 'en-US'), v('Thomas', 'fr-FR')], { hindi: false })).toBeNull();
-  });
-
-  it('marks a compact voice down, and breaks a tie by name, then by voiceURI', () => {
-    expect(pickVoice([v('Veena (Compact)', 'en-IN'), v('Rishi', 'en-IN')], { hindi: false })?.name).toBe('Rishi');
-    for (const order of permutations([v('Veena', 'en-IN'), v('Rishi', 'en-IN'), v('Rishi', 'en-IN', { voiceURI: 'a.rishi' })])) {
-      expect(pickVoice(order, { hindi: false })?.voiceURI).toBe('Rishi');
-    }
-  });
-});
-
 describe('interrupting the answer', () => {
   const answer = 'A kurta is a long tunic, worn loose over trousers. Stop the machine before you thread it.';
 
@@ -319,34 +265,5 @@ describe('interrupting the answer', () => {
 
   it('keeps Devanagari vowel signs with their letters', () => {
     expect(wordsOf('रुको, यह क्या है?')).toEqual(['रुको', 'यह', 'क्या', 'है']);
-  });
-});
-
-describe('cutting an answer for a browser voice', () => {
-  const texts = [
-    'Short.',
-    'A kurta is a long tunic. It is worn loose. It reaches the knee.',
-    `${'Silk georgette drapes well and needs a French seam to stop it fraying, '.repeat(6)}which is why it is lined.`,
-    Array.from({ length: 120 }, (_, i) => `weave${i}`).join(' '),
-    `Look up ${'x'.repeat(300)} in the glossary.`,
-    '  Spaces   and\nnew lines\tcollapse.  ',
-  ];
-
-  it('the pieces, joined with single spaces, are exactly the text with its whitespace collapsed', () => {
-    for (const t of texts) expect(speechChunks(t).join(' '), t.slice(0, 40)).toBe(t.replace(/\s+/g, ' ').trim());
-  });
-
-  it('no piece is longer than the limit unless it is one word that is', () => {
-    for (const t of texts) {
-      const chunks = speechChunks(t, 180);
-      expect(chunks.length, t.slice(0, 40)).toBeGreaterThan(0);
-      for (const c of chunks) expect(c.length <= 180 || !c.includes(' '), c.slice(0, 40)).toBe(true);
-    }
-  });
-
-  it('keeps short sentences together and breaks a long one at a comma', () => {
-    expect(speechChunks('A kurta is a long tunic. It is worn loose.', 180)).toEqual(['A kurta is a long tunic. It is worn loose.']);
-    expect(speechChunks('One two three, four five six.', 16)).toEqual(['One two three,', 'four five six.']);
-    expect(speechChunks('', 180)).toEqual([]);
   });
 });

@@ -55,9 +55,28 @@ export interface GarmentAttributes {
    * must never do.
    */
   state?: string | null;
+  /**
+   * 0239 · A PERSON'S OWN WORDS FOR A POINT, in place of what the record says (sir, 20 December: "the user changes
+   * that point and then the image is generated").
+   *
+   * A FOURTH VOICE, and it gets its own sentence for the reason the other three do: the stored prompt is the only
+   * record of who decided what. Words a person typed in place of the script's are not the script's, so they are never
+   * introduced by "the script specifies"; in place of our choice they are not "we have chosen" either. Each is
+   * "the costume department asks for", which says a person on the production asked, and nothing more.
+   *
+   * Absent (or a key absent) is the record's own sentence, byte for byte — every prompt built before this existed.
+   */
+  personal?: { script?: string; chosen?: string; state?: string };
 }
 
+/** The sentence head for a person's own words: who asked. Worded around the attribute vocabulary, like the rest. */
+export const PERSONAL_HEAD = 'the costume department asks for';
+
 /** `colour: mustard, yellow · material: corduroy` */
+export function attributePhrase(attributes: readonly SpecifiedAttribute[]): string {
+  return phrase(attributes);
+}
+
 function phrase(attributes: readonly SpecifiedAttribute[]): string {
   const byKind = new Map<string, string[]>();
   for (const a of attributes) {
@@ -78,13 +97,18 @@ export function attributeBlockFor(garment: GarmentAttributes): string {
   const specified = phrase(garment.specified);
   const chosen = phrase(garment.chosen);
   const state = garment.state?.trim() ?? '';
-  if (specified === '' && chosen === '' && state === '') return '';
+  const personal = garment.personal ?? {};
+  if (specified === '' && chosen === '' && state === '' && Object.values(personal).every((v) => v === undefined)) return '';
 
   const lines: string[] = [];
-  if (specified !== '') {
+  if (personal.script !== undefined) {
+    lines.push(`${garment.item} — ${PERSONAL_HEAD} ${personal.script}.`);
+  } else if (specified !== '') {
     lines.push(`${garment.item} — the script specifies ${specified}.`);
   }
-  if (chosen !== '') {
+  if (personal.chosen !== undefined) {
+    lines.push(`${garment.item} — ${PERSONAL_HEAD} ${personal.chosen}.`);
+  } else if (chosen !== '') {
     /*
      * "WE HAVE CHOSEN" IS THE LOAD-BEARING PHRASE, and it is not decoration.
      * Read back, this line is the only thing distinguishing a decision the
@@ -95,7 +119,10 @@ export function attributeBlockFor(garment: GarmentAttributes): string {
       `${garment.item} — the script does not say; we have chosen ${chosen}.`,
     );
   }
-  if (state !== '') {
+  if (personal.state !== undefined) {
+    // Still a state the production built: the state row was checked to exist; only its description is a person's.
+    lines.push(`${garment.item} — a condition state the production built; ${PERSONAL_HEAD} ${personal.state}.`);
+  } else if (state !== '') {
     /*
      * "A CONDITION STATE THE PRODUCTION BUILT" IS THE LOAD-BEARING PHRASE.
      *

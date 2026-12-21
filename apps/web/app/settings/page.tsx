@@ -13,6 +13,9 @@
  * Read on the server: who is asking, the plan and its usage, and the plans' prices. A failed read of
  * who is asking says so (`cfg-failed`) rather than drawing a page of empty fields.
  */
+/* Sir's 7 December Settings (his `.set` rules are in studio.css): our glue for his frame, loaded by this page only. */
+import '../studio-s7-settings.css';
+
 import Link from 'next/link';
 
 import { HandOverAccept } from '../../components/ControlRoom';
@@ -26,6 +29,9 @@ import { sectionOf } from '../../lib/settings-studio';
 
 export const dynamic = 'force-dynamic';
 
+/** The page's name: its own head says it, and the breadcrumb leaves out a crumb that would say it again. */
+const TITLE = 'Settings';
+
 interface Me { displayName: string | null; email: string; role: string; orgName: string | null; persona: string | null; verified: boolean; isPlatformAdmin: boolean }
 
 /** "Costume designer": the role's label as his pill and the side menu write it. */
@@ -36,7 +42,7 @@ function roleLabelOf(persona: string | null): string | null {
 
 export default async function Settings({ searchParams }: { searchParams: Promise<{ tab?: string | string[]; accept?: string | string[] }> }): Promise<React.ReactElement> {
   const session = await readSession();
-  if (session === null) return <PageShell active="settings" title="Settings" crumb="Not signed in"><NoSession /></PageShell>;
+  if (session === null) return <PageShell active="settings" title={TITLE} crumb="Not signed in"><NoSession /></PageShell>;
   const { tab, accept } = await searchParams;
   const [meRead, usageRead, plansRead, overviewRead] = await Promise.all([
     apiFetch<Me>(session, '/v1/me').catch(() => null),
@@ -48,11 +54,11 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const project = overviewRead?.ok === true ? overviewRead.body.projects.find((p) => p.id === session.projectId) ?? null : null;
 
   return (
-    <PageShell active="settings" title="Settings" crumb={me === null ? 'Could not be read' : 'Account, team, billing, preferences'} bare keepCrumbs>
+    <PageShell active="settings" title={TITLE} crumb={me === null ? 'Could not be read' : 'Account, team, billing, preferences'} bare keepCrumbs named={TITLE}>
       <div className="sv-abp sv-sup sv-set sv-own s7set" data-testid="settings-root">
         <div className="sv-sp-head">
           <span className="sv-sp-logo">CS</span>
-          <h1 className="sv-sp-title">Settings</h1>
+          <h1 className="sv-sp-title">{TITLE}</h1>
           {me?.isPlatformAdmin === true ? <Link className="sv-st-a s7set-console" href="/admin" data-testid="settings-console-link">The platform console</Link> : null}
           <Link className="sv-x sv-sp-x sv-a" href="/" data-testid="s7set-close">✕ Close</Link>
         </div>

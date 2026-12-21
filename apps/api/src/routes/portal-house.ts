@@ -124,7 +124,7 @@ export function registerPortalHouse(app: FastifyInstance, orgRoute: OrgRouteWrap
       scenes: scenes.map((s) => {
         const here = looks.filter((l) => l.sceneKey === s.key);
         return {
-          key: s.key, label: s.label, heading: s.heading,
+          key: s.key, label: s.label, heading: s.heading, headingCorrection: s.headingCorrection,
           characters: s.cues.map((cue) => ({ id: byCue.get(cue)?.id ?? null, name: byCue.get(cue)?.name ?? cue })),
           looks: here.length, garments: garmentsIn(here),
         };
@@ -146,7 +146,7 @@ export function registerPortalHouse(app: FastifyInstance, orgRoute: OrgRouteWrap
     const byCue = new Map(characters.map((c) => [c.normalized, c]));
     return {
       // The text as the parser classified it, so the house reads it set as a screenplay (23 Nov 2026).
-      scene: { key: scene.key, label: scene.label, heading: scene.heading, body: scene.body, displayNumber: scene.layout.displayNumber, bodyElements: scene.layout.bodyElements },
+      scene: { key: scene.key, label: scene.label, heading: scene.heading, headingCorrection: scene.headingCorrection, body: scene.body, displayNumber: scene.layout.displayNumber, bodyElements: scene.layout.bodyElements },
       characters: scene.cues.map((cue) => {
         const c = byCue.get(cue);
         return {
@@ -169,7 +169,7 @@ export function registerPortalHouse(app: FastifyInstance, orgRoute: OrgRouteWrap
     return {
       character: { id: character.id, name: character.name, actor: character.actor },
       scenes: scenes.filter((s) => s.cues.includes(character.normalized)).map((s) => ({
-        key: s.key, label: s.label, heading: s.heading, looks: mine.filter((l) => l.sceneKey === s.key).map(lookOut),
+        key: s.key, label: s.label, heading: s.heading, headingCorrection: s.headingCorrection, looks: mine.filter((l) => l.sceneKey === s.key).map(lookOut),
       })),
       // A look's scene, when it is tied to one. A key that no longer names a scene is marked, not dropped.
       looks: mine.map((l) => ({
@@ -187,7 +187,7 @@ export function registerPortalHouse(app: FastifyInstance, orgRoute: OrgRouteWrap
     // Every scene, in the breakdown's order — never a first page standing in for the whole script.
     return {
       scenes: scenes.map((s) => ({
-        key: s.key, label: s.label, heading: s.heading, body: s.body,
+        key: s.key, label: s.label, heading: s.heading, headingCorrection: s.headingCorrection, body: s.body,
         // The parser's lines and pages, so the raw script reads as screenplay pages (23 Nov 2026).
         ...s.layout,
         characters: s.cues.map((cue) => ({ id: byCue.get(cue)?.id ?? null, name: byCue.get(cue)?.name ?? cue })),

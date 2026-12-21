@@ -192,11 +192,30 @@
  */
 @media (max-width: 767px) {
   /* No animation for a fold the WINDOW caused: a page measuring itself mid-fold would read a layout
-     that is still moving (actor-anchors caught it). His own buttons still animate it (.sv-sb-on). */
-  .sv-stage:not(.sv-sb-on) .sv-sb { width: 0; padding: 0; overflow: hidden; transition: none; }
-  .sv-stage:not(.sv-sb-on) .sv-opn { display: grid; }
+     that is still moving (actor-anchors caught it). His own buttons still animate it (.sv-sb-on).
+     Folded is HIDDEN, not merely zero wide (see the folded side menu below). */
+  .sv-stage:not(.sv-sb-on) .sv-sb { width: 0; padding: 0; overflow: hidden; transition: none; visibility: hidden; }
+  /* The top bar's own menu button opens it on a phone. His second one, pinned at the body's top-left, sat on the
+     Back button wherever no menu row covers that corner (a director's or a guest's pages). */
+  .sv-stage:not(.sv-sb-on) .sv-opn { display: none; }
   .sv-stage:not(.sv-sb-on) .sv-tb .sv-ub { width: auto; }
 }
+/*
+ * THE FOLDED SIDE MENU IS HIDDEN, NOT ONLY ZERO WIDE (the no-break sweep, 20 December 2026). Folded, the menu is 0px
+ * wide and clips its cards, so nobody sees them — but each card kept its padding (28px), its links stayed in the Tab
+ * order and in the screen reader's tree, and every phone page measured as ten side-menu cards cutting their own
+ * titles. Hidden is what folded means: out of sight, out of the Tab order, out of the tree. Opening it (his menu
+ * button, `.sv-sb-on`) shows it at once; his close button (`.sv-sb-off`) lets the fold finish before hiding it.
+ */
+.sv-stage.sv-sb-off .sv-sb { visibility: hidden; transition: width .2s, padding .2s, visibility 0s linear .2s; }
+/*
+ * THE SIDE MENU'S SETTINGS FOOTER spans the menu's own padding. His rule pulls it out by 14px a side, which is his
+ * default menu's padding; his big-card menu (`.sv-sk-big`, the one this app draws) has 12px, so the footer stood
+ * 2px past the menu on the right and the open menu scrolled sideways by 2px on every page.
+ */
+.sv-sk-big .sv-sbf { margin-left: -12px; margin-right: -12px; }
+/* Its caption ("Account, team, billing, preferences") wraps to a second line instead of ending in "preferen…". */
+.sv-sbs small { white-space: normal; overflow: visible; text-overflow: clip; }
 /* His pages that take the side menu's width off the window (`calc(100vw - 330px)`) assume it stands beside them. At
    900px and below it does not (above the page, or folded), and on a phone the mood boards' body was 60px wide, its
    intro one word a line (the UI sweep, 9 December 2026). There each fills the page. */
@@ -264,13 +283,18 @@
   .sv-hm-mp, .sv-hm-mp.sv-on { flex: none; }
   .sv-abp .sv-ab-tm { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* About us: "Who we are" and the services beside the consulting desk are two columns, which on a phone cut the
-     story card and the desk's cards at the edge. They stack. Innovations: his three step pills never wrap. */
+     story card and the desk's cards at the edge. They stack. */
   .sv-abp .sv-ab-2, .sv-abp .sv-ab-sv { grid-template-columns: minmax(0, 1fr); }
-  .sv-abp .sv-in-pipe { flex-wrap: wrap; }
   /* About us: his floating picture tiles sit beside the hero's words on a wide stage; on a phone they lie across them.
      They are decoration (hidden from screen readers too), so a phone does without them. */
   .sv-abp .sv-ab-float { display: none; }
 }
+/* Innovations: his three step pills (Reference picture, Markers and notes, Your words) are one line that never wraps,
+   and from 1000px his rows set the words and the picture side by side: at a 1024 laptop the last pill ran 66px
+   past its card and 13px past the window (the no-break sweep, 21 December 2026). They wrap where they do not fit,
+   at every width, as his own later rule already lets the approval chain beside them do. Where they fit, the line
+   is his exactly. */
+.sv-abp .sv-in-pipe { flex-wrap: wrap; }
 @media (max-width: 480px) {
   .sv-abp .sv-ab-tm { grid-template-columns: minmax(0, 1fr); }
 }
@@ -298,12 +322,37 @@
   border-bottom: 1px solid rgba(26, 20, 58, .08); flex-wrap: wrap; row-gap: 8px;
 }
 .pageshell__svhead .page-head__crumb:empty { display: none; }
+/* No band under the head line: `.pageshell__head`'s 18px bottom margin (look.css, the older head) fell inside his
+   lavender panel as an empty strip, and pushed every page's content down by it (the client, 20 December 2026: the
+   top of the page took the whole screen). */
+.pageshell__svhead .sv-sp-head { margin: 0; }
+/* NO WORD OF THE HEAD LINE IS CUT (the no-break sweep on big data, 20 December 2026). His captions end in an ellipsis
+   (`.sv-msup .sv-ms-sub`, studio.css) and his title never wraps, so at 1024 the purpose line read "Knowledge base ·
+   glossary · vide…" on 220 visits, the page's note was cut on 194, and a long production's name ran 228px past the
+   window on its project pages. They wrap instead, on his own head lines as on this shell's: a caption takes the rest of
+   the row, at least 14rem of it, and wraps inside it; the title takes as many lines as it needs. A deliberate ellipsis
+   is still a cut word to the person reading it. */
+.sv-own > .sv-sp-head > .sv-ms-sub {
+  flex: 1 1 14rem; min-width: 0; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere;
+}
+.pageshell__svhead .sv-sp-title { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 /* Phone: beside the title and Guide the head's mono captions had ~20px each and read "W…" and "N…", on the pages
    this shell heads and on his pages that draw their own head (the mood boards' read "C"; the UI sweep, 9 December
    2026). Each takes a line of its own under the head's first row. */
 @media (max-width: 600px) {
   .sv-own > .sv-sp-head { flex-wrap: wrap; }
   .sv-own > .sv-sp-head > .sv-ms-sub { flex: 1 1 100%; order: 1; margin-left: 0; white-space: normal; overflow: visible; text-overflow: clip; }
+}
+/* Where the window is narrower than a wide desktop (a laptop beside the side menu, a tablet, a phone) the title, its
+   actions, Guide and ✕ Close keep the first row, and the captions take the row under it rather than squeezing beside
+   the title (after the phone rule above, so this shell's head line takes this one at every narrow width). A media
+   query at one of the chosen widths rather than a container query, which would put size containment on the head line
+   and everything drawn inside it. */
+@media (max-width: 1280px) {
+  /* The break is a line of no height, so the gap is halved: one gap's worth between the rows, not two. */
+  .pageshell__svhead .sv-sp-head:has(> .sv-ms-sub:not(:empty)) { row-gap: 4px; }
+  .pageshell__svhead .sv-sp-head:has(> .sv-ms-sub:not(:empty))::after { content: ''; flex: 0 0 100%; order: 1; height: 0; }
+  .pageshell__svhead .sv-sp-head > .sv-ms-sub { order: 2; flex: 1 1 auto; margin-left: 0; }
 }
 .pageshell__svhead .pageshell__actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
 .pageshell__svhead .pageshell__actions ~ .sv-sp-x { margin-left: 0; }
@@ -393,3 +442,8 @@
     overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
   }
 }
+
+/* A NOTE'S CARD on the Notepad is a fixed-height preview that hides what does not fit, and fades its foot on purpose.
+   Sideways nothing was meant to be hidden: a title or a line holding a word wider than the card was cut at its edge
+   (the no-break sweep, 20 December 2026). Such a word breaks where it must. */
+.sv-npn h3, .sv-npn-b { overflow-wrap: anywhere; }

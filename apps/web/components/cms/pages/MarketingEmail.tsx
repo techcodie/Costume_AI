@@ -33,7 +33,7 @@ import { cx, dS, fmt } from '../format';
 import { ConfirmBox, FormModal, Modal, useLayer } from '../layer';
 import { Audience, useAudienceCount } from '../marketing/Audience';
 import {
-  asSpec, AUTO, handOver, isAuto, keepComposer, MOMENT, presetOf, sample, takeHandoff, TY, WC,
+  asSpec, AUTO, handOver, isAuto, keepComposer, MOMENT, presetOf, previewHtml, takeHandoff, TY, WC,
   type Audiences, type Campaign, type CampaignType, type ComposeSeed, type Spec, type Template, type Wcat,
 } from '../marketing/model';
 
@@ -66,7 +66,7 @@ const snippets = (site: string): [string, string, string][] => [
 ];
 
 export function Preview({ html, mobile, testId }: { html: string; mobile?: boolean; testId?: string }): React.ReactElement {
-  return <iframe title="Email preview" sandbox="" className={mobile === true ? cx('m') : undefined} srcDoc={sample(html)} data-testid={testId} />;
+  return <iframe title="Email preview" sandbox="" className={mobile === true ? cx('m') : undefined} srcDoc={previewHtml(html)} data-testid={testId} />;
 }
 
 interface Editing extends ComposeSeed { status: Campaign['status'] | null; view: 'd' | 'm' }
@@ -178,7 +178,7 @@ export function MarketingEmail(): React.ReactElement {
     if (body === null) { toast('This campaign could not be read.'); return; }
     const c = body.campaign;
     open(<Modal title={c.name} sub={`${TY[c.type] ?? c.type} · ${fmt(isAuto(c.wcat) ? c.messages : c.count)} recipients · ${c.status}`} testId="mk-view">
-      {c.html ? <iframe title="Email" sandbox="" className={cx('mkfr')} srcDoc={sample(c.html)} /> : <Empty>No email written yet.</Empty>}
+      {c.html ? <iframe title="Email" sandbox="" className={cx('mkfr')} srcDoc={previewHtml(c.html)} /> : <Empty>No email written yet.</Empty>}
     </Modal>);
   }
 }

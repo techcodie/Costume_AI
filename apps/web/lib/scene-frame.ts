@@ -19,6 +19,7 @@ import { storyDayCandidates } from '@costume/screenplay-parser/story-day';
 
 import type { BodyElement, Scene } from './api';
 import { NO_NUMBER, SCENE_KIND_LABEL, formatEighths, formatPages } from './format';
+import { anyCorrected, scriptTimeWords, shownHeading, shownIntExt, shownTime } from './heading-correction';
 
 /* ── the label ──────────────────────────────────────────────────────────── */
 
@@ -137,13 +138,36 @@ export function printedDay(
  * its ↩, as it does everywhere else on the page.
  */
 export function frameChip(
-  scene: Pick<Scene, 'slug' | 'intExt' | 'timeOfDay' | 'timeOfDayRaw' | 'timeOfDayInherited'>,
+  scene: Pick<Scene, 'slug' | 'intExt' | 'timeOfDay' | 'timeOfDayRaw' | 'timeOfDayInherited' | 'headingCorrection'>,
 ): { day: number | null; intExt: string | null; time: string | null; inherited: boolean } | null {
   const day = printedDay(scene);
-  const intExt = scene.intExt !== null && scene.intExt !== '' ? scene.intExt : null;
-  const time = scene.timeOfDay !== null && scene.timeOfDay !== '' ? scene.timeOfDay : null;
+  /* A PERSON'S CORRECTION, where there is one: the chip says what the heading
+     says now, and `chipCorrection` says it was corrected and what the script
+     said — the frame draws the mark from that. A corrected time is stated, so
+     it is never "carried from the previous scene". */
+  const side = shownIntExt(scene);
+  const when = shownTime(scene);
+  const intExt = side.value !== null && side.value !== '' ? side.value : null;
+  const time = when.value !== null && when.value !== '' ? when.value : null;
   if (day === null && intExt === null && time === null) return null;
-  return { day, intExt, time, inherited: time !== null && scene.timeOfDayInherited };
+  return { day, intExt, time, inherited: time !== null && !when.corrected && scene.timeOfDayInherited };
+}
+
+/**
+ * Was the chip's INT/EXT or time corrected by a person — and what does the
+ * script's own chip say? Null when neither was. The frame and the panel plate
+ * draw the "corrected" mark from this, so neither can mark one and not the other.
+ */
+export function chipCorrection(
+  scene: Pick<Scene, 'slug' | 'intExt' | 'timeOfDay' | 'timeOfDayRaw' | 'timeOfDayInherited' | 'headingCorrection'>,
+): { script: string } | null {
+  const side = shownIntExt(scene);
+  const when = shownTime(scene);
+  if (!side.corrected && !when.corrected) return null;
+  // The time in the script's words: a carried time is said to be carried (`scriptTimeWords`).
+  const time = when.corrected ? scriptTimeWords(scene) : when.script;
+  const said = [side.script, time].filter((x): x is string => x !== null && x !== '').join(' · ');
+  return { script: said === '' ? 'nothing here' : said };
 }
 
 /** The chip's words up to its time, as drawn: "DAY 12 · INT". The time is drawn after, with its ↩. */
@@ -165,14 +189,17 @@ export function bandName(
   scene: Pick<
     Scene,
     'slug' | 'intExt' | 'timeOfDay' | 'timeOfDayRaw' | 'timeOfDayInherited' | 'sceneKind' | 'intercutWith' | 'origin'
-    | 'approvedAt' | 'revisionMarked'
+    | 'approvedAt' | 'revisionMarked' | 'headingCorrection'
   >,
   label: FrameLabel,
 ): string {
-  const heading = scene.slug.trim() === '' ? NO_HEADING : scene.slug;
+  const shown = shownHeading(scene);
+  const heading = shown.value.trim() === '' ? NO_HEADING : shown.value;
   const chip = frameChip(scene);
   const kind = SCENE_KIND_LABEL[scene.sceneKind];
   const parts = [`${spokenLabel(label)}: ${heading}`];
+  /* The caption's "corrected" mark, said: the name replaces what the band shows. */
+  if (shown.corrected) parts.push(`heading corrected by hand, the script says ${shown.script}`);
   if (chip !== null && chip.inherited && chip.time !== null) parts.push(`${chip.time} carried from the previous scene`);
   if (scene.origin === 'added') parts.push('added by hand');
   if (kind !== undefined) {
@@ -389,7 +416,7 @@ export function foldForFind(text: string): string {
  * An empty query, or a lone `#`, matches everything.
  */
 export function sceneMatches(
-  scene: Pick<Scene, 'displayNumber' | 'index' | 'slug' | 'characters'>,
+  scene: Pick<Scene, 'displayNumber' | 'index' | 'slug' | 'characters' | 'headingCorrection'>,
   query: string,
   /** Does this script number any scene at all? See frameLabel. */
   showNumbers: boolean,
@@ -401,6 +428,8 @@ export function sceneMatches(
   const label = frameLabel(scene, showNumbers);
   if (!label.missing && bare(foldForFind(label.text)) === bare(q)) return true;
   if (foldForFind(scene.slug).includes(q)) return true;
+  // A corrected heading is found by what the frame now shows, as well as by the script's words.
+  if (foldForFind(shownHeading(scene).value).includes(q)) return true;
   return scene.characters.some((c) => foldForFind(c.cue).includes(q));
 }
 
@@ -496,7 +525,7 @@ export function missingRefs(
 ): string[] {
   const named: unknown[] = body['kind'] === 'merge' && Array.isArray(body['sceneIds']) ? body['sceneIds']
     : body['kind'] === 'add' ? [body['afterSceneId']]
-      : body['kind'] === 'approve' ? [body['sceneId']]
+      : body['kind'] === 'approve' || body['kind'] === 'correct_heading' ? [body['sceneId']]
         : [];
   const here = new Set(scenes.map((s) => s.id));
   return named.filter((id): id is string => typeof id === 'string' && !here.has(id));
@@ -525,6 +554,7 @@ export function operationName(
   }
   if (body['kind'] === 'add') return `the scene added after ${named(body['afterSceneId'])}`;
   if (body['kind'] === 'approve') return `the approval of ${named(body['sceneId'])}`;
+  if (body['kind'] === 'correct_heading') return `the heading correction on ${named(body['sceneId'])}`;
   return 'the last change made here';
 }
 
@@ -555,6 +585,8 @@ export function printLegend(scenes: readonly Scene[], showNumbers: boolean): Pri
       { mark: '#', means: 'our count: the script prints no scene numbers' }],
     [drawn.some((s) => s.origin === 'added'),
       { mark: 'ADDED', means: 'added by hand, not in the script' }],
+    [anyCorrected(drawn),
+      { mark: '✎ corrected', means: 'a heading a person corrected; what the script says is printed beside it' }],
     [drawn.some((s) => frameChip(s)?.inherited === true),
       { mark: '↩', means: 'a time carried from the previous scene' }],
     [drawn.some((s) => SCENE_KIND_LABEL[s.sceneKind] !== undefined && s.sceneKind === 'intercut' && s.intercutWith.length > 0),

@@ -7,6 +7,7 @@
  */
 import Link from 'next/link';
 
+import { HeadingWithMark } from '../../../components/CorrectedMark';
 import { CostumeEditor } from '../../../components/CostumeEditor';
 import { CharacterLooks } from '../../../components/CharacterProfileFrame';
 import { CharacterPage } from '../../../components/pc/CharacterPage';
@@ -54,9 +55,9 @@ export default async function Page({ params, searchParams }: {
             </p>
             <ul className="appearances__list" data-testid="appearances">
               {c.appearances.map((a) => (
-                <li key={a.sceneId} className="appearances__item">
+                <li key={a.sceneId} className="appearances__item" data-scene={a.sceneKey}>
                   <span className="appearances__number">{sceneLabel(a, a.scriptNumbersScenes)}</span>
-                  <span className="appearances__slug">{a.slug}</span>
+                  <span className="appearances__slug"><HeadingWithMark scene={a} empty="" /></span>
                   {!a.physicallyPresent ? <span className="appearances__voice" title="Voice only — needs no costume">voice only</span> : null}
                   {!a.speaking ? <span className="appearances__silent">non-speaking</span> : null}
                 </li>

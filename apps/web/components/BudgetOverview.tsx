@@ -268,7 +268,7 @@ function Card({ p, current }: { p: OverviewProduction; current: string | null })
       <span className={`ledger-badge${state === 'over' ? ' is-over' : state === 'on-track' ? ' is-good' : ''}`} data-testid="budget-card-state">
         {state === 'over' ? '⚠ ' : ''}{STATE_LABEL[state]}
       </span>
-      <h4 className="ledger-card__title">{p.title}</h4>
+      <h4 className="ledger-card__title ledger-card__title--clamp" title={p.title}>{p.title}</h4>
       {sub === '' ? null : <p className="ledger-card__sub">{sub}</p>}
       {plan !== null && plan.currency !== null && plan.allocatedMinor !== null
         ? <Bullet label={across === null ? 'Paid so far' : `Paid so far, ${across}`} value={plan.paidMinor} of={plan.allocatedMinor} currency={plan.currency} testid={`budget-card-bullet-${p.id}`} />

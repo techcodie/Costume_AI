@@ -22,7 +22,7 @@ import { Chip, Kv, Nm, Tabs } from '../bits';
 import { Kpi } from '../charts';
 import { useCms } from '../CmsShell';
 import { CmsTable, type Col } from '../CmsTable';
-import { cx, dS, fmt, pct } from '../format';
+import { cx, dS, fmt, pctText } from '../format';
 import { Icon } from '../icons';
 import { Drawer, FormModal, useLayer, type FormValues } from '../layer';
 import { Reading, rs, sentWords } from './commerce-common';
@@ -156,13 +156,13 @@ function Leads({ d, reload }: { d: LeadsData; reload: () => void }): React.React
       <div className={cx('bento')} style={{ marginBottom: 14 }}>
         <div className={cx('c3')}><Kpi l="Open leads" v={fmt(openLeads.length)} d={`${rs(sumOf(openLeads))} in pipeline${unvalued > 0 ? ` · ${fmt(unvalued)} with no value yet` : ''}`} k="#d2603a" ico="target" testId="kpi-open" /></div>
         <div className={cx('c3')}><Kpi l="Won" v={fmt(won.length)} d={rs(sumOf(won))} k="#1f9a7b" ico="check" testId="kpi-won" /></div>
-        <div className={cx('c3')}><Kpi l="Win rate" v={`${pct(won.length, won.length + lost)}%`} d="of closed leads" k="#8b6cf0" ico="chart" testId="kpi-winrate" /></div>
+        <div className={cx('c3')}><Kpi l="Win rate" v={pctText(won.length, won.length + lost)} d="of closed leads" k="#8b6cf0" ico="chart" testId="kpi-winrate" /></div>
         <div className={cx('c3')}><Kpi l="Overdue follow-ups" v={fmt(openLeads.filter((l) => l.next !== null && l.next < d.today).length)} d="need a call today" k="#c33" ico="alert" testId="kpi-overdue" /></div>
       </div>
       <div className={cx('card')} data-card>
         <Tabs tabs={[{ k: 'k', l: 'Pipeline' }, { k: 't', l: 'Table', n: d.leads.length }]} cur={tab} onPick={(k) => setTab(k === 't' ? 't' : 'k')} />
         {tab === 'k' ? (
-          <div className={cx('kb')} data-testid="lead-pipeline">
+          <div className={cx('kb')} role="region" aria-label="Lead pipeline" tabIndex={0} data-testid="lead-pipeline">
             {STAGES.map((s) => {
               const a = d.leads.filter((l) => l.stage === s);
               return (

@@ -82,13 +82,15 @@ const OPENS_ON_PAGE: Partial<Record<string, (id: string) => string>> = {
   breakdowns: (id) => `/breakdown/approvals/${encodeURIComponent(id)}`,
 };
 
-function Item({ item, source }: { item: NeedItem; source: string }): React.ReactElement {
+function Item({ item, source, heading }: { item: NeedItem; source: string; heading: string }): React.ReactElement {
   const kind = item.kind !== null && isEntityKey(item.kind) ? item.kind as EntityKey : null;
   const portal = item.id === null ? null : OPENS_IN_PORTAL[source]?.({ id: item.id, project: item.project ?? null }) ?? null;
   const onPage = OPENS_ON_PAGE[source];
   return (
     <li className="needs__item" data-testid="needs-item" data-item={item.key}>
-      <span className="needs__what">{item.what}</span>
+      {/* Under a heading that already says it ("Not measured yet"), the same words on every row are noise: 48 rows of
+          them on a freelancer's home. The row keeps its own words only where they add something. */}
+      {item.what.trim().toLowerCase() === heading.trim().toLowerCase() ? null : <span className="needs__what">{item.what}</span>}
       {kind !== null && item.id !== null && portal !== null
         ? (
           <Link className="echip" href={portal} data-state="linked" data-kind={kind} data-identity={item.id} data-testid="needs-chip">
@@ -154,7 +156,7 @@ export function NeedsYou({ compact = false }: { compact?: boolean }): React.Reac
             </h3>
             {failed.has(s.key)
               ? <p className="needs__unread" role="status">Could not be read</p>
-              : <ul className="needs__items">{items.map((item) => <Item key={item.key} item={item} source={s.key} />)}</ul>}
+              : <ul className="needs__items">{items.map((item) => <Item key={item.key} item={item} source={s.key} heading={s.title} />)}</ul>}
           </div>
         );
       })}

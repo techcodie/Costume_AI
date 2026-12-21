@@ -28,6 +28,7 @@
  * its change begins at — never an ordinal like "costume 2", which a split
  * upstream would quietly renumber.
  */
+import type { HeadingCorrection } from '../breakdown/types.js';
 import type { OrgTx } from '../org-context.js';
 import { breakdownKeyOf, loadBreakdown } from '../scene-dto.js';
 import { deriveCostumes } from '../budget/costumes.js';
@@ -39,7 +40,10 @@ export interface ProductionScene {
   /** The printed scene number, or `#<position>` when the script prints none. */
   number: string;
   numberIsPrinted: boolean;
+  /** The heading as the script prints it. */
   slug: string;
+  /** A person's correction to the heading, beside `slug` and never over it (✎ Edit scene); null when none. */
+  headingCorrection: HeadingCorrection | null;
   /** Characters physically present in the scene. A voice-over needs no costume. */
   characterIds: string[];
 }
@@ -113,7 +117,7 @@ export async function productionBreakdown(tx: OrgTx, projectId: string): Promise
       const found = byNormalized.get(norm(c.cue));
       if (found !== undefined) ids.add(found.id);
     }
-    return { key, number, numberIsPrinted: printed, slug: scene.slug, characterIds: [...ids] };
+    return { key, number, numberIsPrinted: printed, slug: scene.slug, headingCorrection: scene.headingCorrection, characterIds: [...ids] };
   });
 
   const spans = deriveCostumes(scenes, await userBoundaries(tx, newest.id, scenes, log));

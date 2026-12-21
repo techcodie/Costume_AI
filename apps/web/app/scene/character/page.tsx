@@ -21,7 +21,9 @@ import { apiFetch, readSession, unreadable } from '../../../lib/proxy';
 import { SceneListingFailed } from '../../../lib/scene-listing';
 import { loadAllScenes } from '../../../lib/scenes';
 import { costumeFactsFrom, type CostumeFacts } from '../../../lib/character-script';
+import { planFactsFrom, type PlanFacts } from '../../../lib/character-grid';
 import type { BreakdownExport } from '../../../lib/breakdown-export';
+import type { PlanView } from '../../../lib/budget-plan';
 import type { Scene } from '../../../lib/api';
 
 export const dynamic = 'force-dynamic';
@@ -41,10 +43,12 @@ interface Loaded {
   profiles: Record<string, string> | null;
   /** Null when the breakdown export could not be read — then UNKNOWN, never "no changes". */
   costumes: CostumeFacts | null;
+  /** Null when the budget plan could not be read — then the money is UNKNOWN, never "not priced". */
+  plan: PlanFacts | null;
 }
 
 const NOTHING: Loaded = {
-  unreachable: false, refused: null, drafts: [], chosen: null, scenes: [], profiles: null, costumes: null,
+  unreachable: false, refused: null, drafts: [], chosen: null, scenes: [], profiles: null, costumes: null, plan: null,
 };
 
 async function load(requested: string | null): Promise<Loaded> {
@@ -62,7 +66,7 @@ async function load(requested: string | null): Promise<Loaded> {
       ?? drafts[0] ?? null;
     if (chosen === null) return { ...NOTHING, drafts };
 
-    const [listing, cast, exported] = await Promise.all([
+    const [listing, cast, exported, planned] = await Promise.all([
       loadAllScenes(session, chosen.id).then(
         (scenes) => ({ ok: true as const, status: 200, scenes }),
         (error: unknown) => {
@@ -79,6 +83,12 @@ async function load(requested: string | null): Promise<Loaded> {
          plot prints, so the two cannot number a change differently. */
       apiFetch<BreakdownExport>(
         session, `/v1/scripts/${chosen.id}/breakdown-export?projectId=${session.projectId}`,
+      ),
+      /* The budget plan: each costume's lines and the cast's tiers, for the
+         grid's standing and money. Read on the server and cut down to a few
+         numbers a costume (lib/character-grid.ts `planFactsFrom`). */
+      apiFetch<PlanView>(
+        session, `/v1/scripts/${chosen.id}/budget-plan?projectId=${session.projectId}`,
       ),
     ]);
     if (!listing.ok) {
@@ -102,6 +112,7 @@ async function load(requested: string | null): Promise<Loaded> {
       scenes: listing.scenes,
       profiles,
       costumes: exported.ok ? costumeFactsFrom(exported.body) : null,
+      plan: planned.ok && Array.isArray(planned.body.costumes) ? planFactsFrom(planned.body) : null,
     };
   } catch {
     // Reachability is a STATE. An empty list here would read as a draft with no cast.
@@ -118,12 +129,12 @@ export default async function CharacterScriptPage(
   const rawCharacter = params['character'];
   const requested = typeof rawScript === 'string' && rawScript !== '' ? rawScript : null;
   const character = typeof rawCharacter === 'string' && rawCharacter !== '' ? rawCharacter : null;
-  const { unreachable, refused, drafts, chosen, scenes, profiles, costumes } = await load(requested);
+  const { unreachable, refused, drafts, chosen, scenes, profiles, costumes, plan } = await load(requested);
 
   return (
     <PageShell
       active="scene"
-      title={<>Scene Studio <em>Character Scripts</em></>}
+      title={<>Scene Studio <em>Characters</em></>}
       crumb={chosen?.filename ?? (session === null ? 'NOT SIGNED IN' : 'NO SCRIPT LOADED')}
     >
       {session === null ? (
@@ -177,6 +188,7 @@ export default async function CharacterScriptPage(
             initialKey={character}
             profiles={profiles}
             costumes={costumes}
+            plan={plan}
           />
         </>
       )}

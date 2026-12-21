@@ -42,7 +42,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
   const words = await readPageWords('community', wordsAsked === 'edit');
   return (
     <WordsProvider page="community" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
-    <PageShell active="graphic-designers" title={title} bare keepCrumbs
+    <PageShell active="graphic-designers" title={title} bare keepCrumbs named="Community"
       crumb="Costume illustrators, tailors, embroiderers and stylists to hire for your next production">
       {/* Sir's 7 December Community: this is its Designer directory, under his header and its three tabs. */}
       <CommunityDirectoryHead />

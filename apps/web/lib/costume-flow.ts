@@ -34,6 +34,7 @@ import {
   appearancesIn, charactersOf, sceneLabel, type CostumeFacts,
 } from './character-script';
 import { startedBy } from './costume-rules';
+import { headingLabel, shownTime } from './heading-correction';
 import { printsSceneNumbers } from './scene-frame';
 
 /**
@@ -61,8 +62,15 @@ export interface FlowColumn {
   sceneId: string;
   /** As printed, or our count marked as ours — `sceneLabel`, shared with the character script. */
   label: { text: string; ours: boolean };
+  /** The heading as the frames show it — a corrected one says "(corrected)" (`headingLabel`). */
   slug: string;
+  /**
+   * The SCRIPT's time, which the costume-change rules read: "their last scene
+   * was NIGHT" explains a rule, so it must be what the rule saw.
+   */
   timeOfDay: string | null;
+  /** The time as the frames show it, said corrected where a person corrected it. Drawn; never explains a rule. */
+  timeShown: string | null;
   light: Light;
   /** Null where nothing fixes a time — never a guessed day. */
   day: { index: number; day: string; provenance: string } | null;
@@ -97,6 +105,12 @@ export interface FlowCostume {
    * time, or whose predecessor's, was not resolved.
    */
   movedFrom: string | null;
+  /**
+   * Either of those two times was corrected with Edit scene. The rule compared
+   * the SCRIPT's times, so the reason then says they are the script's: the
+   * column above it shows the corrected one.
+   */
+  timesCorrected: boolean;
 }
 
 export type FlowCell =
@@ -150,6 +164,7 @@ export interface FlowChange {
   /** Their previous scene's time, and this scene's. See `changeWhy`. */
   movedFrom: string | null;
   timeOfDay: string | null;
+  timesCorrected: boolean;
 }
 
 export interface CostumeFlowModel {
@@ -182,7 +197,7 @@ const TIME_BREAK = 'costume.split.time_break.v1';
  * two equal times, so equal or unknown times fall back to the rule's own words.
  */
 export function changeWhy(change: {
-  rule: string | null; movedFrom: string | null; timeOfDay: string | null;
+  rule: string | null; movedFrom: string | null; timeOfDay: string | null; timesCorrected?: boolean;
 }): { short: string; sentence: string } {
   if (change.rule === null) return { short: 'reason not read', sentence: 'Why could not be read.' };
   if (
@@ -190,9 +205,12 @@ export function changeWhy(change: {
     && change.movedFrom !== null && change.timeOfDay !== null
     && change.movedFrom !== change.timeOfDay
   ) {
+    /* A corrected time shows above this as "DAY (corrected)". The rule read the
+       script's words, so where either was corrected the reason says whose they are. */
+    const ours = change.timesCorrected === true;
     return {
-      short: `${change.movedFrom} → ${change.timeOfDay}, assumed`,
-      sentence: `Their last scene was ${change.movedFrom}; this one is ${change.timeOfDay}. `
+      short: `${change.movedFrom} → ${change.timeOfDay}${ours ? ' in the script' : ''}, assumed`,
+      sentence: `${ours ? 'In the script, their' : 'Their'} last scene was ${change.movedFrom}; this one is ${change.timeOfDay}. `
         + 'A change is assumed, not described.',
     };
   }
@@ -210,9 +228,10 @@ export function costumeFlow(
   const columns: FlowColumn[] = scenes.map((scene) => ({
     sceneId: scene.id,
     label: sceneLabel(scene, numbered),
-    slug: scene.slug,
+    slug: headingLabel(scene),
     timeOfDay: scene.timeOfDay,
-    light: lightOf(scene.timeOfDay),
+    timeShown: shownTime(scene).corrected ? `${shownTime(scene).value ?? ''} (corrected)` : scene.timeOfDay,
+    light: lightOf(shownTime(scene).value),
     day: costumes?.scenes[scene.id]?.storyDay ?? null,
     added: scene.origin === 'added',
     omitted: scene.omitted,
@@ -254,6 +273,7 @@ export function costumeFlow(
           startsHere: fact.startsHere,
           rule: rules === null ? null : rules[fact.key] ?? null,
           movedFrom: null,
+          timesCorrected: false,
         },
       };
     });
@@ -273,15 +293,23 @@ export function costumeFlow(
     let lastAt = -1;
     let lastKey: string | null = null;
     let lastTime: string | null = null;
+    let lastCorrected = false;
     cells.forEach((cell, at) => {
       if (cell.kind !== 'in') return;
-      const time = scenes[at]?.timeOfDay ?? null;
+      const scene = scenes[at];
+      const time = scene?.timeOfDay ?? null;
+      const corrected = scene === undefined ? false : shownTime(scene).corrected;
       if (cell.costume === null) {
         lastTime = time;
+        lastCorrected = corrected;
         return;
       }
-      if (cell.costume.startsHere && cell.costume.ordinal > 1) cell.costume.movedFrom = lastTime;
+      if (cell.costume.startsHere && cell.costume.ordinal > 1) {
+        cell.costume.movedFrom = lastTime;
+        cell.costume.timesCorrected = lastCorrected || corrected;
+      }
       lastTime = time;
+      lastCorrected = corrected;
       if (!heardOnly && lastKey === cell.costume.key) {
         for (let between = lastAt + 1; between < at; between += 1) {
           if (cells[between]?.kind === 'none') {
@@ -308,6 +336,7 @@ export function costumeFlow(
           rule: cell.costume.rule,
           movedFrom: cell.costume.movedFrom,
           timeOfDay: scenes[at]?.timeOfDay ?? null,
+          timesCorrected: cell.costume.timesCorrected,
         });
       }
     });

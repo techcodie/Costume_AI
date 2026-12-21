@@ -6,6 +6,11 @@
  * makes two requests, one per framing, in this order. Every picture is labelled with what made it — the model the
  * receipt records, never the service configured now — and carries the sentence saying what the image service chose
  * on its own. Its alt text is the same words as its visible caption: one fact, one spelling.
+ *
+ * POINTS (sir, 20 December; 0239): each line of the prompt is a point — the note as written, built by the API's
+ * rule — and a person may change any of them before generating. A changed point is sent by its key
+ * (`note:<picture>`, `change:<picture>`, `pin:<pin>`), never by its place in the list, and the API builds the prompt
+ * from the points inside its own fixed words. Under the picture, how many points a person changed.
  */
 
 /** The four framings, in the order a click uses them (apps/api/src/images/board-prompt.ts FRAMINGS). */
@@ -34,10 +39,22 @@ export interface GeneratedPicture {
   notesUsed: number;
   notesOmitted: number;
   notesRepeated: number;
+  /** How many points a person changed before it was drawn. Absent from an answer that predates 0239. */
+  pointsChanged?: number;
   costUsd: number | null;
 }
 
-export interface PromptLine { pictureId: string; source: 'note' | 'change' | 'pin'; sourceId: string; text: string }
+/** One point of the prompt (apps/api/src/images/board-prompt.ts BoardPromptLine): its key, the suggestion, the words. */
+export interface PromptLine {
+  pictureId: string;
+  source: 'note' | 'change' | 'pin';
+  sourceId: string;
+  /** The point's identity, `source:sourceId`: what a changed point is sent under, and the React key. */
+  key: string;
+  /** The words as built from the board's notes. */
+  suggested: string;
+  text: string;
+}
 
 export interface ImageServiceState { ready: boolean; fake: boolean; model: string | null; label: string | null; message: string | null }
 
@@ -49,7 +66,14 @@ export function serviceLine(s: ImageServiceState): string {
 }
 
 export type PromptPreview =
-  | { prompt: string; framing: Framing; framingLabel: string; lines: PromptLine[]; omitted: number; repeated: number; imageService: ImageServiceState }
+  | {
+    prompt: string; framing: Framing; framingLabel: string; lines: PromptLine[];
+    /** The fixed words around the points, exactly as sent: never editable. */
+    frame: { before: string; after: string };
+    /** The most characters one point may hold. */
+    pointMax: number;
+    omitted: number; repeated: number; imageService: ImageServiceState;
+  }
   | { prompt: null; reason: string; message: string; imageService: ImageServiceState };
 
 /** The framings for a click of `count` pictures: 1 to 4, in order. */
@@ -100,10 +124,10 @@ export function captionFor(p: Pick<GeneratedPicture, 'model' | 'modelLabel' | 'c
   return `${kindBadge(p)} · ${madeLine(p)}`;
 }
 
-/** "Built from your notes — no model wrote this prompt · 4 notes used · 1 left out". Counts come from the API. */
+/** "Built from your notes — no model wrote these points · 4 notes used · 1 left out". Counts come from the API. */
 export function promptSummary(preview: { lines: readonly unknown[]; omitted: number; repeated: number }): string {
   const parts = [
-    'Built from your notes — no model wrote this prompt',
+    'Built from your notes — no model wrote these points',
     `${preview.lines.length} ${preview.lines.length === 1 ? 'note' : 'notes'} used`,
   ];
   if (preview.omitted > 0) parts.push(`${preview.omitted} left out (too long to send)`);
@@ -111,13 +135,25 @@ export function promptSummary(preview: { lines: readonly unknown[]; omitted: num
   return parts.join(' · ');
 }
 
-/** What a picture was built from, under its prompt. */
-export function notesSummary(p: Pick<GeneratedPicture, 'notesUsed' | 'notesOmitted' | 'notesRepeated'>): string {
+/** What a picture was built from, under its prompt — and how many of its points a person changed. */
+export function notesSummary(p: Pick<GeneratedPicture, 'notesUsed' | 'notesOmitted' | 'notesRepeated' | 'pointsChanged'>): string {
   const parts = [`From ${p.notesUsed} ${p.notesUsed === 1 ? 'note' : 'notes'}`];
+  if ((p.pointsChanged ?? 0) > 0) parts.push(`${p.pointsChanged} changed by hand`);
   if (p.notesOmitted > 0) parts.push(`${p.notesOmitted} left out (too long to send)`);
   if (p.notesRepeated > 0) parts.push(`${p.notesRepeated} repeated, sent once`);
   return parts.join(' · ');
 }
+
+/* ── points a person may change ─────────────────────────────────────────── */
+
+/** Where a point's words came from, as its label says. Built by code from the board — never "AI". */
+export function pointLabel(line: Pick<PromptLine, 'source'>): string {
+  if (line.source === 'note') return 'From a note';
+  if (line.source === 'change') return 'From a “what needs to change” note';
+  return 'From a pin';
+}
+
+export { changedPointsLine, isChanged, pointEdits, pointProblem, tidyPoint } from './prompt-points';
 
 export type ClickFailure =
   | { kind: 'off'; feature: 'aiImages' | 'aiBoardImages' }

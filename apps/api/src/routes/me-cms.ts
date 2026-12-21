@@ -82,7 +82,9 @@ export function registerMeCms(app: FastifyInstance, orgRoute: OrgRouteWrapper, s
     // The path without its query: a query can carry what somebody typed. Design mapping keeps its one word. A page
     // whose path is a credential (an invitation, a reset, a join link, a director's link) is kept without it.
     const stored = module === 'Design mapping' ? '/scene-research?mod=design' : pagePathForEvents(bare).slice(0, 200);
-    const [row] = await tx<{ v: boolean }[]>`select app.record_user_event(${module}, ${`Opened ${module}`}, ${null}, ${stored}, 'info', ${request.ip ?? ''}, ${deviceOf(request.headers['user-agent'])}, ${null}) as v`;
+    // A page no feature claims is "Other" in the module column; its action reads "Opened a page", not "Opened Other".
+    const action = module === 'Other' ? 'Opened a page' : `Opened ${module}`;
+    const [row] = await tx<{ v: boolean }[]>`select app.record_user_event(${module}, ${action}, ${null}, ${stored}, 'info', ${request.ip ?? ''}, ${deviceOf(request.headers['user-agent'])}, ${null}) as v`;
     return { recorded: row?.v === true, module };
   }));
 }

@@ -5,7 +5,7 @@
  * The browser's recogniser and voice are stood in for (fakeSpeech): the spec says what the microphone "hears" and
  * when the voice has finished, and reads back what was said and in which voice. Asserted where a visitor meets it:
  *   - Talk listens, shows the words as they are heard, asks the question, says the quoted note word for word — no
- *     "[1]" read out — in the most natural Indian English voice the device has, then listens again; End talk turns all
+ *     "[1]" read out — in the most natural Indian English voice the browser has, then listens again; End talk turns all
  *     of it off;
  *   - "stop" said over the answer stops the voice and listens again, with the answer still on the screen; a question
  *     said over it is asked, without the "wait" in front of it;
@@ -255,8 +255,9 @@ test('Talk hears a question, says the quoted note in the most natural Indian voi
   const said = await record(page);
   expect(said.spoken.length, 'nothing was said').toBeGreaterThan(0);
   expect(said.spoken.map((s) => s.text).join(' ')).not.toMatch(/\[\d+\]/);
-  // Rishi, the device's own: Neerja is more natural, but it runs on a server, and the answer may quote a visitor's file.
-  expect(said.spoken.map((s) => s.voice), 'not the most natural Indian English voice on the device').toEqual(said.spoken.map(() => 'Rishi'));
+  // Neerja, Edge's natural Indian English voice (lib/voice.ts): more human than Rishi, the device's compact one. A note
+  // the visitor attached themselves would be said on the device only (unit/assistant-talk-controller.test.ts).
+  expect(said.spoken.map((s) => s.voice), 'not the most natural Indian English voice the browser has').toEqual(said.spoken.map(() => NEERJA));
   expect(said.spoken.map((s) => s.lang)).toEqual(said.spoken.map(() => 'en-IN'));
   expect(said.unlocks, 'the Talk tap did not wake the voice').toBe(1);
 

@@ -21,6 +21,7 @@ import type { PcLook, PcMarker, PcPhoto, PcReference } from '../../lib/pc-charac
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../../lib/upload';
 import { hrefFor } from '../../lib/entities';
 import { specCsv } from './CharacterActions';
+import { shirtSizeFromChest } from '../../lib/quick-size';
 
 const JSON_HEADERS = { 'content-type': 'application/json' };
 
@@ -428,7 +429,7 @@ export function MeasurementsTab({ characterId, name, actor, measurements, archiv
         </svg>
         <div className="pc-mono pc-mut" style={{ fontSize: 11.5, marginTop: 10, textAlign: 'center' }} data-testid="pc-suggestion">
           {chest === null && waist === null ? 'Type a measurement and the body fills in.' : <>
-            {[chest === null ? '' : `Shirt: ${chest < 92 ? 'S' : chest < 100 ? 'M' : chest < 108 ? 'L' : chest < 116 ? 'XL' : 'XXL'}`,
+            {[chest === null ? '' : `Shirt: ${shirtSizeFromChest(chest) ?? '—'}`,
               waist === null ? '' : `Trouser waist: ${Math.round(waist / 2.54)}"`].filter((x) => x !== '').join(' · ')}
             <br />Suggested only. Confirm at the fitting.</>}
         </div>

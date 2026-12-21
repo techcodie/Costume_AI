@@ -17,7 +17,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { printsAnySceneNumber, sceneLabel } from '../../lib/entities';
 import { HB, PAL, inr, monthLabel, pc, short } from '../../lib/hb';
-import { CATEGORIES, CATEGORY_LABEL, type Workspace } from '../../lib/budget-workspace';
+import { CATEGORIES, CATEGORY_LABEL, wsHeadingText, wsPlaceText, type Workspace } from '../../lib/budget-workspace';
 import { CostumesTab, MiscTab, MonthTab, OverviewTab, RateTab, TeamTab, type Act, type Ctx } from './BudgetTabs';
 import { NumIn } from './HbInputs';
 import { plural } from '../../lib/sizes';
@@ -116,7 +116,7 @@ export function BudgetWorkspace({ projects, projectId }: { projects: { id: strin
           <div className="hb-kpi"><div className="hb-l">Target budget</div>
             {cur === null ? (
               <div className="hb-row" style={{ gap: 6 }}>
-                <select className="hb-in" style={{ width: 70, padding: '2px 4px' }} value={firstCurrency} onChange={(e) => setFirstCurrency(e.target.value)} aria-label="Currency" data-testid="hb-target-currency">
+                <select className="hb-in hb-cur" value={firstCurrency} onChange={(e) => setFirstCurrency(e.target.value)} aria-label="Currency" data-testid="hb-target-currency">
                   {CURRENCIES.map((x) => <option key={x} value={x}>{x}</option>)}
                 </select>
                 <NumIn label="Target budget" className="hb-in" value={null} scale={100} placeholder="Set the cap" testid="hb-target"
@@ -227,11 +227,11 @@ function SidePanel({ c, by, setBy, focus, setFocus }: { c: Ctx; by: By; setBy: (
     sl = f !== '' ? list.map((x) => ({ l: x.label ?? x.startsIn ?? 'Costume', v: x.price.totalMinor }))
       : ws.characters.map((ch) => ({ l: ch.name, v: ws.costumes.filter((x) => x.character === ch.name).reduce((n, x) => n + x.price.totalMinor, 0) }));
   } else if (by === 'scene') {
-    sl = ws.scenes.map((sc) => ({ l: `Sc ${sceneLabel({ displayNumber: sc.displayNumber, index: sc.index }, printsAnySceneNumber(ws.scenes))} · ${(sc.slug ?? sc.location ?? '').replace(/^(INT|EXT)\.\s*/, '')}`, v: list.filter((x) => x.sceneKeys.includes(sc.key)).reduce((n, x) => n + share(x), 0) }));
+    sl = ws.scenes.map((sc) => ({ l: `Sc ${sceneLabel({ displayNumber: sc.displayNumber, index: sc.index }, printsAnySceneNumber(ws.scenes))} · ${wsHeadingText(sc).replace(/^(INT|EXT)\.\s*/, '')}`, v: list.filter((x) => x.sceneKeys.includes(sc.key)).reduce((n, x) => n + share(x), 0) }));
   } else if (by === 'location') {
     const m = new Map<string, number>();
     for (const sc of ws.scenes) {
-      const k = sc.location ?? sc.slug ?? 'Location not read';
+      const k = wsPlaceText(sc);
       m.set(k, (m.get(k) ?? 0) + list.filter((x) => x.sceneKeys.includes(sc.key)).reduce((n, x) => n + share(x), 0));
     }
     sl = [...m.entries()].map(([l, v]) => ({ l, v }));
@@ -252,7 +252,7 @@ function SidePanel({ c, by, setBy, focus, setFocus }: { c: Ctx; by: By; setBy: (
   return (
     <div className="hb-card" data-testid="hb-side-preview">
       <div className="hb-row"><div style={{ minWidth: 0 }}><div className="hb-cap">Live preview</div>
-        <h2 style={{ fontSize: 18, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ws.project.title}</h2></div>
+        <h2 style={{ fontSize: 18, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={ws.project.title}>{ws.project.title}</h2></div>
         <span className="hb-sp" /><span className="hb-chip hb-och">{f === '' ? 'All characters' : f}</span></div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, margin: '12px 0' }}>
         {modes.map(([k, l]) => <button key={k} type="button" className={`hb-chip hb-chipb${by === k ? ' hb-on' : ''}`} aria-pressed={by === k} onClick={() => setBy(k)}>{l}</button>)}

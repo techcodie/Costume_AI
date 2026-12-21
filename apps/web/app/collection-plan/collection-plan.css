@@ -52,3 +52,8 @@
 .sv-pcp .sv-pc-ms img { width: 100%; border-radius: 12px; display: block; }
 .sv-pcp .sv-pc-ms figcaption { font: 600 12px var(--sv-fb); margin-top: 4px; }
 @media (max-width: 760px) { .sv-pcp .sv-pc-mc .sv-pc-fm, .sv-pcp .sv-pc-mc .sv-pc-fm2 { grid-template-columns: 1fr !important; } }
+
+/* His project picker's label is a flex item as wide as the <select>'s longest option, and a production's title
+   can be thousands of pixels long: the select's own max-width: 100% cannot cap what it asks of the row. The
+   label may shrink to the row instead, and the select then holds to the label. */
+.sv-pc-top label { min-width: 0; max-width: 100%; }

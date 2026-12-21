@@ -1,0 +1,18 @@
+-- 0240: The natural voice for answers read aloud (sir's point, 20 December 2026: "The voice should sound natural and
+-- human-like").
+--
+-- The chat corner's Talk, the floating helper and the Ask page read answers with the browser's own voices, which on
+-- Windows, Android and older Macs sound robotic. The API can now read them in OpenAI's voice instead
+-- (apps/api/src/routes/speech.ts), behind one switch, `feature.aiVoice`, that STARTS OFF:
+--
+--   - nothing has been spoken through it yet: there is no key on the machine it was built on, so it is turned on by a
+--     person, once one answer has been heard on the live site;
+--   - it costs money per answer (gpt-audio-1.5, priced from its tokens and counted in the month's AI budget), and the
+--     words read aloud go to OpenAI, which every page that reads aloud says while the switch is on.
+--
+-- While it is off, every page reads with the browser's most natural voice, as before.
+--
+-- 0133's shape: a boolean under `feature.`, which 0133's platform_settings_feature_switch CHECK already holds to a
+-- boolean that is not NULL (its NULL arm is decided first: `value IS NOT NULL AND jsonb_typeof(value) = 'boolean'`).
+-- ON CONFLICT DO NOTHING: a value somebody has already set is theirs. No new CHECK here.
+INSERT INTO "platform_settings" ("key", "value") VALUES ('feature.aiVoice', 'false') ON CONFLICT ("key") DO NOTHING;

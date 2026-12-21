@@ -57,9 +57,9 @@ afterAll(async () => {
 });
 
 describe('the switch table', () => {
-  it('names only routes that exist, for all eight switches', () => {
+  it('names only routes that exist, for all nine switches', () => {
     const registered = new Set(app.registeredRoutes.map((r) => `${r.method} ${r.url}`));
-    expect(FEATURE_KEYS).toHaveLength(8);
+    expect(FEATURE_KEYS).toHaveLength(9);
     const missing: string[] = [];
     for (const key of FEATURE_KEYS) {
       expect(FEATURE_ROUTES[key].length, key).toBeGreaterThan(0);
@@ -68,10 +68,10 @@ describe('the switch table', () => {
     expect(missing).toEqual([]);
   });
 
-  it('every switch is on to start with but pictures from mood-board notes (0234), and GET /v1/features answers without a session', async () => {
+  it('every switch is on to start with but pictures from mood-board notes (0234) and the natural voice (0240), and GET /v1/features answers without a session', async () => {
     const r = await app.inject({ method: 'GET', url: '/v1/features' });
     expect(r.statusCode, r.body).toBe(200);
-    expect(r.json()).toEqual({ features: Object.fromEntries(FEATURE_KEYS.map((k) => [k, k !== 'aiBoardImages'])) });
+    expect(r.json()).toEqual({ features: Object.fromEntries(FEATURE_KEYS.map((k) => [k, k !== 'aiBoardImages' && k !== 'aiVoice'])) });
   });
 });
 
@@ -111,6 +111,25 @@ describe('a switch that is off', () => {
       await flip('aiBoardImages', false);
     }
     expect((await app.inject({ method: 'GET', url: '/v1/features' })).json().features.aiBoardImages).toBe(false);
+  });
+
+  it('the natural voice starts off (0240): reading aloud answers 503 with the sentence; on, it is reached', async () => {
+    const off = await as('member', 'POST', '/v1/speech', { text: 'Silk is hand washed.' });
+    expect(off.statusCode, off.body).toBe(503);
+    expect(off.json()).toEqual({ error: FEATURE_OFF, feature: 'aiVoice' });
+    const provider = process.env['SPEECH_PROVIDER'];
+    process.env['SPEECH_PROVIDER'] = 'fake'; // never OpenAI from a test
+    try {
+      await flip('aiVoice', true);
+      const reached = await as('member', 'POST', '/v1/speech', { text: 'Silk is hand washed.' });
+      expect(reached.statusCode, reached.body).toBe(200);
+      expect(reached.headers['content-type']).toBe('audio/mpeg');
+    } finally {
+      await flip('aiVoice', false);
+      if (provider === undefined) delete process.env['SPEECH_PROVIDER'];
+      else process.env['SPEECH_PROVIDER'] = provider;
+    }
+    expect((await app.inject({ method: 'GET', url: '/v1/features' })).json().features.aiVoice).toBe(false);
   });
 
   it('sign-ups off: the sign-up answers 503 before anyone has a session', async () => {

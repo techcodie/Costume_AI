@@ -22,7 +22,7 @@
 .sv-pr-meta input[readonly] { color: #4a4a46; }
 
 /* What his pages hold once stored: his line under the title, the align buttons, the Size menu, a picture. */
-.sv-pr-pg p.meta { color: #777; font-size: 12px; }
+.sv-pr-pg p.meta { color: #6e6e6e; font-size: 12px; }
 .sv-pr-pg [data-align='left'] { text-align: left; }
 .sv-pr-pg [data-align='center'] { text-align: center; }
 .sv-pr-pg [data-align='right'] { text-align: right; }
@@ -92,6 +92,18 @@
   .sv-pr-side { grid-column: 1; grid-row: 10; }
   .sv-pr-sd { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ── a long name on a page, many pages, and his head row at a laptop's width (the no-break sweep, 20 December 2026) ──
+   A page is paper of a fixed size that hides what does not fit, so a word wider than its line (a name with no space
+   in it) was cut at the page's edge: it breaks where it must, as a word processor breaks it. A long proposal has a
+   dot per page, 100 and more, in one row past the window's edge: they wrap under each other, centred. His head row
+   keeps the tabs and the status pills on one line, which ran past the window at 1024: it wraps there too. */
+.sv-pr-pg { overflow-wrap: anywhere; }
+.sv-pr-nav { flex-wrap: wrap; row-gap: 8px; }
+.sv-pr-dots { flex-wrap: wrap; justify-content: center; row-gap: 6px; max-width: 100%; }
+.sv-pr-hd .sv-pr-top { flex-wrap: wrap; }
+/* His status pills keep one line each, but the row of them wraps once it is wider than the head (+205px at 1024). */
+.sv-pr-hd .sv-pr-st { flex-wrap: wrap; max-width: 100%; }
 
 /* ── a phone's width ──
    His title, tabs and pills wrap rather than run off the edge; a page is as wide as the screen allows, at A4's

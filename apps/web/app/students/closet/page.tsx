@@ -15,7 +15,7 @@ export default async function Page(): Promise<React.ReactElement> {
         {/* preview36's head for a student's Closet (`renderCloset`, design 16549). */}
         <header className="stu__head stu__head--page" data-testid="student-closet-head">
           <div>
-            <h2 className="stu__title">Closet</h2>
+            {/* No heading: the page's head line already says Closet (named once, the client, 20 December). */}
             <p className="stu__lede">Upload your garments, then find them again by category, brand or year.</p>
           </div>
         </header>

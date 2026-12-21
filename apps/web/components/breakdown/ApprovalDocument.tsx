@@ -17,14 +17,15 @@ import Link from 'next/link';
 import { numbersAnyScene, utcDateTime } from '../../lib/format';
 import { HeadingFraction } from '../../lib/breakdown-export';
 import {
-  changeLines, decisionLine, newestDecision, provenanceGroups, stateWords, type FrozenBreakdown, type OneVersion,
+  LINK_ONLY_LISTED, NOBODY_RECORDED, changeLines, decisionLine, newestDecision, provenanceGroups, recipientEntries, stateWords,
+  type FrozenBreakdown, type OneVersion,
 } from '../../lib/breakdown-approval';
 import { BreakdownCaveats, BreakdownLegend, BreakdownTable } from './BreakdownSheet';
 import { ApprovalDecision } from './ApprovalDecision';
 import { SamplePrintNote } from '../SamplePrintNote';
 import { PrintButtonClient } from '../../app/measurements/specs/[id]/print/PrintButtonClient';
 
-export function ApprovalDocument({ one, doc, nav, newerHref, decideAction }: {
+export function ApprovalDocument({ one, doc, nav, newerHref, decideAction, pdfHref }: {
   one: OneVersion;
   doc: FrozenBreakdown;
   /** The no-print line above the document: the way back, or what a director's link is. */
@@ -33,16 +34,26 @@ export function ApprovalDocument({ one, doc, nav, newerHref, decideAction }: {
   newerHref: string | null;
   /** Where the decision is posted; the signed-in route when undefined. */
   decideAction?: string;
+  /** This version as a PDF file, drawn on the server (lib/approval-pdf-response.ts). */
+  pdfHref: string;
 }): React.ReactElement {
   const { summary } = one;
   const latest = newestDecision(summary.decisions);
   const anyStoryDay = doc.scenes.some((s) => s.storyDay !== null);
   const changes = one.changesSincePrevious === null ? null : changeLines(one.changesSincePrevious, numbersAnyScene(doc.scenes));
   const decides = one.viewer === 'director' || one.viewer === 'link';
+  // The same entries the PDF prints (lib/breakdown-approval.ts), so the two cannot list the recipients two ways.
+  const recipients = recipientEntries(summary);
 
   return (
     <main className="print-sheet bd" data-testid="approval-doc" data-approval={summary.id} data-state={summary.state} data-version={summary.version}>
       <nav className="no-print bd__back">{nav}</nav>
+      {/* The document to keep and send on: the same version, numbered "Page x of y", named for the production and
+          version. Printing the page stays for whoever wants paper now; a browser's print adds its own headers. */}
+      <div className="no-print print-sheet__toolbar approval-pdf" data-testid="approval-pdf">
+        <a className="button" href={pdfHref} download data-testid="approval-pdf-download">Download PDF</a>
+        <span className="print-sheet__note">A4, every page numbered, version {summary.version} as it was sent.</span>
+      </div>
       <PrintButtonClient />
 
       <header className="print-sheet__header">
@@ -64,23 +75,15 @@ export function ApprovalDocument({ one, doc, nav, newerHref, decideAction }: {
           <dt>To</dt>
           <dd data-testid="approval-to">
             {/* A send names at least one person (checkSend), so an empty list is a record gone missing: said, never filled in. */}
-            {summary.to.length + summary.links.length === 0 ? 'nobody is recorded' : (
+            {recipients.length === 0 ? NOBODY_RECORDED : (
               <>
-                {summary.to.map((t, i) => (
-                  <span key={t.userId} data-person={t.userId}>
-                    {i > 0 ? '; ' : ''}{t.name}
-                    {t.firstOpenedAt === null ? ' (not opened yet)' : ` (opened ${utcDateTime(t.firstOpenedAt)})`}
-                  </span>
-                ))}
-                {summary.links.map((l, i) => (
-                  <span key={l.id} data-link={l.id}>
-                    {summary.to.length + i > 0 ? '; ' : ''}{l.name}, by link
-                    {l.firstOpenedAt === null ? ' (not opened yet)' : ` (opened ${utcDateTime(l.firstOpenedAt)})`}
-                    {l.revokedAt === null ? null : ` (withdrawn ${utcDateTime(l.revokedAt)})`}
+                {recipients.map((r, i) => (
+                  <span key={`${r.kind}:${r.id}`} {...(r.kind === 'person' ? { 'data-person': r.id } : { 'data-link': r.id })}>
+                    {i > 0 ? '; ' : ''}{r.text}
                   </span>
                 ))}
                 {/* A link is told of itself only, so the list says it is not everyone the version went to. */}
-                {one.viewer === 'link' ? <span data-testid="approval-to-link-only"> — only this link is listed here, not anyone else it was sent to</span> : null}
+                {one.viewer === 'link' ? <span data-testid="approval-to-link-only">{LINK_ONLY_LISTED}</span> : null}
               </>
             )}
           </dd>

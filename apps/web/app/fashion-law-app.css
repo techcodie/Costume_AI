@@ -56,3 +56,8 @@
    unit/fashion-law-floors.test.ts holds each floor here to the one his stylesheet ends on. */
 .fl-root .fl-gls { grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); }
 .fl-root .fl-cmp { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
+
+/* A BOOK ON HIS SHELF IS 132px WIDE AND HIDES ITS OVERFLOW, and its subject tag does not wrap: "Trade marks and brand"
+   and "Ownership and contracts" ran under the book's pages edge, cut mid-word, at every width (the no-break sweep,
+   20 December 2026). On a book the tag wraps to a second line; everywhere else it stays his one line. */
+.fl-car .fl-bk .fl-ptag { white-space: normal; max-width: 100%; line-height: 1.2; }

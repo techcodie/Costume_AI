@@ -32,7 +32,8 @@ import { OWNER_URL, expectBreakdown, fixturePath, seedOrg, useSession } from './
 async function parsed(page: Page, context: BrowserContext, label: string): Promise<void> {
   const org = await seedOrg(label);
   await useSession(context, org);
-  await page.goto('/scene');
+  // The scene's reading view, "Full script & breakdown" (sir's ss-14), is what this spec reads.
+  await page.goto('/scene?view=script');
   await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
   await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
   await expectBreakdown(page);

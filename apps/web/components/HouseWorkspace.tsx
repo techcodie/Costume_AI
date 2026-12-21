@@ -25,7 +25,7 @@
 import Link from 'next/link';
 
 import {
-  HOUSE_TABS, houseHref, houseTeamTree, placeOf,
+  HOUSE_TABS, houseHref, houseTeamTree, portalHeading, portalPlace,
   type HouseBreakdown, type HouseCharacter, type HouseLook, type HouseProductionRead, type HouseScene, type HouseScript,
   type HouseTab, type HouseTeamBranch, type HouseTeamMember,
 } from '../lib/house-portal';
@@ -33,6 +33,7 @@ import type { Session } from '../lib/api';
 import { folio, labelOf, printedLabels } from '../lib/page-labels';
 import { apiFetch, readSession } from '../lib/proxy';
 import { ProjectPoster } from './DesignerHouse';
+import { HeadingWithMark } from './CorrectedMark';
 import { DiscussionRoom } from './DiscussionRoom';
 import { HierarchyReview, type WorkspaceLook } from './HierarchyLooks';
 import { HouseProposal } from './HouseProposal';
@@ -139,7 +140,7 @@ async function BreakdownTab({ session, projectId, tab }: { session: Session; pro
               <li key={s.key}>
                 <Link className="phw__card" href={houseHref(projectId, tab, { scene: s.key })} data-testid="house-scene" data-scene={s.key}>
                   <span className="prj__tag">{s.label}</span>
-                  <b className="phw__title">{s.heading === '' ? 'No heading' : s.heading}</b>
+                  <b className="phw__title"><HeadingWithMark scene={portalHeading(s)} empty="No heading" /></b>
                   <Chips names={s.characters.map((c) => c.name)} />
                   <Mini items={[['Speaking', s.characters.length], ['Looks', s.looks], ['Garments', s.garments]]} />
                   <span className="phw__go">Open scene →</span>
@@ -247,7 +248,7 @@ async function CharacterDetail({ session, projectId, characterId, tab }: { sessi
                 <li key={s.key}>
                   <Link className="phw__card" href={houseHref(projectId, tab, { scene: s.key })} data-testid="house-character-scene" data-scene={s.key}>
                     <span className="prj__tag">{s.label}</span>
-                    <b className="phw__title">{s.heading === '' ? 'No heading' : s.heading}</b>
+                    <b className="phw__title"><HeadingWithMark scene={portalHeading(s)} empty="No heading" /></b>
                     {s.looks.length === 0 ? null : <span className="phw__sub">{lookLine(s.looks)}</span>}
                     <Mini items={[['Looks', s.looks.length], ['Garments', s.looks.reduce((n, l) => n + l.garments.length, 0)]]} />
                   </Link>
@@ -370,7 +371,7 @@ async function ScriptTab({ session, projectId, mode }: { session: Session; proje
             <li key={x.key}>
               <Link className="phw__card" href={houseHref(projectId, 'script', { scene: x.key })} data-testid="house-script-scene" data-scene={x.key}>
                 <span className="prj__tag">{x.label}</span>
-                <b className="phw__title">{x.heading === '' ? 'No heading' : placeOf(x.heading)}</b>
+                <b className="phw__title">{x.heading === '' ? 'No heading' : portalPlace(x)}</b>
                 {x.body.trim() === '' ? null : <span className="phw__sub">{x.body.trim().slice(0, 140)}{x.body.trim().length > 140 ? '…' : ''}</span>}
                 <Chips names={x.characters.map((c) => c.name)} />
                 <Mini items={[['Speaking', x.characters.length], ['Garments', x.garments]]} />

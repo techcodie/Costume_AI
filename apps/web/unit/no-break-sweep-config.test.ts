@@ -35,7 +35,8 @@ describe('the no-break sweep\'s config', () => {
 
   it('is listed by the file check, beside the suite\'s config', () => {
     const noSkips = readFileSync(path.join(WEB, '..', '..', 'scripts', 'no-skips.mts'), 'utf8');
-    expect(noSkips).toMatch(/configs: \['playwright\.config\.ts', 'playwright\.sweep\.config\.ts'\]/);
+    // The picture tour (playwright.tour.config.ts) is listed beside them: three configs, each checked file by file.
+    expect(noSkips).toMatch(/configs: \['playwright\.config\.ts', 'playwright\.sweep\.config\.ts', 'playwright\.tour\.config\.ts'\]/);
     expect(noSkips).toContain("'--list', '--reporter=json', '-c', config]");
   });
 });

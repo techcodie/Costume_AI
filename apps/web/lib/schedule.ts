@@ -7,6 +7,7 @@
  * · Daily sheets" in My Space and draws neither page; these are drawn in his
  * 2 December look until his design arrives.
  */
+import type { HeadingCorrection } from './heading-correction';
 
 export type EventKind = 'fitting' | 'shoot' | 'other';
 export type EventStatus = 'planned' | 'done' | 'cancelled';
@@ -54,14 +55,28 @@ export interface CastRow {
   notes: string | null;
 }
 
+/**
+ * One of a call sheet's scenes. `intExt`/`timeOfDay`/`slug` are what the script
+ * reads; a person's correction rides beside them in `headingCorrection` (✎ Edit
+ * scene), and `label` already names a corrected heading as corrected.
+ */
+export interface CallSheetScene {
+  key: string; label: string; resolved: boolean; displayNumber: string | null; slug: string | null; intExt: string | null;
+  timeOfDay: string | null; eighths: number | null; pageStart: number | null;
+  timeOfDayRaw?: string | null; timeOfDayInherited?: boolean;
+  headingCorrection?: HeadingCorrection | null;
+}
+
+/** A call-sheet scene as the heading helpers read it: a scene no longer in the draft has no slug, and no correction. */
+export function callSheetCorrectable(s: CallSheetScene): CallSheetScene & { slug: string } {
+  return { ...s, slug: s.slug ?? '' };
+}
+
 export interface CallSheet {
   production: { id: string; title: string; archived: boolean };
   day: ScheduleEvent;
   sheet: { id: string | null; notes: string | null };
-  scenes: {
-    key: string; label: string; resolved: boolean; displayNumber: string | null; slug: string | null; intExt: string | null;
-    timeOfDay: string | null; eighths: number | null; pageStart: number | null;
-  }[];
+  scenes: CallSheetScene[];
   cast: CastRow[];
   voiceOnly: { characterId: string | null; name: string }[];
   sends: {

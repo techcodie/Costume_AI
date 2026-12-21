@@ -21,23 +21,28 @@ import type { LookSketchFacts } from '../lib/look-sketch';
 import { Review, useLookReviews } from './LookReviewDesk';
 import { LookSketch } from './LookSketch';
 import { ScreenplayFlow } from './ScreenplayText';
+import { HeadingWithMark } from './CorrectedMark';
+import { portalHeading } from '../lib/house-portal';
+import type { HeadingCorrection } from '../lib/heading-correction';
 import { ServerImage } from './ServerMedia';
 
-type Read<T> = { data: T | null; error: string | null; reload: () => Promise<void> };
+type Read<T> = { data: T | null; error: string | null; status: number | null; reload: () => Promise<void> };
 
 function usePortal<T>(path: string): Read<T> {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<number | null>(null);
   const reload = useCallback(async () => {
     try {
       const r = await fetch(`/api/portal${path}`, { cache: 'no-store' });
       const b = await r.json().catch(() => ({})) as T & { error?: string };
+      setStatus(r.status);
       if (!r.ok) { setError(b.error ?? `The studio answered ${r.status}.`); return; }
       setData(b); setError(null);
-    } catch { setError('The studio could not be reached.'); }
+    } catch { setStatus(null); setError('The studio could not be reached.'); }
   }, [path]);
   useEffect(() => { void reload(); }, [reload]);
-  return { data, error, reload };
+  return { data, error, status, reload };
 }
 
 async function send(path: string, method: 'POST' | 'PUT' | 'DELETE', body?: unknown): Promise<{ ok: boolean; body: Record<string, unknown> }> {
@@ -51,6 +56,19 @@ const errorOf = (b: Record<string, unknown>): string => (typeof b['error'] === '
 
 function Unread({ what, error }: { what: string; error: string }): React.ReactElement {
   return <p className="prj__note" role="alert" data-testid="portal-unread">{what} could not be read: {error}</p>;
+}
+/*
+ * The cast portal answers 404 for a production that does not exist AND for one that has not cast you — it does not
+ * say which, so a production's existence is not told to somebody outside it. "Production not found" read as though
+ * the studio had lost it, to a designer opening the cast's view of their own production.
+ */
+export function NotCast(): React.ReactElement {
+  return (
+    <p className="prj__note" role="alert" data-testid="portal-not-cast">
+      You are not in this production&rsquo;s cast, or there is no production at this address. This view shows a cast
+      member the productions whose costume team has cast them; <Link href="/portal/cast">yours are listed here</Link>.
+    </p>
+  );
 }
 const Reading = (): React.ReactElement => <p className="know__hint" aria-busy="true">Reading…</p>;
 
@@ -189,14 +207,14 @@ export function CastPortal(): React.ReactElement {
   );
 }
 
-interface CastProjectRead { title: string; plays: { id: string; name: string }[]; scenes: { key: string; label: string; heading: string }[]; coStars: { id: string; name: string }[]; sizeChart: { id: string; values: Record<string, string>; sharedAt: string | null } | null }
+interface CastProjectRead { title: string; plays: { id: string; name: string }[]; scenes: { key: string; label: string; heading: string; headingCorrection?: HeadingCorrection | null }[]; coStars: { id: string; name: string }[]; sizeChart: { id: string; values: Record<string, string>; sharedAt: string | null } | null }
 
 export const MEAS_FIELDS: [string, string][] = [['height', 'Height'], ['chest', 'Chest (in)'], ['waist', 'Waist (in)'], ['hip', 'Hip (in)'], ['shoulder', 'Shoulder (in)'], ['sleeve', 'Sleeve (in)'], ['inseam', 'Inseam (in)'], ['neck', 'Neck (in)'], ['shirt', 'Shirt size'], ['trouser', 'Trouser size'], ['shoe', 'Shoe (UK)'], ['notes', 'Fitting notes']];
 
 export function CastProject({ projectId }: { projectId: string }): React.ReactElement {
-  const { data, error } = usePortal<CastProjectRead>(`/cast/${encodeURIComponent(projectId)}`);
+  const { data, error, status } = usePortal<CastProjectRead>(`/cast/${encodeURIComponent(projectId)}`);
   const [tab, setTab] = useState<'scenes' | 'size' | 'costars'>('scenes');
-  if (error !== null) return <Unread what="This production" error={error} />;
+  if (error !== null) return status === 404 ? <NotCast /> : <Unread what="This production" error={error} />;
   if (data === null) return <Reading />;
   const tabs: [typeof tab, string][] = [['scenes', 'Scenes'], ['size', 'My size chart'], ['costars', 'Co-stars']];
   return (
@@ -210,7 +228,7 @@ export function CastProject({ projectId }: { projectId: string }): React.ReactEl
           {data.scenes.map((s) => (
             <li key={s.key}>
               <Link className="lrv__item" href={`/portal/cast/${encodeURIComponent(projectId)}/scenes/${encodeURIComponent(s.key)}`} data-testid="portal-scene" data-scene={s.key}>
-                <b>{s.label}</b><small>{s.heading}</small>
+                <b>{s.label}</b><small><HeadingWithMark scene={portalHeading(s)} empty="" /></small>
               </Link>
             </li>
           ))}
@@ -240,7 +258,7 @@ interface SceneLook {
 }
 interface CastSceneRead {
   /** `displayNumber` and `bodyElements` since 23 Nov 2026: what the page sets the text from. */
-  scene: { key: string; label: string; heading: string; body: string; displayNumber?: string | null; bodyElements?: BodyElement[] };
+  scene: { key: string; label: string; heading: string; headingCorrection?: HeadingCorrection | null; body: string; displayNumber?: string | null; bodyElements?: BodyElement[] };
   mine: SceneLook[];
   coStars: (SceneLook & { character: string })[];
 }
@@ -248,6 +266,7 @@ interface CastSceneRead {
 const TIMELINE: Record<LookStatus, string> = { waiting: 'Suggested', changes: 'Reviewed', approved: 'Approved' };
 
 export function CastScene({ projectId, sceneKey }: { projectId: string; sceneKey: string }): React.ReactElement {
+  // A 404 here is also a scene of your production that is not yours ("scene not found"), so it keeps the plain words.
   const { data, error } = usePortal<CastSceneRead>(`/cast/${encodeURIComponent(projectId)}/scenes/${encodeURIComponent(sceneKey)}`);
   if (error !== null) return <Unread what="This scene" error={error} />;
   if (data === null) return <Reading />;
@@ -264,7 +283,7 @@ export function CastScene({ projectId, sceneKey }: { projectId: string; sceneKey
   );
   return (
     <div className="ptl" data-testid="portal-cast-scene" data-scene={data.scene.key}>
-      <h3 className="iws__title">{data.scene.label} · {data.scene.heading}</h3>
+      <h3 className="iws__title">{data.scene.label} · <HeadingWithMark scene={portalHeading(data.scene)} empty="" /></h3>
       {/* Set as a screenplay from the parser's lines (23 Nov 2026); the stored text where there are none. */}
       <ScreenplayFlow
         testId="portal-scene-text"

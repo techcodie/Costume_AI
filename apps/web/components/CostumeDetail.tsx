@@ -56,6 +56,8 @@ import type { BudgetResponse, CostumeView, Scene } from '../lib/api';
  */
 import { startedBy } from '../lib/costume-rules';
 import { printsAnySceneNumber, sceneLabel } from '../lib/entities';
+import { shownLocation } from '../lib/heading-correction';
+import { CorrectedMark, HeadingWithMark } from './CorrectedMark';
 
 function eighths(total: number | null): string {
   if (total === null) return '—';
@@ -513,8 +515,11 @@ export function CostumeDetail({
                          scene rather than on a slug — slugs repeat. */
                       data-scene={sc.id}
                     >
-                      <td>{sceneLabel(sc, printsAnySceneNumber(scenes ?? []))} {sc.slug}</td>
-                      <td>{sc.locationParts?.[0] ?? '—'}</td>
+                      <td>{sceneLabel(sc, printsAnySceneNumber(scenes ?? []))} <HeadingWithMark scene={sc} empty="" /></td>
+                      <td>
+                        {shownLocation(sc).value ?? '—'}
+                        {shownLocation(sc).corrected ? <> <CorrectedMark script={shownLocation(sc).script} testId="detail-location-corrected" /></> : null}
+                      </td>
                       {/* The outlier stands out because the number is here,
                           not because anything flagged it. */}
                       <td className="is-num" data-testid="detail-scene-eighths">

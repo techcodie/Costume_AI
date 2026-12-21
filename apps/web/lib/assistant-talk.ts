@@ -8,16 +8,17 @@
  *
  *   talkStep     the loop as a state machine: every event gives the next state and what to do, and an event about
  *                an earlier question (a late answer, a voice finishing after Stop) changes nothing
- *   pickVoice    the most natural voice this device has for the text, chosen by name and language, never by its
- *                place in the browser's list (which differs between browsers and loads late); only a voice that runs
- *                on the device, never one on the browser maker's servers
  *   bargesIn     what the microphone heard while the answer was being said: the person saying stop, the person
  *                asking something else, or our own voice coming back through the speakers
  *   isOwnLine    the bar's own words ("Listening…") said by a screen reader and heard back: never a question
- *   speechChunks the answer cut into pieces a browser voice says whole (Chrome stops a long one part way)
+ *
+ * Which voice says the answer, and how the text is cut and cleaned for it, is lib/voice.ts's: the one speaking module
+ * the chat corner, the floating helper and the Ask page share.
  *
  * No React and no browser here.
  */
+
+import { hasDevanagari } from './voice';
 
 /* ── the loop ─────────────────────────────────────────────────────────────────────────────────────────────────── */
 
@@ -157,73 +158,6 @@ export function isOwnLine(heard: string): boolean {
   return w !== '' && OPEN_MIC_LINES.some((s) => wordsOf(talkLine(s)).join(' ') === w);
 }
 
-/* ── the voice ────────────────────────────────────────────────────────────────────────────────────────────────── */
-
-/** The fields of a browser voice (SpeechSynthesisVoice) the choice reads. */
-export interface VoiceLike { name: string; lang: string; voiceURI: string; localService: boolean; default: boolean }
-
-/** Devanagari in the text: a Hindi passage, which only a Hindi voice can read. */
-export const hasDevanagari = (text: string): boolean => /[ऀ-ॿ]/.test(text);
-
-/** Voices macOS ships as jokes and effects. Never chosen, whatever their language. */
-const NOVELTY = new Set([
-  'albert', 'bad news', 'bahh', 'bells', 'boing', 'bubbles', 'cellos', 'deranged', 'good news', 'hysterical', 'jester', 'junior',
-  'organ', 'pipe organ', 'princess', 'ralph', 'superstar', 'trinoids', 'whisper', 'wobble', 'zarvox', 'fred', 'kathy',
-]);
-
-/** Words in a voice's name that mark the newer, more human voices on the device itself: Apple's "(Premium)" and
- *  "(Enhanced)". Edge's "Online (Natural)" and Chrome's "Google" voices run on a server and are never chosen. */
-const NATURAL_WORDS: readonly (readonly [RegExp, number])[] = [
-  [/\bnatural\b/i, 25], [/\bneural\b/i, 20], [/\bpremium\b/i, 15], [/\benhanced\b/i, 12],
-];
-
-/** en-IN for an English text, hi-IN for a Hindi one; another English the next best; any other language never. */
-function languageScore(lang: string, hindi: boolean): number | null {
-  const l = lang.replace(/_/g, '-').toLowerCase();
-  if (hindi) return l.startsWith('hi') ? 60 : null;
-  if (l === 'en-in') return 60;
-  if (l === 'en-gb') return 40;
-  if (l === 'en-us') return 38;
-  if (l.startsWith('en')) return 34;
-  return null;
-}
-
-/**
- * A voice's score for a text, or null when it cannot read it or must not. Higher is more natural for an Indian
- * listener. A voice on a server (`localService` false) is never used: the text it is sent is the answer, which may
- * quote a file the visitor attached and was promised is not kept, and nothing on the page could say where it went.
- */
-export function voiceScore(v: VoiceLike, hindi: boolean): number | null {
-  if (!v.localService) return null;
-  const base = languageScore(v.lang, hindi);
-  if (base === null) return null;
-  const name = v.name.trim().toLowerCase().replace(/\s*\(.*\)\s*$/, '');
-  if (NOVELTY.has(name)) return null;
-  let score = base;
-  for (const [word, bonus] of NATURAL_WORDS) if (word.test(v.name)) score += bonus;
-  if (/compact/i.test(`${v.name} ${v.voiceURI}`)) score -= 15;
-  return score;
-}
-
-const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
-/**
- * The voice to say `text` in: the highest score, ties broken by name and then by voiceURI, so the same device always
- * gives the same voice whatever order its list arrived in. Null when no voice can read it (the browser's own default
- * is then used, in en-IN or hi-IN).
- */
-export function pickVoice<V extends VoiceLike>(voices: readonly V[], opts: { hindi: boolean }): V | null {
-  let best: { v: V; score: number } | null = null;
-  for (const v of voices) {
-    const score = voiceScore(v, opts.hindi);
-    if (score === null) continue;
-    if (best === null || score > best.score || (score === best.score && (byText(v.name, best.v.name) || byText(v.voiceURI, best.v.voiceURI)) < 0)) {
-      best = { v, score };
-    }
-  }
-  return best?.v ?? null;
-}
-
 /* ── interrupting ─────────────────────────────────────────────────────────────────────────────────────────────── */
 
 /** Said alone, these stop the answer. English and Hindi, as a person in Mumbai says them. */
@@ -331,65 +265,4 @@ export function bargesIn(heard: string, spoken: string): Barge {
   if (lastStop >= 0) return { kind: 'stop' };
   const ours = content.filter((w) => said.has(w)).length * 4 >= content.length * 3;
   return content.length >= 2 && ours ? { kind: 'echo' } : { kind: 'stop' };
-}
-
-/* ── pieces a voice says whole ────────────────────────────────────────────────────────────────────────────────── */
-
-/** A word that ends a sentence, or a clause. Plain tests on one word: no lookbehind, which older Safari cannot parse. */
-const SENTENCE_END = /[.!?…।]["'”’)]*$/;
-const CLAUSE_END = /[,;:]["'”’)]*$/;
-
-/** Pieces joined greedily, a space apart, while they fit in `max`; a piece longer than `max` stays whole. */
-function pack(pieces: readonly string[], max: number): string[] {
-  const out: string[] = [];
-  let cur = '';
-  for (const p of pieces) {
-    if (cur === '') cur = p;
-    else if (cur.length + 1 + p.length <= max) cur = `${cur} ${p}`;
-    else {
-      out.push(cur);
-      cur = p;
-    }
-  }
-  if (cur !== '') out.push(cur);
-  return out;
-}
-
-/** Words grouped into runs, each ending at a word `ends` matches (the last run may end anywhere). */
-function runs(words: readonly string[], ends: RegExp): string[] {
-  const out: string[] = [];
-  let cur: string[] = [];
-  for (const w of words) {
-    cur.push(w);
-    if (ends.test(w)) {
-      out.push(cur.join(' '));
-      cur = [];
-    }
-  }
-  if (cur.length > 0) out.push(cur.join(' '));
-  return out;
-}
-
-/**
- * The text cut for a browser voice: whole sentences packed up to `max` characters; a longer sentence at its commas;
- * a longer clause between words. Only ever cut at a space, so the pieces joined with single spaces ARE the text
- * with its whitespace collapsed — nothing is lost or added.
- */
-export function speechChunks(text: string, max = 180): string[] {
-  const flat = text.replace(/\s+/g, ' ').trim();
-  if (flat === '') return [];
-  const pieces: string[] = [];
-  for (const sentence of runs(flat.split(' '), SENTENCE_END)) {
-    if (sentence.length <= max) {
-      pieces.push(sentence);
-      continue;
-    }
-    const clauses: string[] = [];
-    for (const clause of runs(sentence.split(' '), CLAUSE_END)) {
-      if (clause.length <= max) clauses.push(clause);
-      else clauses.push(...pack(clause.split(' '), max));
-    }
-    pieces.push(...pack(clauses, max));
-  }
-  return pack(pieces, max);
 }

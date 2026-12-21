@@ -121,7 +121,8 @@ function SellerBlock({ item, t, onShare }: { item: MarketItem; t: CardPartTools;
   return (
     <div className="sv-sc-br">
       <div className="sv-sc-bi">
-        <b data-part="sname">{item.sellerName}</b>
+        {/* One line, ending in "…" in his card: the whole name on hover. */}
+        <b data-part="sname" title={item.sellerName}>{item.sellerName}</b>
         {kind === null ? <span className="sv-sc-ty" data-part="stype">{item.studio === item.sellerName ? 'Studio' : item.studio}</span> : <span className="sv-sc-ty" data-part="stype">{kind}</span>}
         <div className="sv-sc-lk">
           {item.city === null ? null : <a href={mapsUrl(item.sellerName, item.city)} target="_blank" rel="noopener noreferrer" title="Open location in Google Maps" onClick={(e) => e.stopPropagation()} data-part="city">{t.icon('city', <PinMark />)}{item.city}</a>}
@@ -938,7 +939,7 @@ function ListForm({ onCancel, onDone }: { onCancel: () => void; onDone: (title: 
               <div className="sv-mk-cb">
                 <h4>{f.title.trim() || 'Your title appears here'}</h4>
                 <div className="sv-sc-br"><div className="sv-sc-bi">
-                  <b>{f.seller.trim() || 'Your shop name'}</b><span className="sv-sc-ty">{sellerKindLabel(f.kind)}</span>
+                  <b title={f.seller.trim() || 'Your shop name'}>{f.seller.trim() || 'Your shop name'}</b><span className="sv-sc-ty">{sellerKindLabel(f.kind)}</span>
                   <div className="sv-sc-lk">{f.city.trim() === '' ? null : <a><PinMark />{f.city.trim()}</a>}{f.ig.trim() === '' ? null : <a><InstagramMark id="ig-preview" />@{f.ig.trim().replace(/^@+/, '')}</a>}</div>
                 </div></div>
                 <div className="sv-mk-meta"><span>{conditionLabel(f.cond)}</span><span>Size {f.size.trim() || '-'}</span><span>{f.pcs} pc</span></div>

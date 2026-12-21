@@ -44,3 +44,57 @@
 
 /* Consult us ▸ Design reviews: a review's pictures, on sir's cream while they load. */
 .cms-root .cms-lr-pic { display: block; width: 100%; height: auto; border-radius: 10px; background: #faf8f3; }
+
+/* THE LINE UNDER EACH PAGE'S TITLE wraps instead of ending in "…": his one-line caption ("Roles, feature flags, plans,
+   integrations…") was cut on 71 of his pages at a phone's width and on some at 1024, with nothing to show the rest
+   (the no-break sweep, 20 December 2026). His 56px bar grows to hold it where it must. */
+.cms-root .cms-tp { height: auto; min-height: 56px; }
+.cms-root .cms-tp-c { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.35; }
+
+/* His accordion head keeps the name, the count and the quick actions on one line; on a phone the actions ran past
+   the card, which clips (Suspend on Royalty & credits). The head wraps only where it does not fit. */
+.cms-root .cms-acp { flex-wrap: wrap; }
+
+/* HIS BAR CHART'S LABEL is one line ending in "…" in a 150px column, drawn with an inline style and no title, so a
+   long account name ("Largest accounts" on Storage) showed its first words and nothing could show the rest. It wraps
+   inside its column instead. The inline style is his markup's, so only !important can reach it from a stylesheet. */
+.cms-root .cms-hz > div > span:first-child { white-space: normal !important; overflow-wrap: anywhere; }
+
+/* A FIGURE CARD'S LABEL CLEARS ITS ICON. His icon sits in the card's top-right corner over the label's line, so on a
+   phone's two-across grid it covered the end of the label ("REQUESTS (3", "ESTIMATED C"). The label keeps the
+   icon's width free; at a laptop's width it never reached the icon, so nothing moves there. */
+.cms-root .cms-kpi small { padding-right: 34px; }
+
+/* ON A PHONE THE PAGE'S TITLE KEEPS ITS WORDS WHOLE. Beside its caption it had a third of the bar and broke inside
+   a word ("DASHB/OARD", "APPROVA/L QUEUE"). The caption goes under the title instead, and the title breaks only a
+   word too long for the whole line. */
+@media (max-width: 700px) {
+  .cms-root .cms-tp-t { flex-wrap: wrap; row-gap: 2px; }
+  .cms-root .cms-tp h1 { overflow-wrap: break-word; }
+  .cms-root .cms-tp-c { flex: 1 1 100%; }
+}
+
+/* ON A PHONE A CHART CARD TAKES THE WHOLE ROW. His four- and five-twelfths cards go two across below 1100px, which on
+   a phone left a chart card 170px: "No AI requests yet" a word a line on AI usage, the same on Login geography's
+   Share. His three-twelfths column holds the figure cards (every .cms-c3 is one), which stay two across. */
+@media (max-width: 700px) {
+  .cms-root .cms-c4, .cms-root .cms-c5 { grid-column: span 12; }
+}
+
+/* ON A PHONE A ROW OF HIS WRAPS RATHER THAN RUNS OFF THE CARD. His .cms-row never wraps, so a heading with two buttons
+   beside it ("Email templates", "+ Paste HTML", "+ Design an email") pushed the second button past the card's edge at
+   390px. Wrapping only moves what would otherwise overflow; a row that fits is unchanged. */
+@media (max-width: 700px) {
+  .cms-root .cms-row { flex-wrap: wrap; }
+}
+
+/* CONTRAST, SAME HUE. His sidebar group labels (#a29b86 on white, 2.8:1) and count chips (#8a8470 on #f4f2ea, 3.3:1)
+   fall short of the 4.5:1 that text this small needs, and axe flagged both on every admin page. Each is darkened just
+   enough to pass, keeping his colour. */
+.cms-root .cms-gl { color: #756e5a; }
+.cms-root .cms-ni em:not(.cms-hot) { color: #726d5d; }
+/* The same for his tab counts (#8a8470 on white, 3.7:1), his muted text (#77705f, 4.2:1 on his page colour), and a
+   closed registration's count (#999 on #f1eee4, 2.5:1). */
+.cms-root .cms-tabs button em { color: #726d5d; }
+:root .cms-root { --cms-mu: #716a5a; }
+.cms-root .cms-acc-n.cms-z { color: #6b6b6b; }

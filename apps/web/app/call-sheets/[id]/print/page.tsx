@@ -5,11 +5,13 @@
  */
 import { notFound } from 'next/navigation';
 
+import { FactWithMark } from '../../../../components/CorrectedMark';
 import { PrintSheetButton } from '../../../../components/schedule/PrintSheetButton';
 import { NoSessionPrint } from '../../../../components/StatePanels';
 import { formatEighths } from '../../../../lib/format';
 import { apiFetch, readSession } from '../../../../lib/proxy';
-import { endText, longDate, type CallSheet } from '../../../../lib/schedule';
+import { scriptTimeWords, shownIntExt, shownTime } from '../../../../lib/heading-correction';
+import { callSheetCorrectable, endText, longDate, type CallSheet } from '../../../../lib/schedule';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,8 +39,10 @@ export default async function CallSheetPrint({ params }: { params: Promise<{ id:
         {s.scenes.length === 0 ? <p>No scenes on this day.</p> : (
           <table className="cs-table"><thead><tr><th>Scene</th><th>Int/Ext</th><th>Time</th><th>Length</th><th>Page</th></tr></thead>
             <tbody>{s.scenes.map((x) => (
-              <tr key={x.key}><td>{x.label}{x.resolved ? '' : ' — a scene no longer in the current draft'}</td><td>{x.intExt ?? '—'}</td>
-                <td>{x.timeOfDay ?? '—'}</td><td>{formatEighths(x.eighths) ?? '—'}</td><td>{x.pageStart ?? '—'}</td></tr>
+              <tr key={x.key} data-scene={x.key}><td>{x.label}{x.resolved ? '' : ' — a scene no longer in the current draft'}</td>
+                <td><FactWithMark shown={shownIntExt(callSheetCorrectable(x))} empty="—" testId="call-sheet-print-int-ext-corrected" /></td>
+                <td><FactWithMark shown={shownTime(callSheetCorrectable(x))} script={scriptTimeWords(callSheetCorrectable(x))} empty="—" testId="call-sheet-print-time-corrected" /></td>
+                <td>{formatEighths(x.eighths) ?? '—'}</td><td>{x.pageStart ?? '—'}</td></tr>
             ))}</tbody>
           </table>
         )}

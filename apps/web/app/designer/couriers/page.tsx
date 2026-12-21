@@ -1,6 +1,8 @@
 /**
  * Designer Home — Courier Partners, as preview36 draws `dw-courier` (design
- * 7834–7860): "Courier Partners & Tracking" and its line, the Shiprocket
+ * 7834–7860): its line (its title "Courier Partners & Tracking" is left out:
+ * the head line says Courier Partners and the line says tracking — named once,
+ * the client, 20 December), the Shiprocket
  * integration, then the shipments as one-line rows and the couriers under
  * them. Shipments across every production follow, as before.
  */
@@ -16,7 +18,6 @@ export default function Page(): React.ReactElement {
     <DesignerFrame active="couriers" title={<>Courier <em>Partners</em></>}>
       <div className="dhome__stack">
         <TitleHead
-          title="Courier Partners & Tracking"
           line="Manage shipments across partners and connect Shiprocket for unified tracking."
           testid="courier-head"
         />

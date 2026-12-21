@@ -268,6 +268,9 @@ label.pc-btn{background:var(--pc-ac);color:#fff;border-radius:6px;padding:7px 13
 .pc-idn h4{margin:0;font:500 26px/1 var(--pc-fd);letter-spacing:.03em}
 .pc-ids{font-size:12px;opacity:.9;margin-top:4px}
 .pc-idj{font:600 13px var(--pc-fb);margin-top:10px}
+/* The pass is a fixed card with its footer pinned to the bottom: a long production title stops at two lines (the whole
+   title is its tooltip), so the standing under it never runs into the ID row. */
+.pc-idj{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;text-overflow:ellipsis}
 .pc-idt{font:11px var(--pc-fm);opacity:.8;margin-top:2px}
 .pc-idfo{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;padding:9px 16px;background:#0002;font-size:10.5px}
 .pc-idm{height:34px;background:#241f4d;margin-top:16px}

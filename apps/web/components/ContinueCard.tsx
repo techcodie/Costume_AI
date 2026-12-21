@@ -18,7 +18,7 @@ export function ContinueCard(): React.ReactElement | null {
   return (
     <a className="home__continue" href={visit.path} data-testid="home-continue">
       <span className="home__continue-label">Continue where you left off</span>
-      <span className="home__continue-title">{visit.title}</span>
+      <span className="home__continue-title" title={visit.title}>{visit.title}</span>
       <NavIcon name="arrow" />
     </a>
   );

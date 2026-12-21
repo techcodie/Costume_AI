@@ -8,9 +8,16 @@
  * action. This draws that, so every screen that has one draws it alike.
  *
  * An h2: the page title above it is the h1.
+ *
+ * WITHOUT A TITLE where the screen's name is the page's (the client, 20
+ * December 2026: the same name said four times across a page's top). The head
+ * line already names the page, so a second heading saying "Moodboard Studio"
+ * under "Moodboards" only says it again; the line and the action stay, because
+ * they say something the title does not (lib/page-names.ts).
  */
 export function SectionHead({ title, line, aside, testid, icon }: {
-  title: React.ReactNode;
+  /** Left out where it would repeat the page's own title: the line and the action are drawn alone. */
+  title?: React.ReactNode;
   /** A colour icon in a square before the title, where preview36 draws one (Discussion room's 💬). */
   icon?: React.ReactNode;
   /** One line under the title. */
@@ -23,7 +30,7 @@ export function SectionHead({ title, line, aside, testid, icon }: {
     <div className={`pv-head${icon === undefined ? '' : ' pv-head--icon'}`} data-testid={testid}>
       {icon === undefined ? null : <span className="pv-head__icon" aria-hidden="true">{icon}</span>}
       <div className="pv-head__text">
-        <h2 className="pv-head__title">{title}</h2>
+        {title === undefined ? null : <h2 className="pv-head__title">{title}</h2>}
         {line === undefined ? null : <p className="pv-head__line">{line}</p>}
       </div>
       {aside === undefined ? null : <div className="pv-head__aside">{aside}</div>}

@@ -7,7 +7,9 @@
  * the database the parser wrote — read as the owner, independently of the API
  * and the page — and the page has to agree with it:
  *
- *   - the roster: one entry per character, with their scene and line totals
+ *   - the roster: one card per character, with their scene and line totals,
+ *     and a timeline the length of the whole draft with a dot on exactly
+ *     their scenes, by scene ID
  *   - each character's script: exactly their scenes, by scene ID
  *   - in each scene: exactly `line_count` dialogue lines marked as theirs
  *
@@ -24,7 +26,8 @@ import { expect, test, type Page } from '@playwright/test';
 // The roster key rule, from the parser's browser-safe subpath — the same one the page uses.
 import { attributeSpeech, cueIdentity } from '@costume/screenplay-parser/speech';
 
-import type { BodyElement } from '../lib/api';
+import type { BodyElement, Scene } from '../lib/api';
+import { placesOf } from '../lib/character-grid';
 import { cueScript, runsOf, type ScriptLine } from '../lib/character-script';
 
 import {
@@ -41,6 +44,8 @@ async function upload(page: Page, fixture: string): Promise<void> {
 
 interface Stored {
   scriptId: string;
+  /** Every scene the parser stored for this script — the timeline's length. */
+  sceneCount: number;
   /** Roster key -> scene id -> what the parser stored for them there. */
   cast: Map<string, Map<string, { lines: number; present: boolean }>>;
 }
@@ -68,7 +73,9 @@ async function stored(org: Seeded): Promise<Stored> {
       scenes.set(row.scene_id, { lines: row.line_count, present: row.physically_present });
       cast.set(row.normalized, scenes);
     }
-    return { scriptId, cast };
+    const [counted] = await sql<{ n: number }[]>`
+      select count(*)::int as n from scenes where script_id = ${scriptId}::uuid`;
+    return { scriptId, sceneCount: counted?.n ?? -1, cast };
   } finally {
     await sql.end({ timeout: 5 });
   }
@@ -133,25 +140,63 @@ test.describe('character scripts', () => {
     expect(truth.cast.size, 'the fixture stored no cast at all').toBeGreaterThan(2);
   });
 
-  test('the roster is the parser\'s cast, with its own scene and line totals', async ({ page }) => {
+  test('the grid is the parser\'s cast: its totals, and a dot on exactly their scenes', async ({ page }) => {
     await page.goto(`/scene/character?script=${truth.scriptId}`);
     await expect(page.getByTestId('sides-pick')).toBeVisible();
-    // Auto-retrying count first: the roster is the first thing read here.
-    await expect(page.getByTestId('sides-who')).toHaveCount(truth.cast.size);
+    // Auto-retrying count first: the grid is the first thing read here.
+    await expect(page.getByTestId('char-card')).toHaveCount(truth.cast.size);
+    expect(truth.sceneCount, 'the fixture stored no scenes').toBeGreaterThan(1);
+    let dots = 0;
     for (const [key, scenes] of truth.cast) {
-      const who = page.locator(`[data-testid="sides-who"][data-key="${key}"]`);
+      const card = page.locator(`[data-testid="char-card"][data-key="${key}"]`);
       const lines = [...scenes.values()].reduce((sum, s) => sum + s.lines, 0);
-      await expect(who, `${key} is missing from the roster`).toHaveCount(1);
-      await expect(who).toHaveAttribute('data-scenes', String(scenes.size));
-      await expect(who).toHaveAttribute('data-lines', String(lines));
+      await expect(card, `${key} is missing from the grid`).toHaveCount(1);
+      await expect(card).toHaveAttribute('data-scenes', String(scenes.size));
+      await expect(card).toHaveAttribute('data-lines', String(lines));
+      // THE TIMELINE IS THE WHOLE DRAFT, whoever the card is for.
+      const timeline = card.getByTestId('char-timeline');
+      await expect(timeline).toHaveAttribute('data-length', String(truth.sceneCount));
+      await expect(timeline.getByTestId('char-dot'), `${key}: one dot per scene with a cue`).toHaveCount(scenes.size);
+      for (const sceneId of scenes.keys()) {
+        await expect(timeline.locator(`[data-testid="char-dot"][data-scene="${sceneId}"]`), `${key}: no dot on ${sceneId}`)
+          .toHaveCount(1);
+        dots += 1;
+      }
     }
+    expect(dots, 'no dot was compared').toBeGreaterThan(0);
+  });
+
+  test('a card opens that character, by click and by Enter, and the cards keep the roster order', async ({ page }) => {
+    await page.goto(`/scene/character?script=${truth.scriptId}`);
+    await expect(page.getByTestId('char-card')).toHaveCount(truth.cast.size);
+    // Two characters chosen from the data: the most scenes, and the fewest.
+    const bySize = [...truth.cast].sort((a, b) => b[1].size - a[1].size);
+    const most = bySize[0]?.[0] ?? '';
+    const fewest = bySize[bySize.length - 1]?.[0] ?? '';
+    expect(most).not.toBe(fewest);
+
+    // Most scenes first, by default: the first card carries the largest count.
+    await expect(page.getByTestId('char-card').first())
+      .toHaveAttribute('data-scenes', String(bySize[0]?.[1].size ?? -1));
+
+    await page.locator(`[data-testid="char-card"][data-key="${fewest}"]`).click();
+    await expect(page.getByTestId('sides-head')).toHaveAttribute('data-key', fewest);
+    await expect(page).toHaveURL(new RegExp(`character=${encodeURIComponent(fewest)}`));
+    await expect(page.locator(`[data-testid="char-card"][data-key="${fewest}"]`)).toHaveAttribute('aria-pressed', 'true');
+
+    const other = page.locator(`[data-testid="char-card"][data-key="${most}"]`);
+    await other.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('sides-head')).toHaveAttribute('data-key', most);
+    await expect(other).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-testid="char-card"][aria-pressed="true"]')).toHaveCount(1);
   });
 
   test('each script holds exactly their scenes, and exactly their lines in each', async ({ page }) => {
     await page.goto(`/scene/character?script=${truth.scriptId}`);
     let checkedLines = 0;
     for (const [key, scenes] of truth.cast) {
-      await page.locator(`[data-testid="sides-who"][data-key="${key}"]`).click();
+      await page.locator(`[data-testid="char-card"][data-key="${key}"]`).click();
       await expect(page.getByTestId('sides-head')).toHaveAttribute('data-key', key);
       // The choice is in the URL, so it can be sent and survives a reload.
       await expect(page).toHaveURL(new RegExp(`character=${encodeURIComponent(key)}`));
@@ -171,8 +216,41 @@ test.describe('character scripts', () => {
         ).toHaveCount(want.lines);
         checkedLines += want.lines;
       }
+      // THE APPEARANCE STRIP: every scene of the draft, lit on exactly theirs.
+      const strip = page.getByTestId('sides-strip');
+      await expect(strip).toHaveAttribute('data-length', String(truth.sceneCount));
+      await expect(strip.getByTestId('sides-strip-cell')).toHaveCount(truth.sceneCount);
+      await expect(strip.locator('[data-testid="sides-strip-cell"][data-in="true"]')).toHaveCount(scenes.size);
+      for (const sceneId of scenes.keys()) {
+        await expect(strip.locator(`[data-testid="sides-strip-cell"][data-scene="${sceneId}"]`))
+          .toHaveAttribute('data-in', 'true');
+      }
     }
     expect(checkedLines, 'no dialogue was checked at all').toBeGreaterThan(0);
+  });
+
+  test('places are the headings of the scenes they are SEEN in, and the sentence counts the same', async ({ page }) => {
+    await page.goto('/scene');
+    const response = await page.request.get(`/api/scripts/${truth.scriptId}/scenes?limit=200`);
+    expect(response.ok(), `the scenes could not be read (${response.status()})`).toBe(true);
+    const listed = await response.json() as { scenes: Scene[] };
+    expect(listed.scenes).toHaveLength(truth.sceneCount);
+    const byId = new Map(listed.scenes.map((s) => [s.id, s]));
+
+    let withPlaces = 0;
+    for (const [key, at] of truth.cast) {
+      // A scene where every cue of theirs is a voice is not a place they are in.
+      const seen = [...at].filter(([, w]) => w.present)
+        .map(([id]) => byId.get(id)).filter((s): s is Scene => s !== undefined);
+      const want = placesOf(seen).length;
+      await page.goto(`/scene/character?script=${truth.scriptId}&character=${encodeURIComponent(key)}`);
+      await expect(page.getByTestId('sides-head')).toHaveAttribute('data-key', key);
+      await expect(page.getByTestId('sides-places'), `${key}: places`).toHaveAttribute('data-count', String(want));
+      await expect(page.getByTestId('sides-places-sentence'))
+        .toContainText(want === 0 ? 'No heading' : `${want} place${want === 1 ? '' : 's'} in their scenes`);
+      if (want > 0) withPlaces += 1;
+    }
+    expect(withPlaces, 'no character was seen anywhere with a named place').toBeGreaterThan(0);
   });
 
   test('their lines only: the same lines, and nobody else\'s dialogue', async ({ page }) => {

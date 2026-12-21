@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "next": "^15.5.29",
+    "pdfkit": "^0.19.1",
     "pptxgenjs": "^4.0.1",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
@@ -24,6 +25,7 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
     "@playwright/test": "^1.56.0",
+    "@types/pdfkit": "^0.17.6",
     "@types/react": "^19.1.10",
     "@types/react-dom": "^19.1.7",
     "postgres": "^3.4.7",

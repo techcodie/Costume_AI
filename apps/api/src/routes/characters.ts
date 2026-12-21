@@ -24,6 +24,8 @@ import {
 } from '../body/measurement-columns.js';
 import { recordActivity } from '../activity.js';
 import { breakdownKeyOf } from '../breakdown/keys.js';
+import type { HeadingCorrection } from '../breakdown/types.js';
+import { headingCorrectionsOf } from '../scene-dto.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -219,6 +221,13 @@ export function registerCharacters(app: FastifyInstance, orgRoute: OrgRouteWrapp
         order by s.order_key asc, s.id asc`,
     ]);
 
+    /* A heading a person corrected (✎ Edit scene), by the key each row derives: the replay's own answer, read per
+       script the appearances come from. A row whose key the breakdown no longer has gets none. */
+    const corrections = new Map<string, Map<string, HeadingCorrection>>();
+    for (const scriptId of new Set(appearances.map((a) => a.script_id))) {
+      corrections.set(scriptId, await headingCorrectionsOf(tx, scriptId));
+    }
+
     const measurementRow = measurements[0];
     return {
       ...toRosterEntry(character),
@@ -226,20 +235,25 @@ export function registerCharacters(app: FastifyInstance, orgRoute: OrgRouteWrapp
       projectTitle: character.project_title,
       measurements: measurementRow === undefined ? null : toMeasurements(measurementRow),
       costumes: costumes.map(toCostumeSummary),
-      appearances: appearances.map((a) => ({
-        sceneId: a.id,
+      appearances: appearances.map((a) => {
         /* The scene's identity as a costume stores it (0075): `p:<fingerprint>`,
            from the one function that spells it. Added beside `sceneId`, which
            is unchanged, so every existing reader keeps working. */
-        sceneKey: breakdownKeyOf({ id: a.id, fingerprint: a.fingerprint }),
-        scriptId: a.script_id,
-        index: a.scene_index,
-        displayNumber: a.display_number,
-        slug: a.slug,
-        speaking: a.speaking,
-        physicallyPresent: a.physically_present,
-        scriptNumbersScenes: a.script_numbers_scenes,
-      })),
+        const sceneKey = breakdownKeyOf({ id: a.id, fingerprint: a.fingerprint });
+        return {
+          sceneId: a.id,
+          sceneKey,
+          scriptId: a.script_id,
+          index: a.scene_index,
+          displayNumber: a.display_number,
+          // The script's heading, always; a correction rides beside it and never over it.
+          slug: a.slug,
+          headingCorrection: corrections.get(a.script_id)?.get(sceneKey) ?? null,
+          speaking: a.speaking,
+          physicallyPresent: a.physically_present,
+          scriptNumbersScenes: a.script_numbers_scenes,
+        };
+      }),
     };
   }));
 

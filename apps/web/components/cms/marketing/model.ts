@@ -70,6 +70,14 @@ export interface Audiences { segs: Seg[]; lists: List[]; tags: Tag[]; subscribed
 
 /** His sample fill-ins for a preview (`mkxSample`); {uid} is not one: nobody here has such an ID. */
 export const sample = (h: string): string => h.replace(/\{name\}/g, 'Aanya').replace(/\{city\}/g, 'Mumbai').replace(/\{unsubscribe\}/g, '#');
+/**
+ * What an inbox shows of stored HTML: no email client runs a script, so a preview drops <script> blocks and on…=
+ * handlers before the sandboxed frame gets it. The sandbox still refuses whatever this misses; this only keeps the
+ * refusal from being needed, which the browser reports as a console error on every preview of such a template.
+ */
+export const previewHtml = (h: string): string => sample(h)
+  .replace(/<script\b[\s\S]*?<\/script\s*>/gi, '')
+  .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
 
 /** His CSV reader (`mkxCsv`): quotes, commas, tabs or semicolons, one row a line. */
 export function readCsv(t: string): string[][] {

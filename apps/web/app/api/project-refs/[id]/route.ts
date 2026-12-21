@@ -11,6 +11,7 @@
 import { NextResponse } from 'next/server';
 
 import { sceneLabel } from '../../../../lib/character-script';
+import { headingLabel } from '../../../../lib/heading-correction';
 import { printsSceneNumbers } from '../../../../lib/scene-frame';
 import { currentScript, loadCharacters, loadProject, loadScenes, loadScripts } from '../../../../lib/project-profile';
 import { readSession } from '../../../../lib/proxy';
@@ -35,7 +36,8 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     hasScript: script !== undefined,
     scenes: scenes === null ? [] : scenes.value.map((s, _at, all) => {
       const label = sceneLabel(s, printsSceneNumbers(all));
-      return { key: breakdownKeyOf(s), label: `${label.text} · ${s.slug}` };
+      // A corrected heading is offered as corrected (`headingLabel`), as every other scene picker offers it.
+      return { key: breakdownKeyOf(s), label: `${label.text} · ${headingLabel(s)}` };
     }),
     characters: characters.value.map((c) => ({ id: c.id, name: c.canonicalName })),
   });

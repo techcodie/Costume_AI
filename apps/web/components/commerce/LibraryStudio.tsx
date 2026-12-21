@@ -148,7 +148,8 @@ export function LibraryStudio({ startFolder }: { startFolder: string | null }): 
                           <em data-testid="library-folder-count">{f.files.toLocaleString('en-IN')}<small>{f.files === 1 ? 'file' : 'files'}</small></em></span>
                         <b>{f.name}</b>
                         <ul>
-                          {f.files === 0 ? <li>{f.hint}</li> : f.recent.map((n, i) => <li key={`${f.key}-${String(i)}`}>{n}</li>)}
+                          {/* One line each, ending in "…" in his folder: the whole name on hover. */}
+                          {f.files === 0 ? <li title={f.hint}>{f.hint}</li> : f.recent.map((n, i) => <li key={`${f.key}-${String(i)}`} title={n}>{n}</li>)}
                           {f.files > 3 ? <li className="sv-mo">+ {(f.files - 3).toLocaleString('en-IN')} more</li> : null}
                         </ul>
                         <span className="sv-lb-bt"><span className="sv-lb-last" title="Last used"><StudioIcon n="clock" s={12} sw={2} /> {agoWords(f.lastUsed, now)}</span><span>{sizeWords(f.bytes)}</span></span>

@@ -4,10 +4,12 @@
  * (7418–7452). A proposal for Ritik's review: Scene Studio is his, and decision
  * D6 ("skip for now") was his too.
  *
- * AROUND THE STUDIO, NOT INSIDE IT. `SceneStudio` is passed in unchanged, so
- * scenes, numbers, pages, speaking characters, merge, add, tags and moods
- * behave exactly as before. Dropping this frame from `app/scene/page.tsx`
- * removes all of it.
+ * AROUND THE STUDIO, AND HANDING IT THE DOCK. Sir's order (10 December 2026)
+ * puts the dock of sections AFTER the scene's workspace, the budget overview
+ * and the checks, and BEFORE "About this breakdown" — all of which the studio
+ * draws. So the studio is given the dock (`render(dock)`) and places it; the
+ * frame still owns the column beside it. Dropping this frame from
+ * `app/scene/page.tsx` removes the dock and the column, nothing else.
  *
  * Beside the studio only from 1700px (app/look.css): from 1280px the studio's
  * own scene panel splits into two columns, and the studio is then 968px wide;
@@ -35,19 +37,22 @@ async function characterCount(projectId: string): Promise<number | null> {
   }
 }
 
-export async function SceneStudioFrame({ projectId, shown, children }: {
+export async function SceneStudioFrame({ projectId, shown, render }: {
   projectId: string;
   /** The script the server loaded, or null. The row and the column follow the studio after that. */
   shown: ShownScript | null;
-  /** The studio itself. */
-  children: React.ReactNode;
+  /**
+   * The studio itself, given the dock to place. Sir's order puts the dock
+   * AFTER the budget overview and the checks and BEFORE "About this
+   * breakdown", all of which the studio draws — so the studio places it.
+   */
+  render: (dock: React.ReactNode) => React.ReactNode;
 }): Promise<React.ReactElement> {
   const characters = await characterCount(projectId);
   return (
     <div className="sstudio" data-testid="sstudio">
       <div className="sstudio__main">
-        {children}
-        <SceneStudioSections projectId={projectId} initial={shown} characters={characters} />
+        {render(<SceneStudioSections projectId={projectId} initial={shown} characters={characters} />)}
       </div>
       <SceneStudioSide projectId={projectId} initial={shown} />
     </div>

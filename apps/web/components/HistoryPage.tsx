@@ -74,6 +74,7 @@ const LABEL: Record<string, string> = {
   story_day_examined: 'Story day: same night',
   story_day_start: 'Story day: a new day starts',
   story_day_continue: 'Story day: the same day',
+  correct_heading: 'Scene heading corrected',
   parse: 'Parsed',
   reparse: 'Re-parsed',
 };
@@ -260,7 +261,7 @@ export function HistoryPage({
                 </div>
                 <div className="history__who">
                   {draft.sceneCount === null ? 'not parsed' : `${draft.sceneCount} scenes`}
-                  {draft.pageCount === null ? '' : ` · ${draft.pageCount} pages`}
+                  {draft.pageCount === null ? '' : ` · ${draft.pageCount} ${draft.pageCount === 1 ? 'page' : 'pages'}`}
                 </div>
               </li>
             ))}

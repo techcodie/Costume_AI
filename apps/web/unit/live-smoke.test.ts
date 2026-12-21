@@ -451,7 +451,7 @@ describe('the markers the check reads are still rendered by the app', () => {
     ['components/SceneStudio.tsx', 'data-testid="scene-studio"'],
     ['components/SceneStudio.tsx', 'data-phase={phase}'],
     ['components/SceneStudio.tsx', 'data-testid="scene-count"'],
-    ['components/SceneStudio.tsx', '{scenes.length - addedCount} scenes'],
+    ['components/SceneStudio.tsx', '{scenes.length - addedCount} {scenes.length - addedCount === 1 ? \'scene\' : \'scenes\'}'],
     ['components/SceneStudio.tsx', 'scenes.filter((s) => s.origin === \'added\').length'],
     ['components/SceneStudio.tsx', 'data-testid="empty"'],
     ['components/SceneCard.tsx', 'data-testid="scene-card"'],
