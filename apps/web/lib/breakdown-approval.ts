@@ -355,8 +355,9 @@ export function provenanceGroups(p: DocumentProvenance): { key: 'parser' | 'peop
           ? `Scene numbers printed in the script: 0 of the ${read} scenes read from it; the rest of those are our count, marked ${OUR_COUNT_MARK}`
           : `Scene numbers printed in the script: ${p.numbersPrinted} of the ${read} scenes read from it; the rest of those print none and say “${NO_NUMBER}”`,
         `Page numbers printed in the script: ${of(p.pagesPrinted, p.scenes)}; the rest are our count, marked ${OUR_COUNT_MARK}`,
-        // Counted over the frozen cast, which is who is on camera: a voice only heard off screen is not in it.
-        `Scenes where a character on camera speaks: ${of(p.scenesWithCast, p.scenes)}`,
+        // Counted over the frozen cast, which is who is physically present: on camera, or heard off-screen (O.S.) from
+        // inside the location. A voice-over is not in it.
+        `Scenes where a character in the scene speaks, on camera or off-screen: ${of(p.scenesWithCast, p.scenes)}`,
         // The story-day rule is the parser's: a day it observed, a first day it assumed, a scene with no time signal.
         `Story days: ${of(days.observed, p.scenes)} scenes observed from the script, ${days.assumed} assumed where nothing marks a day’s start, ${days.none} with no time signal`,
       ],

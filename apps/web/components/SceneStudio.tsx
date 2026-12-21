@@ -488,7 +488,7 @@ export function SceneStudio({
   );
   const planView = ws.plan.state === 'loaded' ? ws.plan.body : null;
   const scenesById = useMemo(() => new Map(scenes.map((s) => [s.id, s] as const)), [scenes]);
-  /** Who is on camera in a scene and the costume each wears there. Null until the export is read. */
+  /** Who is in a scene, on camera or heard off-screen, and the costume each wears there. Null until the export is read. */
   const castOf = useCallback((sceneId: string): SceneCast | null => {
     const scene = scenesById.get(sceneId);
     if (exportedScenes === null || scene === undefined) return null;

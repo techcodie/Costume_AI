@@ -927,9 +927,6 @@ test.describe('the scene detail panel', () => {
     // The extension, exactly as printed.
     await expect(voice.locator('.cast__ext')).toContainText(/V\.O\./);
 
-    // And (O.S.) is NOT voice-only: off-screen means out of frame, not absent.
-    // Getting that backwards costumes people who are not there and misses
-    // people who are.
       /*
      * ASSERTED, NOT CONDITIONAL. This was `if (count > 0) { ... }`, which is
      * the skip that reports success having checked nothing: a count read before
@@ -939,11 +936,74 @@ test.describe('the scene detail panel', () => {
      * The fixture settles it — `text-vo-os.txt` parses to 11 scene-character
      * rows, 2 V.O., 1 O.S. and 7 physically present — so a zero here is a race,
      * never a legitimate absence. `toBeVisible` waits; the count cannot.
+     *
+     * WORDING CHANGED ON PURPOSE (December 2026). This asserted only that SOME
+     * present row said "on camera", which every present row did — including an
+     * (O.S.) speaker nobody sees. A present row now says how it is shown, read
+     * from its own cues, so each one is checked by its framing attribute and its
+     * words together. The off-screen case has its own test below.
      */
     const present = page.getByTestId('cast-present');
-    await expect(present.first(), 'text-vo-os has on-camera characters').toBeVisible();
-    const states = await present.allInnerTexts();
-    expect(states.some((t) => t.includes('on camera'))).toBe(true);
+    await expect(present.first(), 'text-vo-os has present characters').toBeVisible();
+    const onCamera = page.locator('[data-testid="cast-present"][data-framing="on-camera"]');
+    await expect(onCamera.first(), 'the scene with a voice has somebody seen speaking').toBeVisible();
+    const rows = await present.count();
+    expect(rows).toBeGreaterThan(0);
+    await expect(onCamera, 'every present row here is seen: no cue in this scene is (O.S.)').toHaveCount(rows);
+    await expect(present.locator('.cast__state')).toHaveText(Array.from({ length: rows }, () => 'on camera'));
+  });
+
+  test('an (O.S.)-only character is heard off-screen: in the scene and dressed, never "on camera"', async ({ page, context }) => {
+    // (O.S.) is out of frame, not absent: the parser counts the speaker as
+    // present, so they need a costume. Every screen printed that as "on
+    // camera", which told a reader a voice from down the corridor was in shot.
+    // text-vo-os has exactly such a speaker, cued (O.S.) on every line of one
+    // scene, beside a seen speaker and a filtered voice. Matched by cue and by
+    // framing attribute, never by the scene's position or its heading.
+    const org = await seedOrg('offscreen');
+    await useSession(context, org);
+    await page.goto('/scene');
+    await upload(page, 'text-vo-os.txt');
+    await expectBreakdown(page);
+
+    const card = page.locator('[data-testid="scene-card"]:has([data-cue="DUBROV"])');
+    const strip = page.getByTestId('scene-strip');
+    const width = await strip.evaluate((el) => el.scrollWidth);
+    for (let x = 0; x <= width; x += 400) {
+      await strip.evaluate((el, left) => { el.scrollLeft = left; }, x);
+      if ((await card.count()) > 0) break;
+    }
+    await expect(card, 'DUBROV speaks in exactly one scene of text-vo-os').toHaveCount(1);
+    // Present, so the card lists DUBROV with the people who need a costume, not with the voices.
+    await expect(card.locator('[data-testid="voice-only"][data-cue="DUBROV"]')).toHaveCount(0);
+    await card.click();
+
+    // THE WORKSPACE (the default view): the chip says it, and so does its accessible name.
+    const chip = page.locator('[data-testid="ws-who"][data-character="DUBROV"]');
+    await expect(chip).toHaveAttribute('data-framing', 'off-screen');
+    await expect(chip).toHaveAccessibleName('DUBROV · heard off-screen');
+    await expect(page.locator('[data-testid="ws-who"][data-character="ALEXEI"]')).toHaveAttribute('data-framing', 'on-camera');
+    await expect(page.locator('[data-testid="ws-who"][data-character="ALEXEI"]')).toHaveAccessibleName('ALEXEI');
+    await expect(page.getByRole('group', { name: 'Characters in this scene, on camera or heard off-screen' })).toBeVisible();
+    await expect(page.getByTestId('ws-tile-characters')).toContainText('In the scene, speaking');
+    await page.locator('[data-testid="ws-tab"][data-tab="intel"]').click();
+    await expect(page.getByTestId('ws-intel-cast')).toContainText('1 on camera · 1 heard off-screen · 1 voice only');
+
+    // THE READING PANEL: the same fact, in the same words.
+    await page.getByTestId('ws-open-script').click();
+    const panel = page.getByTestId('scene-panel');
+    const dubrov = panel.locator('[data-testid="cast-present"][data-cue="DUBROV"]');
+    await expect(dubrov).toHaveAttribute('data-framing', 'off-screen');
+    await expect(dubrov.locator('.cast__state')).toHaveText('heard off-screen');
+    await expect(dubrov).not.toContainText('on camera');
+    const alexei = panel.locator('[data-testid="cast-present"][data-cue="ALEXEI"]');
+    await expect(alexei).toHaveAttribute('data-framing', 'on-camera');
+    await expect(alexei.locator('.cast__state')).toHaveText('on camera');
+    const viktoria = panel.locator('[data-testid="cast-voice"][data-cue="VIKTORIA"]');
+    await expect(viktoria).toHaveAttribute('data-framing', 'voice');
+    await expect(viktoria.locator('.cast__state')).toHaveText('heard, not seen');
+    await expect(panel.getByTestId('panel-offscreen-note')).toContainText('One character is heard off-screen');
+    await expect(panel.getByTestId('panel-offscreen-note')).toContainText('still need a costume');
   });
 
   test('both page spaces render, and disagreement is called normal', async ({ page }) => {

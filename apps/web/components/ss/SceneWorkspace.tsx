@@ -38,8 +38,9 @@ import {
 import { scriptTimeWords, shownIntExt, shownLocation, shownTime } from '../../lib/heading-correction';
 import { CorrectedMark, FactWithMark } from '../CorrectedMark';
 import { breakdownKeyOf } from '../../lib/scene-keys';
+import { FRAMING_LABEL } from '../../lib/format';
 import {
-  RISK_RULES, SHARE_RULE, type CostumeMoney, type RiskHit, type SceneCast, type SceneMoney, type Slide,
+  RISK_RULES, SHARE_RULE, castCountText, type CostumeMoney, type RiskHit, type SceneCast, type SceneMoney, type Slide,
 } from '../../lib/scene-workspace';
 import { MOOD, type MoodTag } from '../../lib/tokens';
 import type { PaletteRead, Read } from './useWorkspaceData';
@@ -59,7 +60,7 @@ export interface SceneWorkspaceProps {
   storyDayBar?: React.ReactNode;
   /** The export's row for this scene, or undefined while it is read or when it failed. */
   exported: Read<ExportScene | undefined>;
-  /** Who is on camera here and the costume each wears; null until the export is read. */
+  /** Who is in this scene, on camera or heard off-screen, and the costume each wears; null until the export is read. */
   cast: SceneCast | null;
   /** The budget plan's state: money is drawn only from a plan that was read. */
   moneyState: 'loading' | 'failed' | 'loaded';
@@ -217,7 +218,7 @@ function BriefTab(props: SceneWorkspaceProps): React.ReactElement {
     <div className="sstudio-ws__brief">
       <div className="sstudio-ws__k3">
         <div data-testid="ws-tile-characters">
-          <span>On camera, speaking</span>
+          <span>In the scene, speaking</span>
           <b>{cast === null ? '…' : cast.slides.length}</b>
         </div>
         <div data-testid="ws-tile-garments">
@@ -248,7 +249,7 @@ function BriefTab(props: SceneWorkspaceProps): React.ReactElement {
         <p className="sstudio-ws__note" role="status">Reading the costumes…</p>
       ) : cast.slides.length === 0 ? (
         <p className="sstudio-ws__note" data-testid="ws-no-cast">
-          Nobody speaks on camera in this scene, so no costume is derived here. Someone seen and silent has no cue, so the
+          Nobody in this scene speaks on camera or off-screen, so no costume is derived here. Someone seen and silent has no cue, so the
           parser cannot find them.
         </p>
       ) : (
@@ -291,11 +292,13 @@ function Carousel(props: SceneWorkspaceProps & { cast: SceneCast }): React.React
   return (
     <div className="sstudio-ws__carousel" data-testid="ws-carousel" data-count={slides.length}>
       {/* One chip per person, by roster key. A long cast scrolls sideways inside its own row. */}
-      <div className="sstudio-ws__who" role="group" aria-label="Characters on camera in this scene">
+      <div className="sstudio-ws__who" role="group" aria-label="Characters in this scene, on camera or heard off-screen">
+        {/* A chip says how its person is shown only when it is NOT on camera; its text is its accessible name. */}
         {slides.map((s, i) => (
           <button key={s.rosterKey} type="button" aria-pressed={i === at} className={i === at ? 'is-on' : undefined}
-            data-testid="ws-who" data-character={s.rosterKey} onClick={() => setAt(i)}>
+            data-testid="ws-who" data-character={s.rosterKey} data-framing={s.framing} onClick={() => setAt(i)}>
             {s.name}
+            {s.framing === 'on-camera' ? null : <small> · {FRAMING_LABEL[s.framing]}</small>}
           </button>
         ))}
       </div>
@@ -431,13 +434,12 @@ function IntelTab(props: SceneWorkspaceProps): React.ReactElement {
   const exported = props.exported.state === 'loaded' ? props.exported.body : undefined;
   const day = exported?.storyDay ?? null;
   const moodKnown = scene.moodTag !== null && scene.moodTag in MOOD;
-  const voices = cast?.voiceOnly.length ?? 0;
   return (
     <div className="sstudio-ws__intel">
       <div className="sstudio-ws__tiles">
         <div className="sstudio-ws__tile" data-testid="ws-intel-cast">
           <span>Speaking characters</span>
-          <b>{cast === null ? '…' : `${cast.slides.length} on camera${voices > 0 ? ` · ${voices} voice only` : ''}`}</b>
+          <b>{cast === null ? '…' : castCountText(cast)}</b>
           <small>from the script&apos;s cues</small>
         </div>
         <div className="sstudio-ws__tile" data-testid="ws-intel-heading">

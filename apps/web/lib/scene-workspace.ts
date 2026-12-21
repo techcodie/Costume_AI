@@ -26,7 +26,7 @@
  * EVENLY over the scenes it is worn in — a rule, not a quote. A scene's figure
  * is the sum of those shares, and "≥" when a costume in it has no figure.
  */
-import { cueIdentity } from '@costume/screenplay-parser/speech';
+import { characterFraming, cueIdentity, type Framing } from '@costume/screenplay-parser/speech';
 
 import type { CostumeView, Scene } from './api';
 import type { ExportCostume, ExportScene } from './breakdown-export';
@@ -119,6 +119,11 @@ export interface Slide {
   rosterKey: string;
   /** The cue as the parser printed it. */
   name: string;
+  /**
+   * Seen speaking here, or only heard from outside the frame — both are in the
+   * scene and both wear a costume. Never `voice`: a voice is not a slide.
+   */
+  framing: Exclude<Framing, 'voice'>;
   /** Their costume here, from the export; null when the derivation put none on them here. */
   costume: ExportCostume | null;
   garments: GarmentRow[];
@@ -165,11 +170,12 @@ export interface SceneCast {
 }
 
 /**
- * The people on camera who speak in this scene, each with the costume they
- * wear here. Voices are listed apart: nobody dresses a voice.
+ * The people in this scene who speak — on camera or heard off-screen — each
+ * with the costume they wear here. Voices are listed apart: nobody dresses a
+ * voice.
  */
 export function sceneCast(
-  scene: Pick<Scene, 'characters'>,
+  scene: Pick<Scene, 'characters' | 'bodyElements'>,
   exported: Pick<ExportScene, 'costumes'> | undefined,
   views: ReadonlyMap<string, CostumeView>,
   plan: PlanView | null,
@@ -183,18 +189,31 @@ export function sceneCast(
   const seen = new Set<string>();
   const slides: Slide[] = [];
   const voiceOnly: string[] = [];
-  /* One cue on camera is enough to be seen: (V.O.) on one line and on-camera on another is on camera. */
-  const onCamera = new Set(scene.characters.filter((c) => c.physicallyPresent).map((c) => cueIdentity(c.cue) ?? c.cue));
+  /*
+   * One cue in the scene is enough to be in it: (V.O.) on one line and present on another is present. And one
+   * cue SEEN is enough to be on camera: (O.S.) on one line and seen on another is on camera.
+   */
+  const framed = new Map<string, Exclude<Framing, 'voice'>>();
+  for (const c of scene.characters) {
+    if (!c.physicallyPresent) continue;
+    const key = cueIdentity(c.cue) ?? c.cue;
+    const f = characterFraming(scene.bodyElements, c);
+    if (f === 'voice') throw new Error(`impossible: ${key} is physically present and framed as a voice`);
+    const was = framed.get(key);
+    if (was === undefined || f === 'on-camera' || (f === 'off-screen' && was === 'unread')) framed.set(key, f);
+  }
   for (const c of scene.characters) {
     const key = cueIdentity(c.cue) ?? c.cue;
     if (seen.has(key)) continue;
     seen.add(key);
-    if (!onCamera.has(key)) { voiceOnly.push(c.cue); continue; }
+    const framing = framed.get(key);
+    if (framing === undefined) { voiceOnly.push(c.cue); continue; }
     const costume = costumeOf.get(key) ?? null;
     const money = costume === null ? { kind: 'unpriced' as const } : costumeMoney(planned.get(costume.key), plan);
     slides.push({
       rosterKey: key,
       name: c.cue,
+      framing,
       costume,
       garments: costume === null ? [] : garmentRows(costume, views.get(costume.key)),
       money,
@@ -204,14 +223,28 @@ export function sceneCast(
   return { slides, voiceOnly };
 }
 
+/**
+ * Who speaks in a scene, counted by how each is shown: `2 on camera · 1 heard
+ * off-screen · 1 voice only`. A count of zero is printed only for "on camera",
+ * which leads; the others appear when there is somebody to count.
+ */
+export function castCountText(cast: SceneCast): string {
+  const n = (f: Exclude<Framing, 'voice'>): number => cast.slides.filter((s) => s.framing === f).length;
+  const parts = [`${n('on-camera')} on camera`];
+  if (n('off-screen') > 0) parts.push(`${n('off-screen')} heard off-screen`);
+  if (n('unread') > 0) parts.push(`${n('unread')} in the scene, framing not read`);
+  if (cast.voiceOnly.length > 0) parts.push(`${cast.voiceOnly.length} voice only`);
+  return parts.join(' · ');
+}
+
 /* ── continuity risk, by named rules ────────────────────────────────────── */
 
 export type RiskRule = 'change-starts-here' | 'crosses-a-day-here';
 
 /** The rules, in the words the screen prints under the figure. */
 export const RISK_RULES: Record<RiskRule, string> = {
-  'change-starts-here': '+1 for each character on camera whose costume change starts in this scene',
-  'crosses-a-day-here': '+1 for each character on camera still in a costume they wore on an earlier story day',
+  'change-starts-here': '+1 for each character in costume here, on camera or heard off-screen, whose costume change starts in this scene',
+  'crosses-a-day-here': '+1 for each character in costume here, on camera or heard off-screen, still in a costume they wore on an earlier story day',
 };
 
 export interface RiskHit { rule: RiskRule; who: string; says: string }
@@ -320,7 +353,7 @@ export function budgetBreakdown(
     const minorOf = new Map(priced.map((p) => [p.costume.costumeId, p.minor] as const));
     rows = [];
     for (const s of exported) {
-      /* The same people the scene's own figure counts: those on camera here. A voice wears nothing. */
+      /* The same people the scene's own figure counts: those in the scene, seen or off-screen. A voice wears nothing. */
       const onCamera = new Set(s.cast.map((c) => cueIdentity(c.name) ?? c.name));
       let minor = 0;
       for (const c of s.costumes) {

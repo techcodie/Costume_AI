@@ -145,8 +145,9 @@ export interface DocumentProvenance {
   /** Scenes whose page number the script prints (the rest are our physical count, marked). */
   pagesPrinted: number;
   /**
-   * Scenes where a character on camera speaks, read from the cues. The frozen cast is those physically present, so a
-   * voice heard only from off screen (V.O.) is not counted, and a cue with only a parenthetical under it is not speech.
+   * Scenes where a character in the scene speaks — on camera or heard off-screen (O.S.) — read from the cues. The
+   * frozen cast is those physically present, so a voice-over (V.O.) is not counted, and a cue with only a
+   * parenthetical under it is not speech.
    */
   scenesWithCast: number;
   /** Scenes somebody added by hand (a:) or made by merging (m:). */

@@ -26,7 +26,7 @@ function garment(item: string, layer: string | null): GarmentRow {
 
 function slide(name: string, c: ExportCostume | null, garments: GarmentRow[], priced = true): Slide {
   return {
-    rosterKey: name, name, costume: c, garments,
+    rosterKey: name, name, framing: 'on-camera', costume: c, garments,
     money: priced ? { kind: 'planned', minor: 3000, currency: 'INR', lines: [] } : { kind: 'unpriced' },
     shareMinor: priced ? 1000 : null,
   };
