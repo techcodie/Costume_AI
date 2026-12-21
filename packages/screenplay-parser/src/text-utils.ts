@@ -78,14 +78,29 @@ export function normalizeName(text: string): string {
  */
 export function normalizeCharacterName(text: string): string {
   if (isDisabled('roster:keep-marks')) return normalizeName(text);
-  return text
-    .normalize('NFC')
+  return dropJoiners(text.normalize('NFC'))
     .replace(/[‘’]/g, "'")
     .toUpperCase()
     .normalize('NFC')
     .replace(/[^\p{L}\p{M}\p{N}' ]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/**
+ * ZERO WIDTH NON-JOINER and ZERO WIDTH JOINER (U+200C, U+200D) deleted.
+ *
+ * Unicode rule, not a screenplay one: both are default-ignorable format
+ * characters (category Cf) that ask for a different GLYPH of the same letters
+ * — an explicit virama instead of a conjunct, a half form, an eyelash ra —
+ * and change nothing about which letters are written. Input methods differ in
+ * whether they type one, so one person's name arrives with it in one cue and
+ * without it in the next. Outside the letter-and-mark class, a joiner became
+ * a space inside the word, and once marks were kept the two spellings keyed
+ * apart: one person, two cast entries.
+ */
+function dropJoiners(text: string): string {
+  return isDisabled('roster:drop-joiners') ? text : text.replace(/[\u200C\u200D]/g, '');
 }
 
 /**

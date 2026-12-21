@@ -14,6 +14,28 @@ Fixture *additions* are not listed — only changes to an existing expectation.
 
 ---
 
+## 2026-12-21 — `text-joiner-names` ADDED: a joiner does not make a second person
+
+Review of the entry below: ZWNJ and ZWJ (U+200C, U+200D) are format characters
+(category Cf), not marks, so the roster key still turned them into a space
+inside the word. With marks kept, a name typed with a joiner in one cue and
+without it in the next keyed two ways, where the old key had folded them. The
+key now deletes both before the character class (switch `roster:drop-joiners`),
+and the harness's `normalizeCharacter` deletes them too. The expectation was
+written by hand from the fixture's construction. **No existing file under
+`expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `text-joiner-names` | `roster:drop-joiners` | 2 scenes. One invented foreman whose Devanagari name has a conjunct, typed with ZWNJ after the virama in his first cue and without it in his other two, and VESNA. Casts: the foreman, VESNA / VESNA, the foreman. With the switch off, scene 1 fails on a split |
+
+A name with a joiner is counted by the query in the entry below: its stored key
+moves too.
+
+**The pin.** `RECORDED` moved from `6aa70738…` to `e75c27b9…` with NO version
+bump; the set without the fixture still hashes to `6aa70738…` with the change
+in the tree (no baseline fixture holds a joiner).
+
 ## 2026-12-21 — `text-combining-mark-names` ADDED, the harness counts a split, and THE STORED ROSTER KEY MOVES
 
 Ported from `parser/r3-indic-cues` (b8a83f44, 8c69af00) with its review fixes.

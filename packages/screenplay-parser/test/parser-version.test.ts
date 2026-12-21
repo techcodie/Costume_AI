@@ -264,8 +264,13 @@ describe('parser behaviour is pinned to its version', () => {
      * released to the live site and carries this change; a project parsed
      * by main's 0.7.0 before it compares equal, so the stored keys it moves
      * are counted by the query in test/corpus/CHANGELOG.md, 2026-12-21.
+     *
+     * UPDATED AGAIN 2026-12-21 FOR A CORPUS ADDITION — NO VERSION BUMP.
+     * text-joiner-names joined the baseline (roster:drop-joiners). The set
+     * without it still hashed to 6aa70738…, the value this replaces, with
+     * joiners dropped from the key in the tree: no baseline fixture has one.
      */
-    const RECORDED = '6aa70738ded52be119730bcb67a6cd0628c5819be7fd7623ac3534d06a2e4e03';
+    const RECORDED = 'e75c27b92797af69c180dbf7afe62a867c66587cf672ec895ce6f22c1f465ce0';
     expect(
       hash,
       `PARSER OUTPUT CHANGED.\n\n`

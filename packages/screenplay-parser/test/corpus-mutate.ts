@@ -251,6 +251,12 @@ const DEC19_MUTATIONS: Mutation[] = [
     label: 'roster key: a character name keeps its combining marks and is NFC',
     expectation: 'two people whose names differ only in a vowel sign become one cast member, and a scene loses a speaker',
   },
+  // Added 2026-12-21 after review of roster:keep-marks; guarded by text-joiner-names.
+  {
+    id: 'roster:drop-joiners',
+    label: 'roster key: ZWNJ and ZWJ (U+200C, U+200D) are deleted from a character name',
+    expectation: 'one person whose name is typed with a joiner in one cue and without it in another becomes two cast members',
+  },
 ];
 
 const GATE_MUTATIONS: Mutation[] = [

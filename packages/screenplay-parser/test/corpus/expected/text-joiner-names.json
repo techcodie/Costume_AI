@@ -1,0 +1,44 @@
+{
+  "notes": "One invented foreman whose Devanagari name holds a conjunct, typed with a ZERO WIDTH NON-JOINER after the virama (KA + VIRAMA + U+200C + SSA + AA + LA + UU) in his first cue and without it in his other two, and VESNA. Written 2026-12-21 for roster:drop-joiners, after review of roster:keep-marks. THE TRAP: ZWNJ is a format character (Cf), outside the letter-and-mark class of the roster key, so it became a space inside the word; with marks kept, the two spellings keyed apart and one person became two cast entries. Scene 1 holds both spellings: split, the harness counts the second entry as a false positive because its name folds onto one already counted. Scene 2 holds the spelling without the joiner only, so there a split shows only in the document roster (two entries for one person), which this harness does not score; test/character-name-marks.test.ts asserts the roster. Casts by hand: scene 1 the foreman (first printed with the joiner), VESNA; scene 2 VESNA, the foreman (printed without it). Invented, in the corpus vocabulary. EIGHTHS: not covered - no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    {
+      "displayNumber": null,
+      "slug": "INT. DYE WORKS - DAY",
+      "intExt": "INT",
+      "location": "DYE WORKS",
+      "locationParts": [
+        "DYE WORKS"
+      ],
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "timeOfDayRaw": "DAY",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "क्‌षालू",
+        "VESNA"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. DRYING FIELD - DAY",
+      "intExt": "EXT",
+      "location": "DRYING FIELD",
+      "locationParts": [
+        "DRYING FIELD"
+      ],
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "timeOfDayRaw": "DAY",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "VESNA",
+        "क्षालू"
+      ]
+    }
+  ]
+}

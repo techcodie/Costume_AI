@@ -311,6 +311,9 @@ export function collapseWhitespace(text: string): string {
 export function normalizeCharacter(cue: string): string {
   return cue
     .normalize('NFC')
+    // ZWNJ and ZWJ choose a glyph, not a letter: one name typed with and
+    // without one is one person (the parser's dropJoiners).
+    .replace(/[\u200C\u200D]/g, '')
     .replace(/\([^)]*\)/g, '')
     .replace(/[‘’]/g, "'")
     .toUpperCase()

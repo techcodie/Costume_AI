@@ -120,3 +120,50 @@ describe('what the roster key no longer folds, and what it still does', () => {
     expect(cueIdentity(ZA_PRECOMPOSED)).toBe(cueIdentity(ZA_DECOMPOSED));
   });
 });
+
+/**
+ * A JOINER CHOOSES A GLYPH, NOT A LETTER. ZWNJ and ZWJ (U+200C, U+200D) ask
+ * for an explicit virama, a half form or an eyelash ra; the letters are the
+ * same. Input methods differ in whether they type one, so one person's name
+ * may carry it in one cue and not in the next. Once marks were kept, the
+ * joiner (a format character, not a mark) still became a space inside the
+ * word, and the two spellings keyed apart. Invented strings, by code point.
+ */
+describe('a joiner in a name does not make a second person', () => {
+  // KA + VIRAMA + (ZWNJ) + SSA + AA + LA + UU.
+  const WITH_ZWNJ = '\u0915\u094D\u200C\u0937\u093E\u0932\u0942';
+  const WITHOUT_ZWNJ = '\u0915\u094D\u0937\u093E\u0932\u0942';
+  // RA + VIRAMA + (ZWJ) + YA + AA: the eyelash ra.
+  const WITH_ZWJ = '\u0930\u094D\u200D\u092F\u093E';
+  const WITHOUT_ZWJ = '\u0930\u094D\u092F\u093E';
+
+  it('keys a name with and without ZWNJ or ZWJ alike, with no space inside it', () => {
+    expect(cueIdentity(WITH_ZWNJ)).toBe(cueIdentity(WITHOUT_ZWNJ));
+    expect(cueIdentity(WITH_ZWJ)).toBe(cueIdentity(WITHOUT_ZWJ));
+    expect(cueIdentity(WITH_ZWNJ)).not.toContain(' ');
+  });
+
+  it('one person typed both ways in one scene is one cast member', async () => {
+    const cue = (name: string) => `                      ${name}`;
+    const line = (text: string) => `          ${text}`;
+    const text = [
+      'INT. DYE WORKS - DAY',
+      '',
+      'Vats of indigo. The foreman counts the bolts.',
+      '',
+      cue(WITH_ZWNJ),
+      line('Twelve.'),
+      '',
+      cue('VESNA'),
+      line('Eleven. One is still wet.'),
+      '',
+      cue(WITHOUT_ZWNJ),
+      line('Then twelve tomorrow.'),
+      '',
+    ].join('\n');
+    const result = await parseScreenplay(new TextEncoder().encode(text));
+    expect(result.scenes).toHaveLength(1);
+    expect(result.scenes[0]?.characters.map((c) => c.cue)).toEqual([WITH_ZWNJ, 'VESNA']);
+    expect(result.characters).toHaveLength(2);
+  });
+});
