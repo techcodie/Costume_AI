@@ -245,6 +245,12 @@ const DEC19_MUTATIONS: Mutation[] = [
     label: 'fountain: a [[note]], inline or over several lines, is never printed',
     expectation: 'a slugline inside a multi-line note becomes a scene, and a cue inside it a speaker',
   },
+  // Added 2026-12-19 for Indic cues; guarded by text-combining-mark-names.
+  {
+    id: 'roster:keep-marks',
+    label: 'roster key: a character name keeps its combining marks and is NFC',
+    expectation: 'two people whose names differ only in a vowel sign become one cast member, and a scene loses a speaker',
+  },
 ];
 
 const GATE_MUTATIONS: Mutation[] = [

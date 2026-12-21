@@ -301,13 +301,21 @@ export function collapseWhitespace(text: string): string {
  * An ASCII-only class erases every Devanagari cue in text-scene-keyword.txt to
  * the empty string, silently scoring a whole fixture's characters as matching
  * each other.
+ *
+ * Combining marks are KEPT and the name is NFC, as in the parser's
+ * `normalizeCharacterName`. Written out here rather than imported: with the
+ * parser's function as the oracle, mutating it out would blind the scoring in
+ * the same stroke, and two Indic names differing only in a vowel sign would
+ * still score as one.
  */
 export function normalizeCharacter(cue: string): string {
   return cue
+    .normalize('NFC')
     .replace(/\([^)]*\)/g, '')
     .replace(/[‘’]/g, "'")
     .toUpperCase()
-    .replace(/[^\p{L}\p{N}' ]+/gu, ' ')
+    .normalize('NFC')
+    .replace(/[^\p{L}\p{M}\p{N}' ]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -645,7 +653,11 @@ export function scoreResult(
     let tp = 0;
     for (const c of want) if (have.has(c)) tp += 1;
     const fn = want.size - tp;
-    const fp = have.size - tp;
+    // One person the parser split in two inside this scene folds back into ONE
+    // name in `have`, and would score as a hit. Each fold is a cast entry the
+    // scene does not have: a false positive.
+    const folded = got.characters.length - have.size;
+    const fp = have.size - tp + folded;
     charParts.push(prf(tp, fp, fn));
     if (fn > 0 || fp > 0) {
       const missing = [...want].filter((c) => !have.has(c));
@@ -653,7 +665,9 @@ export function scoreResult(
       mismatches.push({
         kind: 'character',
         key,
-        detail: `missing [${missing.join(', ')}] extra [${extra.join(', ')}]`,
+        detail:
+          `missing [${missing.join(', ')}] extra [${extra.join(', ')}]`
+          + (folded > 0 ? ` split: ${folded} cast entr${folded === 1 ? 'y folds' : 'ies fold'} onto a name already counted` : ''),
       });
     }
   }

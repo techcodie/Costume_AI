@@ -253,8 +253,19 @@ describe('parser behaviour is pinned to its version', () => {
      * characters.normalized — could move with this hash standing still. The
      * parser is the one that hashed to cf350777…, the value this replaces;
      * no source file changed in the same commit.
+     *
+     * UPDATED 2026-12-21 FOR A REAL CHANGE TO THE ROSTER KEY, AND THE VERSION
+     * DID NOT MOVE. A character's key keeps its combining marks and is NFC
+     * (normalizeCharacterName). Two things moved the hash, measured apart:
+     * text-combining-mark-names joined the baseline, and with it out of the
+     * set the hash is 8733d819…, NOT ddca90e3…, the value this replaces —
+     * text-scene-keyword.txt has 2 of its 3 roster keys move. No scene, cue
+     * or page moved. PARSER_VERSION stays 0.7.0 because 0.7.0 has not been
+     * released to the live site and carries this change; a project parsed
+     * by main's 0.7.0 before it compares equal, so the stored keys it moves
+     * are counted by the query in test/corpus/CHANGELOG.md, 2026-12-21.
      */
-    const RECORDED = 'ddca90e378502b2950e228969d42f2b334b89cf92227f8a333237f9c6ecfe02a';
+    const RECORDED = '6aa70738ded52be119730bcb67a6cd0628c5819be7fd7623ac3534d06a2e4e03';
     expect(
       hash,
       `PARSER OUTPUT CHANGED.\n\n`

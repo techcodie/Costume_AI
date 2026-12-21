@@ -6,6 +6,8 @@
  * Devanagari, Urdu, Bengali, Tamil — are outside it.
  */
 
+import { isDisabled } from './mutation.js';
+
 /** Case classification for one line. See PositionedLine.isAllCaps/isCaseless. */
 export interface CaseFlags {
   isAllCaps: boolean;
@@ -40,6 +42,48 @@ export function normalizeName(text: string): string {
     .replace(/[‘’]/g, "'")
     .toUpperCase()
     .replace(/[^\p{L}\p{N}' ]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * The roster key of a CHARACTER NAME: `normalizeName`, except that combining
+ * marks are kept and the result is NFC.
+ *
+ * Unicode rule, not a screenplay one: every Indic script writes its dependent
+ * vowels, its virama and its nukta as combining marks (category M, not L). The
+ * letters-and-numbers class of `normalizeName` turned each of them into a
+ * space, so two names that differ only in a vowel sign — two different people —
+ * keyed alike and became one roster entry, and in a scene where both spoke one
+ * of them left the cast. The same class split ONE person in two when an accent
+ * was typed decomposed (`E` + U+0301) in one cue and precomposed in another;
+ * NFC folds the two spellings onto one key. A Latin cue made only of
+ * unaccented or precomposed capitals keys as before; a decomposed accent, or
+ * one with no precomposed capital (J + U+030C, a stacked dot and acute), now
+ * keys with its mark.
+ *
+ * THE TRADE, made on purpose. Spellings the old key folded together now key
+ * apart: a name with a nukta and the same name without it, candrabindu
+ * against anusvara, any two vowel signs. Whether two such spellings are one
+ * person is alias resolution, which is not mechanical and not this
+ * function's job; folding them here is what made two people one. Canonically
+ * equivalent spellings still fold: U+095B and U+091C U+093C are one key.
+ * Pinned in test/character-name-marks.test.ts.
+ *
+ * Names only. Scene fingerprints keep `normalizeName`: they are stored scene
+ * identities, and changing their hash would orphan everything keyed on them.
+ * The roster key IS stored too (characters.normalized), and for a name with
+ * a mark it moves: test/corpus/CHANGELOG.md, 2026-12-21, has the query that
+ * counts the stored rows this touches.
+ */
+export function normalizeCharacterName(text: string): string {
+  if (isDisabled('roster:keep-marks')) return normalizeName(text);
+  return text
+    .normalize('NFC')
+    .replace(/[‘’]/g, "'")
+    .toUpperCase()
+    .normalize('NFC')
+    .replace(/[^\p{L}\p{M}\p{N}' ]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }

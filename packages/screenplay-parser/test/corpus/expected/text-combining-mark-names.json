@@ -1,0 +1,10 @@
+{
+  "notes": "Two invented sisters whose names differ ONLY in a dependent vowel sign (U+0940 against U+093E), both speaking in one scene; and one corpus name typed with its last letter precomposed (U+0106) in one cue and decomposed (C + U+0301) in another. Written 2026-12-19 for roster:keep-marks. THE TRAP: a character key built from letters and numbers alone turns every combining mark into a space, so the two sisters key alike, become one roster entry, and the scene loses one of its two speakers; and the foreman keys two ways and becomes two people. Both halves fail this fixture when roster:keep-marks is mutated out: scene 1 on the merge (one cast entry where two are expected), scene 2 on the split (the harness counts a cast entry whose name folds onto one already counted as a false positive; test/corpus-split-in-scene.test.ts). test/character-name-marks.test.ts pins the same two cases in vitest. Invented, in the corpus vocabulary. EIGHTHS: not covered - no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    {"displayNumber": null, "slug": "INT. DYE WORKS - DAY", "intExt": "INT", "location": "DYE WORKS", "locationParts": ["DYE WORKS"], "subLocation": null, "timeOfDay": "DAY", "timeOfDayRaw": "DAY", "timeOfDayInherited": false, "omitted": false, "characters": ["पीनू", "पानू"]},
+    {"displayNumber": null, "slug": "EXT. DRYING FIELD - DAY", "intExt": "EXT", "location": "DRYING FIELD", "locationParts": ["DRYING FIELD"], "subLocation": null, "timeOfDay": "DAY", "timeOfDayRaw": "DAY", "timeOfDayInherited": false, "omitted": false, "characters": ["DRAGUTIN MILOSAVLJEVIĆ", "पीनू"]}
+  ]
+}

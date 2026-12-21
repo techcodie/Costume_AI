@@ -14,6 +14,101 @@ Fixture *additions* are not listed — only changes to an existing expectation.
 
 ---
 
+## 2026-12-21 — `text-combining-mark-names` ADDED, the harness counts a split, and THE STORED ROSTER KEY MOVES
+
+Ported from `parser/r3-indic-cues` (b8a83f44, 8c69af00) with its review fixes.
+The expectation was written by hand from the fixture's construction before the
+parser was run on it, and passed as written. Its notes were corrected before
+landing here: they said the corpus could not see one person split in two
+inside a scene, which the harness change below made false. **No existing file
+under `expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `text-combining-mark-names` | `roster:keep-marks` | 2 scenes. Scene 1: two invented sisters whose Devanagari names differ only in one dependent vowel sign (U+0940 / U+093E), both speaking. Scene 2: DRAGUTIN MILOSAVLJEVIĆ with the last letter precomposed (U+0106) in one cue and decomposed (C + U+0301) in another, and the first sister. Casts: the two sisters / DRAGUTIN MILOSAVLJEVIĆ and the first sister |
+
+**The harness.** `normalizeCharacter` keeps combining marks and is NFC, as the
+parser's roster key now is; without that it folded the two sisters into one
+name and could not see the merge it exists to catch. `scoreResult` now counts
+a scene cast entry whose name folds onto one already counted as a false
+positive, so a split inside one scene fails the scene
+(`test/corpus-split-in-scene.test.ts`). No fixture had a fold: the corpus
+stays at `fp 0`.
+
+**THE STORED ROSTER KEY MOVES. No migration ships with this.** The roster key
+(`CharacterRosterEntry.normalized`, `SceneCharacter.normalized`) is now
+`normalizeCharacterName`. The API stores it as `characters.normalized`, the
+`ON CONFLICT (project_id, normalized)` target in `apps/api/src/persist.ts`, and
+copies of it live in `costume_looks.character` and in
+`garment_choices.change_key` (`c:<key>:<scene key>`). For a name with a
+combining mark, a joiner, or a spelling that is not NFC, the new key differs
+from the one stored by every earlier parse, 0.6.x and main's 0.7.0 alike. A
+re-parse or a new draft of such a project then inserts a NEW `characters` row
+instead of refreshing the old one, and the costumes, aliases and photos stay
+on the old row, whose counts are never refreshed again. Spellings the old key
+folded together can now key apart (a nukta, candrabindu against anusvara, a
+vowel sign: see `normalizeCharacterName`), so one old row may become two.
+
+In the corpus baseline, `text-scene-keyword.txt` has 2 of its 3 roster keys
+move. Before deploying this over stored projects, count what it touches. The
+query is read-only; the mark class is every Unicode category-M code point
+(Node 22, Unicode 17, `\p{M}`) in the Latin, Arabic and Indic combining
+blocks, plus ZWNJ and ZWJ (U+200C, U+200D); a mark of any other script is
+not counted. The `\u` escapes reach the regex because
+`standard_conforming_strings` is on, the default; checked on PostgreSQL 16
+against stand-in rows (a vowel sign, a decomposed accent and a joiner counted;
+a plain Latin name, a precomposed accent and a Devanagari name with no vowel
+sign not).
+
+```sql
+-- Read-only. Counts roster rows whose stored key (characters.normalized) moves
+-- under normalizeCharacterName: a row moves when one of the spellings the
+-- parser recorded for it carries a combining mark or a joiner, or is not NFC.
+WITH moved AS (
+  SELECT c.id, c.project_id, count(DISTINCT a.alias) AS spellings
+  FROM characters c
+  JOIN character_aliases a ON a.character_id = c.id AND a.source = 'parser'
+  GROUP BY c.id, c.project_id
+  HAVING bool_or(
+    a.alias ~ ('[' || '\u0300-\u036f\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06dc'
+    || '\u06df-\u06e4\u06e7-\u06e8\u06ea-\u06ed\u0900-\u0903\u093a-\u093c'
+    || '\u093e-\u094f\u0951-\u0957\u0962-\u0963\u0981-\u0983\u09bc'
+    || '\u09be-\u09c4\u09c7-\u09c8\u09cb-\u09cd\u09d7\u09e2-\u09e3\u09fe'
+    || '\u0a01-\u0a03\u0a3c\u0a3e-\u0a42\u0a47-\u0a48\u0a4b-\u0a4d\u0a51'
+    || '\u0a70-\u0a71\u0a75\u0a81-\u0a83\u0abc\u0abe-\u0ac5\u0ac7-\u0ac9'
+    || '\u0acb-\u0acd\u0ae2-\u0ae3\u0afa-\u0aff\u0b01-\u0b03\u0b3c'
+    || '\u0b3e-\u0b44\u0b47-\u0b48\u0b4b-\u0b4d\u0b55-\u0b57\u0b62-\u0b63'
+    || '\u0b82\u0bbe-\u0bc2\u0bc6-\u0bc8\u0bca-\u0bcd\u0bd7\u0c00-\u0c04'
+    || '\u0c3c\u0c3e-\u0c44\u0c46-\u0c48\u0c4a-\u0c4d\u0c55-\u0c56'
+    || '\u0c62-\u0c63\u0c81-\u0c83\u0cbc\u0cbe-\u0cc4\u0cc6-\u0cc8'
+    || '\u0cca-\u0ccd\u0cd5-\u0cd6\u0ce2-\u0ce3\u0cf3\u0d00-\u0d03'
+    || '\u0d3b-\u0d3c\u0d3e-\u0d44\u0d46-\u0d48\u0d4a-\u0d4d\u0d57'
+    || '\u0d62-\u0d63\u0d81-\u0d83\u0dca\u0dcf-\u0dd4\u0dd6\u0dd8-\u0ddf'
+    || '\u0df2-\u0df3\u1ab0-\u1add\u1ae0-\u1aeb\u1cd0-\u1cd2\u1cd4-\u1ce8'
+    || '\u1ced\u1cf4\u1cf7-\u1cf9\u1dc0-\u1dff\u20d0-\u20f0\ua8e0-\ua8f1'
+    || '\ua8ff\ufe20-\ufe2f\u200c-\u200d' || ']')
+    OR NOT (a.alias IS NFC NORMALIZED)
+  )
+)
+SELECT count(*)                              AS characters_whose_key_moves,
+       count(*) FILTER (WHERE spellings > 1) AS of_them_with_two_or_more_spellings,
+       count(DISTINCT project_id)            AS projects
+FROM moved;
+```
+
+`characters_whose_key_moves` 0 means nothing stored moves. Otherwise re-key
+those rows (`normalizeCharacterName` over the row's parser aliases) before the
+deploy; `of_them_with_two_or_more_spellings` is the upper bound on rows whose
+spellings may now key apart, and each of those is counted and decided, never
+merged or split silently.
+
+**The pin.** The shape in `parser-version.test.ts` now hashes every roster key
+(the commit before this one). `RECORDED` moved from `ddca90e3…` to `6aa70738…`
+with NO version bump, for two reasons measured apart: the fixture joined the
+baseline, and with it out of the set the hash is `8733d819…`, not `ddca90e3…`,
+because `text-scene-keyword.txt`'s keys moved. No scene, cue or page moved.
+0.7.0 has not been released to the live site and carries this change.
+
 ## 2026-12-19 — `fountain-notes` ADDED (invented scenes)
 
 Same decision, same method: the expectation was written by hand from the
