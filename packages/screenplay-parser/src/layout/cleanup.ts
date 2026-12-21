@@ -1,5 +1,7 @@
 import type { ClassifiedLine } from '../types.js';
 import { isDisabled } from '../mutation.js';
+import { RE_NUMBERED as RE_NUMBERED_HEADING } from '../rules/slugNumbered.js';
+import { collapseWhitespace, computeCaseFlags } from '../text-utils.js';
 
 /**
  * Page furniture detection, by GEOMETRY AND REPETITION rather than by content.
@@ -43,8 +45,7 @@ const RE_CONTINUED_HEAD = /^\(?CONTINUED\)?:?$/i;
  * scene prints that scene's locked number in the margins and CONTINUED:
  * between them — `41    CONTINUED:    41`, or `41    CONTINUED: (2)    41` on a
  * later page of the same scene — and a left-margin-only script prints the
- * left number alone. The number shape is the numbered-heading rule's
- * (slugNumbered.ts), so every line that rule could read as a scene is seen.
+ * left number alone.
  *
  * Content, not repetition. The repetition key masks digits but not a scene
  * letter, so `41 CONTINUED:` and `43A CONTINUED:` are two keys seen once
@@ -52,26 +53,94 @@ const RE_CONTINUED_HEAD = /^\(?CONTINUED\)?:?$/i;
  * heading instead, the line was a second scene 41 located at "CONTINUED:",
  * holding the speeches of the scene it continues.
  *
- * The premise tested is the one that matters: between the numbers there is
- * the marker and nothing else, so no location is lost. Where both margins
- * print a number they must agree, as on a heading numbered in both margins.
+ * The line is split by the numbered-heading rule's own pattern
+ * (slugNumbered.ts, RE_NUMBERED), so the numbers are the ones that rule would
+ * read. What sits between them must be this marker and nothing else — so no
+ * location is lost — in the shapes this matches: `CONTINUED`, `CONTINUED:`,
+ * `(CONTINUED)`, a count after the colon (`CONTINUED: (2)`) or before it
+ * (`CONTINUED (2):`), and a right-hand number printed with a period
+ * (`12.  CONTINUED:  12.`), which RE_NUMBERED leaves in the body. Upper case
+ * only: the heading rule reads only an all-caps body, and a lower-case
+ * `12 continued` is somebody's sentence.
  */
-const RE_NUMBERED_CONTINUED_HEAD =
-  /^(\d{1,3}[A-Z]?)[.)]?\s+\(?CONTINUED\)?:?(?:\s*\(\d{1,3}\))?(?:\s+(\d{1,3}[A-Z]?))?$/;
+const RE_CONTINUED_BODY =
+  /^\(?CONTINUED\)?(?:\s*\(\d{1,3}\)\s*:?|:?(?:\s*\(\d{1,3}\))?)(?:\s+(\d{1,3}[A-Z]?)[.)])?$/;
 
-function isNumberedContinuedHead(text: string): boolean {
-  if (isDisabled('cleanup:numbered-continued')) return false;
-  const match = RE_NUMBERED_CONTINUED_HEAD.exec(text.trim());
-  if (!match) return false;
-  // Case-sensitive on purpose: the heading rule reads only an all-caps body,
-  // and a lower-case `12 continued` is somebody's sentence.
-  const right = match[2];
-  return right === undefined || right === match[1];
+/**
+ * The printed numbers of a numbered CONTINUED head, or null when the line is
+ * not one. `right` is null when only the left margin carries a number.
+ */
+function continuedHeadNumbers(text: string): { left: string; right: string | null } | null {
+  const match = RE_NUMBERED_HEADING.exec(collapseWhitespace(text));
+  if (!match) return null;
+  const body = RE_CONTINUED_BODY.exec((match[2] ?? '').trim());
+  if (!body) return null;
+  return { left: match[1] ?? '', right: match[3] ?? body[1] ?? null };
 }
 
-/** A CONTINUED: page head, bare or carrying its scene's number. */
-const isContinuedHead = (text: string): boolean =>
-  RE_CONTINUED_HEAD.test(text) || isNumberedContinuedHead(text);
+/**
+ * The scene number a line OPENS, read by content before any rule has run: a
+ * numbered heading (`47A  INT. HARBOUR OFFICE - NIGHT  47A`, `42 OMITTED`)
+ * under the numbered-heading rule's own content guards — a body of three or
+ * more all-caps or caseless characters, and agreeing numbers where both
+ * margins print one. A CONTINUED head opens nothing by itself.
+ *
+ * NOT a number a PDF lifted out of the margins. That map also holds a page
+ * number set on the same baseline as a revision header (`PINK REVISION` with
+ * `22` hard right), and read as a scene number it closed the scene the next
+ * page continued. Where a PDF lifts a heading's numbers it lifts its
+ * continued head's numbers too, and the bare `CONTINUED:` left behind is
+ * furniture by RE_CONTINUED_HEAD without any number to compare.
+ */
+function openedSceneNumber(text: string): string | null {
+  if (RE_CONTINUED_HEAD.test(text) || continuedHeadNumbers(text) !== null) return null;
+  const match = RE_NUMBERED_HEADING.exec(collapseWhitespace(text));
+  if (!match) return null;
+  const left = match[1] ?? '';
+  const body = (match[2] ?? '').trim();
+  const right = match[3];
+  if (body.length < 3 || (right !== undefined && right !== left)) return null;
+  const flags = computeCaseFlags(body);
+  return flags.isAllCaps || flags.isCaseless ? left : null;
+}
+
+/**
+ * Every numbered CONTINUED head that continues THE SCENE ALREADY OPEN: its
+ * number equals the number of the last numbered heading above it, and where
+ * both margins print one they agree. Walked in document order, once, because
+ * the premise is about what came before the line, not about the line.
+ *
+ * A head whose number differs is NOT furniture. It is a page of another
+ * scene — a revised page set, or sides that open in the middle of scene 47A
+ * — and the number it carries is the only identity that scene has on this
+ * page. Left alone, the numbered-heading rule reads it as that scene, which
+ * is what happened before this rule existed; dropping it would hand that
+ * scene's speeches to the previous scene without a word. Such a head then
+ * opens its scene, so the next page's head of the same number continues it.
+ *
+ * NOT CLOSED: the repetition rule below does not consult this. A head of
+ * another scene that recurs at the same page slot often enough (two of three
+ * pages, say) is still removed as a running line, as it was before this rule.
+ */
+function continuedHeadsOfOpenScene(lines: ClassifiedLine[]): Set<ClassifiedLine> {
+  const heads = new Set<ClassifiedLine>();
+  if (isDisabled('cleanup:numbered-continued')) return heads;
+  let open: string | null = null;
+  for (const line of lines) {
+    const head = continuedHeadNumbers(line.text);
+    if (head === null) {
+      open = openedSceneNumber(line.text) ?? open;
+      continue;
+    }
+    const agrees = head.right === null || head.right === head.left;
+    if (agrees && open !== null && head.left === open) {
+      heads.add(line);
+    } else if (agrees) {
+      open = head.left;
+    }
+  }
+  return heads;
+}
 
 const RE_MORE = /^\(\s*MORE\s*\)$/i;
 const RE_CONTD_CUE = /\(\s*CONT'?D\s*\)\s*$/i;
@@ -108,6 +177,10 @@ export function markPageFurniture(
   options: { hasFormFeeds: boolean },
 ): CleanupResult {
   const printedPageNumbers = new Map<number, string>();
+  const continuedHeads = continuedHeadsOfOpenScene(lines);
+  /** A CONTINUED: page head, bare or carrying the open scene's number. */
+  const isContinuedHead = (line: ClassifiedLine): boolean =>
+    RE_CONTINUED_HEAD.test(line.text) || continuedHeads.has(line);
 
   // --- printed page numbers -------------------------------------------------
   // HARVESTING the printed number and ASSIGNING physical pages are two
@@ -244,7 +317,7 @@ export function markPageFurniture(
     };
     const furnitureByContent = (line: ClassifiedLine): boolean =>
       (!isDisabled('cleanup:page-numbers') && isPageNumberLine(line)) ||
-      isContinuedHead(line.text);
+      isContinuedHead(line);
 
     // FURNITURE SITS BETWEEN THE TEXT BLOCK AND THE EDGE OF THE PAPER. A header
     // is printed above the first line of the text block and a footer below the
@@ -294,7 +367,7 @@ export function markPageFurniture(
         markFurniture(line, 'page-number');
         return;
       }
-      if (isContinuedHead(line.text)) {
+      if (isContinuedHead(line)) {
         markFurniture(line, 'continued-marker');
       }
     });
