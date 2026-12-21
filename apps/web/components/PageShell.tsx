@@ -117,7 +117,7 @@ import { NextStepBar } from './NextStep';
 import { areaIcon } from '../lib/area-icons';
 import type { CareState } from '../lib/care';
 import { readCareState } from '../lib/care-server';
-import { helpFor } from '../lib/help';
+import { helpFor, panelHelpFor } from '../lib/help';
 import { navItem, nextOnPath, PATH_LABEL, sidebarKeyFor, studentPageName, type NavCounts } from '../lib/nav';
 import { ROLE_MENUS, ROLE_SIDEBARS, currentSidebarKey, guestMayOpen, isGuest, litRoleItem, menuFor, sidebarFor, visibleNavKeys } from '../lib/role-nav';
 import { ROLES } from '../lib/roles';
@@ -436,7 +436,7 @@ export async function PageShell({
       </StudioShell>
       <CommandPalette persona={persona} />
       {/* The page's Help, opened from his Support panel's "Help centre" (his bar has no Help button of its own). */}
-      <HelpButton page={active} trigger="event" />
+      <HelpButton page={active} help={panelHelpFor(active)} trigger="event" />
       <StudioTraining />
       <VisitRecorder />
       <ToastHost />

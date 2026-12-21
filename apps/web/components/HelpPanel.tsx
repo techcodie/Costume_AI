@@ -22,8 +22,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-import { term } from '../lib/glossary';
-import { helpFor } from '../lib/help';
+import type { PanelHelp } from '../lib/help';
 import { sidebarKeyFor } from '../lib/nav';
 import { setGuideHidden } from '../lib/themes';
 import { MeasurementGlossary } from './MeasurementGlossary';
@@ -35,8 +34,11 @@ export const START_TOUR_EVENT = 'tour:start';
 export const OPEN_HELP_EVENT = 'help:open';
 export const CHECKLIST_HIDDEN_KEY = 'costumeai.checklist.hidden';
 
-export function HelpButton({ page, compact = false, trigger = 'button' }: {
+export function HelpButton({ page, help, compact = false, trigger = 'button' }: {
   page: string;
+  /** This page's help with its words looked up (lib/help.ts `panelHelpFor`), read where the page is drawn, so the
+   *  browser is sent this page's help rather than every page's. None: no Help. */
+  help: PanelHelp | undefined;
   /** The Menu bar draws Help as an icon button; its name stays "Help". */
   compact?: boolean;
   /** 'event': no button of its own; OPEN_HELP_EVENT opens it, and focus goes back to whatever opened it. */
@@ -55,7 +57,6 @@ export function HelpButton({ page, compact = false, trigger = 'button' }: {
     return () => window.removeEventListener(OPEN_HELP_EVENT, onOpen);
   }, [trigger]);
   const panel = useRef<HTMLDivElement>(null);
-  const help = helpFor(page);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -68,7 +69,7 @@ export function HelpButton({ page, compact = false, trigger = 'button' }: {
   }, [open]);
 
   if (help === undefined) return null;
-  const terms = help.terms.map((k) => term(k)).filter((t) => t !== undefined);
+  const terms = help.terms;
 
   const close = (): void => { setOpen(false); (button.current ?? opener.current)?.focus(); };
 

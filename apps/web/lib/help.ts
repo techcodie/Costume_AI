@@ -13,6 +13,7 @@
  * ran it. Nothing here says a breakdown, a count or a budget is AI-made,
  * because none of them is.
  */
+import { term, type Term } from './glossary';
 
 export interface PageHelp {
   /** One line under the title: what the page is for. */
@@ -696,4 +697,20 @@ export const HELP: Record<string, PageHelp> = {
 
 export function helpFor(key: string): PageHelp | undefined {
   return HELP[key];
+}
+
+/**
+ * What the Help panel shows for one page: its words already looked up. Read on the server (PageShell) and handed to
+ * the panel, so a page's browser receives its own help and nothing of the other pages'.
+ */
+export interface PanelHelp {
+  about: string;
+  steps: readonly string[];
+  terms: readonly Term[];
+}
+
+export function panelHelpFor(key: string): PanelHelp | undefined {
+  const help = HELP[key];
+  if (help === undefined) return undefined;
+  return { about: help.about, steps: help.steps, terms: help.terms.map((k) => term(k)).filter((t) => t !== undefined) };
 }
