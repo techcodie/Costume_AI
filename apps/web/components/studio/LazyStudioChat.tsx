@@ -20,29 +20,13 @@ import { useEffect, useRef, useState, type ComponentProps, type ComponentType } 
 
 import { HELPER_ASK_EVENT } from '../../lib/actions';
 import { STUDIO_CHAT_EVENT } from '../../lib/studio-chat-event';
+import { afterLoadWhenIdle } from '../../lib/when-idle';
 import type { StudioChat } from './StudioChat';
 
 type ChatProps = ComponentProps<typeof StudioChat>;
 
 /** Kept for the page's lifetime, so a frame drawn again after a navigation shows the corner at once. */
 let fetched: ComponentType<ChatProps> | null = null;
-
-/** Runs `go` after the page's load event, when the browser is next idle; returns a cancel. */
-function afterLoadWhenIdle(go: () => void): () => void {
-  let idle: number | null = null;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const schedule = (): void => {
-    if (typeof window.requestIdleCallback === 'function') idle = window.requestIdleCallback(go, { timeout: 4000 });
-    else timer = setTimeout(go, 1500);
-  };
-  if (document.readyState === 'complete') schedule();
-  else window.addEventListener('load', schedule, { once: true });
-  return () => {
-    window.removeEventListener('load', schedule);
-    if (idle !== null) window.cancelIdleCallback(idle);
-    if (timer !== null) clearTimeout(timer);
-  };
-}
 
 export function LazyStudioChat(props: ChatProps) {
   const [Chat, setChat] = useState<ComponentType<ChatProps> | null>(() => fetched);

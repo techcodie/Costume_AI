@@ -23,7 +23,7 @@ import { useRef, useState } from 'react';
 import type { NavCounts } from '../../lib/nav';
 import { STUDIO_TAGS, type StudioGroup, type StudioTypeCard } from '../../lib/studio';
 import { W, useWordOf } from '../site/Words';
-import { Arr } from './StudioPanels';
+import { Arr } from './StudioMenuPanel';
 import { StudioIcon } from './StudioIcon';
 
 const COUNT_WORD: Readonly<Record<keyof NavCounts, string>> = {
