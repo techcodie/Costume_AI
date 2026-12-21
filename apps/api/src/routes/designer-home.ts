@@ -20,6 +20,7 @@ import type { FastifyInstance } from 'fastify';
 import type { OrgRouteWrapper } from '../app.js';
 import { UUID, projectIdOf, registerLibrary, unknownFields, type LibrarySpec } from '../library.js';
 import type { Storage } from '../storage.js';
+import { leftBehind } from '../cast/in-script.js';
 
 const PROJECT_REF = { kind: 'ref', table: 'projects', noun: 'production' } as const;
 
@@ -153,7 +154,7 @@ export function registerDesignerHome(app: FastifyInstance, orgRoute: OrgRouteWra
         (select count(*) from material_requests where status = 'open')::text as open_requests,
         (select count(*) from shipments where status = 'in_transit')::text as shipments_in_transit,
         (select count(*) from projects where archived_at is null)::text as productions,
-        (select count(*) from characters)::text as characters,
+        (select count(*) from characters c where not ${leftBehind(tx)})::text as characters,
         (select count(*) from purchase_orders where status in ('sent','accepted','in_progress','ready'))::text as open_orders,
         (select count(*) from purchase_orders where status in ('sent','accepted','in_progress','ready')
            and due_on < current_date)::text as overdue_orders`;

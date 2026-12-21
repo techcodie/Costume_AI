@@ -152,6 +152,7 @@ describe('GET /v1/nav-counts', () => {
       projects: 2, // Alpha One, Alpha Two
       scripts: 1, // one script in Alpha One
       characters: 3, // Alpha One's three; Alpha Two's one is another production
+      charactersCurrent: 3, // Alpha One has no scene, so no reading leaves any of its rows behind
       houses: 1, // Old House is retired
       vendors: 2, // Gone is retired
       moodboards: 0,

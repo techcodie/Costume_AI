@@ -105,6 +105,38 @@
   }
   .sv-root .sv-mrow .sv-cluster::after { content: ""; flex: 0 0 40px; }
 }
+/*
+ * …AND SAYS WHICH WAY. A fade alone was too faint to read as "there is more" (the client, 22 December 2026): the row
+ * now knows which of its edges has more (MenuRowMore.tsx sets `data-more` on the <nav>), fades exactly those edges,
+ * and puts a round arrow over each one that scrolls the row along. Where the row fits, neither is drawn.
+ */
+.sv-mrow-more { display: none; }
+@media (max-width: 1279px) {
+  .sv-mrow-more { display: contents; }
+  .sv-root .sv-mrow[data-more='none'] .sv-cl { -webkit-mask-image: none; mask-image: none; }
+  .sv-root .sv-mrow[data-more='start'] .sv-cl {
+    -webkit-mask-image: linear-gradient(to right, transparent 8px, #000 48px);
+    mask-image: linear-gradient(to right, transparent 8px, #000 48px);
+  }
+  .sv-root .sv-mrow[data-more='both'] .sv-cl {
+    -webkit-mask-image: linear-gradient(to right, transparent 8px, #000 48px, #000 calc(100% - 48px), transparent calc(100% - 8px));
+    mask-image: linear-gradient(to right, transparent 8px, #000 48px, #000 calc(100% - 48px), transparent calc(100% - 8px));
+  }
+  .sv-root .sv-mrow[data-more='end'] .sv-cl {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent calc(100% - 8px));
+    mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent calc(100% - 8px));
+  }
+  .sv-mrow-go {
+    position: absolute; top: 50%; z-index: 2; transform: translateY(-50%);
+    display: grid; place-items: center; width: 30px; height: 30px; padding: 0 0 2px;
+    border: 1px solid rgba(27, 24, 56, .22); border-radius: 50%; background: #fff; color: #1b1838;
+    font: 700 20px/1 var(--sv-fb, system-ui); box-shadow: 0 2px 8px -2px rgba(27, 24, 56, .35); cursor: pointer;
+  }
+  .sv-mrow-go[hidden] { display: none; }
+  .sv-mrow-go.is-start { left: 4px; }
+  .sv-mrow-go.is-end { right: 4px; }
+  .sv-mrow-go:hover { background: #f4f1ff; }
+}
 @media (max-width: 1139px) {
   .sv-root .sv-tb .sv-tbr {
     -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent);
@@ -510,6 +542,24 @@ html[data-studio-side="off"] .sv-stage:not(.sv-sb-on):not(.sv-sb-off) .sv-tb .sv
  * words stay in the button, hidden from sight only, so its accessible name is
  * unchanged.
  */
+/*
+ * …AND STEPS ASIDE WHILE A PAGE IS READ DOWNWARDS. On a phone the round button still stood over whatever the page
+ * had at its corner — "Check continuity" in Scene Studio, the Families link on Sizes & Measurements. While the page
+ * scrolls down it slides off the right edge (ChatCornerAside.tsx sets `data-chat-aside` on <html>); it is back as soon
+ * as the page scrolls up or reaches its top or its foot, and whenever it has keyboard focus. An open chat never
+ * moves. Under reduced motion it fades instead of sliding. Only its place changes here, never its words.
+ */
+@media (max-width: 767px) {
+  .sv-root .sv-chat { right: 12px; bottom: 12px; }
+  .sv-root .sv-chat:not(.sv-open) .sv-clau { transition: transform .24s ease, opacity .24s ease; }
+  html[data-chat-aside] .sv-root .sv-chat:not(.sv-open) .sv-clau:not(:focus-visible) {
+    transform: translateX(calc(100% + 24px)); pointer-events: none;
+  }
+}
+@media (max-width: 767px) and (prefers-reduced-motion: reduce) {
+  .sv-root .sv-chat:not(.sv-open) .sv-clau { transition: opacity .12s linear; }
+  html[data-chat-aside] .sv-root .sv-chat:not(.sv-open) .sv-clau:not(:focus-visible) { transform: none; opacity: 0; }
+}
 @media (max-width: 767px) {
   .sv-clau { padding: 7px; gap: 0; }
   .sv-clau > span:last-child {

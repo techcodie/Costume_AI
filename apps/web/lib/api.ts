@@ -651,6 +651,38 @@ export interface Character {
   costumeCount: number;
   /** A boolean, not the numbers: the roster only asks whether anyone was measured. */
   hasMeasurements: boolean;
+  /**
+   * The production's scripts that name this character as they read now, with how many of each one's scenes print
+   * the cue (apps/api/src/cast/in-script.ts). Empty for a name no script prints now.
+   */
+  inScripts: InScript[];
+  /**
+   * LEFT BEHIND: the production has a reading and no script of it names this row — a name only an earlier reading
+   * put in the cast. The row is kept, with whatever a person recorded on it, and is not counted among the people.
+   */
+  leftBehind: boolean;
+}
+
+/** One script that names a character as it reads now, and in how many of its scenes. */
+export interface InScript { scriptId: string; scenes: number }
+
+/**
+ * Where a roster row stands against the script as it reads now: NAMED by a script, LEFT BEHIND by a re-read, or
+ * UNREAD — the production has no reading to say either. One production's rows are all named-or-left-behind, or all
+ * unread, never a mix (apps/api/src/cast/in-script.ts).
+ */
+export type Standing = 'named' | 'left-behind' | 'unread';
+
+export function standingOf(c: Pick<Character, 'inScripts' | 'leftBehind'>): Standing {
+  return c.leftBehind ? 'left-behind' : c.inScripts.length > 0 ? 'named' : 'unread';
+}
+
+/** What every surface says, in place of a scene count, for a LEFT BEHIND row (components/EarlierReading.tsx). */
+export const EARLIER_ONLY = 'only in an earlier reading';
+
+/** Is this row one of the production's people — every row but a name only an earlier reading printed? */
+export function countedAsCast(c: Pick<Character, 'leftBehind'>): boolean {
+  return !c.leftBehind;
 }
 
 /** Where a character appears, with the presence flag from the join row. */

@@ -38,6 +38,7 @@ import type { HeadingCorrection } from '../breakdown/types.js';
 import { loadBreakdown } from '../scene-dto.js';
 import { sketchOf } from '../look-sketch.js';
 import { recordActivity } from '../activity.js';
+import { leftBehind } from '../cast/in-script.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROLES = ['designer', 'assistant', 'director', 'producer', 'cast', 'crew', 'production_house'] as const;
@@ -272,7 +273,7 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
     const ids = projects.map((p) => p.id);
     const costumes = ids.length === 0 ? [] : await tx<{ id: string; project_id: string }[]>`select id, project_id from costumes where project_id = any(${ids}::uuid[])`;
     const reviews = await reviewsFor(tx, costumes.map((c) => c.id));
-    const [chars] = ids.length === 0 ? [{ n: 0 }] : await tx<{ n: number }[]>`select count(*)::int as n from characters where project_id = any(${ids}::uuid[])`;
+    const [chars] = ids.length === 0 ? [{ n: 0 }] : await tx<{ n: number }[]>`select count(*)::int as n from characters c where c.project_id = any(${ids}::uuid[]) and not ${leftBehind(tx)}`;
     const statuses = costumes.map((c) => statusOf(reviews.get(c.id)?.rounds ?? []));
     // A draft is the designer's own until it is sent (as routes/portal-house.ts): the house reads a sent or decided proposal only.
     const proposals = ids.length === 0 ? [] : await tx<{ project_id: string; status: string }[]>`

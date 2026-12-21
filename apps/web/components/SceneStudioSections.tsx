@@ -27,8 +27,10 @@
  *
  * ── A COUNT ONLY WHERE A REAL FIGURE IS CHEAP ──
  *
- * Characters and Sizes carry the production's character count: the sidebar's
- * own figure, and the number of cards each of those pages lists. Tailors does
+ * Characters and Sizes carry the production's count of characters: every one
+ * but a name only an earlier reading of a script printed — the figure Sizes &
+ * Measurements gives, and the bar of figures above gives for one script.
+ * Tailors does
  * not — its page counts the workshops this production's requests went to, a
  * figure no cheap read gives — and the design's 3 / 4 / 3 are sample numbers.
  * A count that could not be read is not drawn at all, never drawn as 0.

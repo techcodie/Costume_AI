@@ -25,13 +25,17 @@ import type { ShownScript } from './ScriptCrumb';
 import type { NavCounts } from '../lib/nav';
 import { apiFetch, readSession } from '../lib/proxy';
 
-/** The production's character count. Null when it could not be read: then no count is drawn, never a 0. */
+/**
+ * The production's count of people (`charactersCurrent`), the number Sizes & Measurements counts — not every row,
+ * which keeps the names only an earlier reading printed. Null when it could not be read: then no count is drawn,
+ * never a 0.
+ */
 async function characterCount(projectId: string): Promise<number | null> {
   const session = await readSession();
   if (session === null) return null;
   try {
     const read = await apiFetch<{ counts?: NavCounts }>(session, `/v1/nav-counts?projectId=${encodeURIComponent(projectId)}`);
-    return read.ok ? read.body.counts?.characters ?? null : null;
+    return read.ok ? read.body.counts?.charactersCurrent ?? null : null;
   } catch {
     return null;
   }

@@ -25,7 +25,7 @@ import { SizesHeader } from '../../components/SizesTabs';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import type { RecordedGender } from '../../lib/body-view';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
-import type { Character, CharacterMeasurements } from '../../lib/api';
+import { countedAsCast, standingOf, type Character, type CharacterMeasurements } from '../../lib/api';
 import { readHeightBand, type Directory } from '../../lib/sizes';
 
 export const dynamic = 'force-dynamic';
@@ -106,6 +106,7 @@ async function load(): Promise<{
         measurements: byCharacter.get(c.id) ?? null,
         actor: actorBy.get(c.id) ?? null,
         gender: genderBy.get(c.id) ?? null,
+        standing: standingOf(c),
       })),
       castingKnown: directory.ok,
       unreachable: false,
@@ -133,7 +134,9 @@ export default async function MeasurementsPage({
   const [session, { roster, rows, castingKnown, unreachable, families, savedActors }, params] = await Promise.all([
     readSession(), load(), searchParams,
   ]);
-  const counts = { characters: roster?.characters.length ?? null, families };
+  /* The tab's count is the count of people (lib/api.ts `countedAsCast`): a name only an earlier reading printed is
+     listed on this page, marked, and not counted as one of them. */
+  const counts = { characters: roster === null ? null : roster.characters.filter(countedAsCast).length, families };
   const heightBand = readHeightBand(params.height, params.unit);
 
   return (

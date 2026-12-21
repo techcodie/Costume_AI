@@ -9,7 +9,7 @@
  */
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 
 import { COLOR } from '../lib/tokens';
 import type { ParseProfile, ParseWarning } from '../lib/api';
@@ -43,7 +43,9 @@ export function ProfileStrip({
    * With it, and a confident parse with no close call, the strip folds to one
    * plain line with a Details toggle. Without it the strip never folds: a
    * warning, a low confidence or a close call is never folded, softened or
-   * hidden, which is what this component's header exists to guarantee.
+   * hidden, which is what this component's header exists to guarantee. (The
+   * warning strip below opens on a one-line count with its details one click
+   * away — the count, the warning mark and the warning edge are always shown.)
    */
   allClear?: boolean;
   /**
@@ -188,6 +190,15 @@ export function ProfileStrip({
 /**
  * The warning strip. Sits between the contact-sheet bar and the cards.
  *
+ * ── ONE LINE FIRST, EVERY WARNING ONE CLICK AWAY ──
+ *
+ * It used to open with every warning's full paragraph, in the warning ink, straight under the tabs: a block of
+ * alarm above the work, on most real scripts. Every word of it was true and is kept. What changed is the order: the
+ * strip now says, in one line, THAT the reading has things to check and HOW MANY, with the warning mark and the
+ * warning edge — so a weak reading still never looks like a confident one — and "Show details" (a real button,
+ * `aria-expanded`, controlling the list) opens the warnings themselves, each in the parser's own copy. When the
+ * reading found no scenes at all the list starts open: there the warnings ARE the page.
+ *
  * ── ONE ENTRY PER CODE, NOT PER OCCURRENCE ──
  *
  * A script with ten bare LATERs used to render the same sentence ten times.
@@ -200,7 +211,13 @@ export function ProfileStrip({
  * message, and that list is one disclosure away rather than repeated prose. A
  * count you cannot decompose is a different failure from the one being fixed.
  */
-export function WarningStrip({ warnings }: { warnings: ParseWarning[] }): React.ReactElement | null {
+export function WarningStrip({ warnings, startOpen = false }: {
+  warnings: ParseWarning[];
+  /** Open the list from the start — for a reading with nothing else on the page. */
+  startOpen?: boolean;
+}): React.ReactElement | null {
+  const [open, setOpen] = useState(startOpen);
+  const listId = useId();
   const shown = warnings.filter((w) => w.severity !== 'info');
   if (shown.length === 0) return null;
 
@@ -212,11 +229,25 @@ export function WarningStrip({ warnings }: { warnings: ParseWarning[] }): React.
     if (bucket === undefined) groups.set(w.code, [w]);
     else bucket.push(w);
   }
+  const things = groups.size;
 
   return (
-    <div className="warning-strip" data-testid="warning-strip" role="status">
+    <div className="warning-strip warning-strip--summary" data-testid="warning-strip" data-open={open ? 'true' : 'false'}>
       <span className="warning-strip__mark" aria-hidden="true">▲</span>
       <div className="warning-strip__body">
+        <div className="warning-strip__head">
+          {/* The live region is the one line, so a new reading's warnings are announced as their count, and opening
+              the list is not announced as a change. */}
+          <p className="warning-strip__summary" data-testid="warning-summary" role="status">
+            <b data-testid="warning-things">{things}</b> {things === 1 ? 'thing' : 'things'} to check about how this
+            script was read, before you schedule from it.
+          </p>
+          <button type="button" className="warning-strip__toggle" aria-expanded={open} aria-controls={listId}
+            onClick={() => setOpen(!open)} data-testid="warning-toggle">
+            {open ? 'Hide details' : 'Show details'}
+          </button>
+        </div>
+        <div className="warning-strip__list" id={listId} hidden={!open} data-testid="warning-list">
         {[...groups.entries()].map(([code, group]) => {
           const first = group[0];
           if (first === undefined) return null;
@@ -259,6 +290,7 @@ export function WarningStrip({ warnings }: { warnings: ParseWarning[] }): React.
             </div>
           );
         })}
+        </div>
       </div>
     </div>
   );
