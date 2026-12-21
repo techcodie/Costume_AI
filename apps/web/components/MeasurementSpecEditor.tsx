@@ -83,6 +83,10 @@ import { BodySimulationPanel, type AddGarmentRequest } from './BodySimulationPan
 import { ActorBodySimulator } from './ActorBodySimulator';
 import { WARP_REGIONS } from '../lib/body-warp';
 import { mergeReference, type WarpReference } from '../lib/body-photo';
+import {
+  closestStandIn, standInBands, standInById, standInKind, standInMeasured, standInName, standInSrc, standInsOf,
+  standInWarpBands, BUILD_LABEL, KIND_LABEL, STAND_IN_WHY, type StandInBasis,
+} from '../lib/stand-ins';
 import { MeasurementCanvas, type PendingStart } from './MeasurementCanvas';
 import { PomPicker } from './PomPicker';
 import { garmentFit, resolveGarments, LEGACY_GARMENT_ID } from '../lib/garment';
@@ -1369,6 +1373,46 @@ export function MeasurementSpecEditor({
    * a glance at the Photo tab would be a preview that quietly stops previewing.
    */
   const [bodyProjection, setBodyProjection] = useState<WarpReference>({});
+
+  /**
+   * ── WHICH STAND-IN PHOTOGRAPH, WHEN THE ACTOR HAS NONE (lib/stand-ins.ts) ──
+   *
+   * Only for a specification marked woman or man; otherwise the mannequin. The
+   * figure is chosen from the BEFORE-picture's measurements, not the live ones:
+   * the projection redraws the picture by the ratio of now to before, so the
+   * picture has to show the before. A figure that followed every keystroke
+   * would swap bodies under the projection and count the change twice. A
+   * person can pick another figure; the pick is this screen's only, never saved.
+   */
+  const [standInPick, setStandInPick] = useState<string | null>(null);
+  const standInBody = useMemo(() => {
+    if (bodyReference !== null) return bodyReference;
+    const byRegion = bodyByRegion(livePoms, spec.baseSizeLabel);
+    const out: WarpReference = {};
+    for (const region of WARP_REGIONS) {
+      const entry = byRegion[region];
+      if (entry !== undefined) out[region] = entry.cm;
+    }
+    return out;
+  }, [bodyReference, livePoms, spec.baseSizeLabel]);
+  const standInOf = standInKind(spec.simulationBodyKind);
+  const standIn = useMemo(() => {
+    if (standInOf === null) return null;
+    const picked = standInPick === null ? null : standInById(standInPick);
+    const closest = closestStandIn(standInOf, standInBody);
+    const basis: StandInBasis = standInMeasured(standInBody) ? 'closest' : 'unmeasured';
+    return picked !== null && picked.kind === standInOf
+      ? { figure: picked, basis: picked.id === closest.id ? basis : 'chosen' as const }
+      : { figure: closest, basis };
+  }, [standInOf, standInPick, standInBody]);
+  /** One stable object per side, so the simulator's bands are not rebuilt on every render. */
+  const standInBySide = useMemo(() => {
+    if (standIn === null) return null;
+    const side = (view: 'front' | 'side' | 'back') => ({
+      name: standInName(standIn.figure), bands: standInWarpBands(standInBands(standIn.figure, view)), why: STAND_IN_WHY[standIn.basis],
+    });
+    return { front: side('front'), side: side('side'), back: side('back') };
+  }, [standIn]);
   /*
    * ── TAKEN FROM THE SAVED MEASUREMENTS THE PAGE OPENED WITH ──
    *
@@ -2051,7 +2095,11 @@ export function MeasurementSpecEditor({
              uploaded anything. The SAME stand-in the projection falls back to,
              from the same constant — a second drawing for a second surface is
              two figures to keep in step. */
-          standInImageUrl={FALLBACK_ACTOR_IMAGE}
+          standInImageUrl={standIn === null ? FALLBACK_ACTOR_IMAGE : standInSrc(standIn.figure, 'front')}
+          {...(standIn === null ? {} : { standIn: {
+            name: standInName(standIn.figure),
+            why: STAND_IN_WHY[standIn.basis],
+          } })}
           /* The SAME live measurements the croquis and the projection read,
              and the SAME write path the table uses. The numeric body panel
              holds no copy of a value that is stored elsewhere — one POM, one
@@ -2071,7 +2119,36 @@ export function MeasurementSpecEditor({
                  and the stand-in — never the front photograph — when that side
                  has none. */
               view={view}
-              imageUrl={imageUrl ?? FALLBACK_ACTOR_IMAGE}
+              imageUrl={imageUrl ?? (standIn === null ? FALLBACK_ACTOR_IMAGE : standInSrc(standIn.figure, view))}
+              /* The stand-in photograph's own bands and name; the mannequin has none. */
+              {...(imageUrl === null && standInBySide !== null ? { standIn: standInBySide[view] } : {})}
+              standInChooser={locked || spec.simulationBodyKind === 'kid' ? undefined : (
+                <div className="actorws__group bodyphoto__choose" role="group" aria-label="Stand-in figure" data-testid="body-sim-standin-choose">
+                  {standInOf === null
+                    ? (['woman', 'man'] as const).map((k) => (
+                      <button
+                        key={k} type="button" className="actorws__seg" data-testid={`body-sim-standin-kind-${k}`}
+                        onClick={() => {
+                          /* The same setting the croquis's body selector writes: one choice, both drawings. */
+                          setSpec((c) => ({ ...c, simulationBodyKind: k }));
+                          saveHeaderNow({ simulationBodyKind: k });
+                        }}
+                      >
+                        {`Show a ${KIND_LABEL[k].toLowerCase()}`}
+                      </button>
+                    ))
+                    : standInsOf(standInOf).map((f) => (
+                      <button
+                        key={f.id} type="button" data-testid={`body-sim-standin-${f.id}`}
+                        className={`actorws__seg${standIn?.figure.id === f.id ? ' is-active' : ''}`}
+                        aria-pressed={standIn?.figure.id === f.id}
+                        onClick={() => setStandInPick(f.id)}
+                      >
+                        {BUILD_LABEL[f.build]}
+                      </button>
+                    ))}
+                </div>
+              )}
               onImageFailed={refreshPhotoLinks}
               /* Whether what is on screen is THIS ACTOR or the stand-in, said
                  rather than left to be inferred from a picture. The fallback

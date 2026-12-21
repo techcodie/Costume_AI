@@ -233,6 +233,10 @@ export interface BodyPointCanvasProps {
    * this surface can too rather than captioning a drawing as a photograph. */
   imageUrl: string;
   isPhotograph: boolean;
+  /** When the picture is a stand-in PHOTOGRAPH (lib/stand-ins.ts), what it is
+   * called — "Woman · Curvy stand-in" — and why it was chosen. Absent: the
+   * neutral mannequin. */
+  standIn?: { name: string; why: string };
   /** The actor's BACK photograph, when one is uploaded. On the Back view it is
    * laid over the frame the front reference sizes, so both views keep one
    * frame, one grid and one set of coordinates, and the back body is drawn
@@ -286,7 +290,7 @@ export interface BodyPointCanvasProps {
 }
 
 export function BodyPointCanvas({
-  imageUrl, isPhotograph, backImageUrl, viewLabel, positions, onChange,
+  imageUrl, isPhotograph, standIn, backImageUrl, viewLabel, positions, onChange,
   selectedId, onSelect, readOnly = false, zoom, pan, tool, amounts, onAmounts,
   frame, gridUnit, showGrid, measured, photoReference = null,
   view, customPoints, onCustomPoints, selectedCustomId, onSelectCustom, placing, onPlaced,
@@ -746,7 +750,7 @@ export function BodyPointCanvas({
             ? backPhoto !== null
               ? ''
               : 'Back view: the body model drawn from the measurements; there is no back reference photograph'
-            : `${isPhotograph ? 'Actor reference' : 'Stand-in mannequin'}, ${viewLabel.toLowerCase()} view`}
+            : `${isPhotograph ? 'Actor reference' : standIn?.name ?? 'Stand-in mannequin'}, ${viewLabel.toLowerCase()} view`}
           draggable={false}
           onLoad={(e) => {
             const img = e.currentTarget;
@@ -778,7 +782,7 @@ export function BodyPointCanvas({
             fit={view === 'back' ? 'contain' : 'fill'}
             model={projection}
             label={`${view === 'back' ? 'Actor reference, back view'
-              : `${isPhotograph ? 'Actor reference' : 'Stand-in mannequin'}, ${viewLabel.toLowerCase()} view`
+              : `${isPhotograph ? 'Actor reference' : standIn?.name ?? 'Stand-in mannequin'}, ${viewLabel.toLowerCase()} view`
             }, projected to the current measurements`}
             testId="body-photo-projection"
             onDrawn={setProjectionDrawn}
@@ -1262,7 +1266,9 @@ export function BodyPointCanvas({
           stand-in, a drawn woman, stood in for every character. */}
       {backPhoto === null && !isPhotograph ? (
         <p className="bodypt__aspect" data-testid="body-standin-label">
-          Stand-in mannequin — the engine’s standard body, not this person.
+          {standIn === undefined
+            ? 'Stand-in mannequin — the engine’s standard body, not this person.'
+            : `${standIn.name} — ${standIn.why}, not this person.`}
         </p>
       ) : null}
 

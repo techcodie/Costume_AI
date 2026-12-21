@@ -5952,6 +5952,9 @@ th.spec-table__base-col { background: var(--rule-strong); }
   padding: 7px 10px; border-radius: 0 2px 2px 0;
 }
 .bodyphoto__note strong { color: var(--ink); }
+/* A stand-in photograph's note holds a paragraph (lib/stand-ins.ts); the chooser sits under it. */
+.bodyphoto__note--photo > p { margin: 0; }
+.bodyphoto__choose { justify-self: start; flex-wrap: wrap; max-width: 100%; }
 
 /* THE STAGE HAS A SIZE OF ITS OWN, and that is what makes the figure big.
    It used to have none, so its height came from the canvas, and the canvas

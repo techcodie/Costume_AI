@@ -347,7 +347,7 @@ const SECTION_LABEL: Record<CustomSection, string> = {
 export function ActorReferenceWorkspace({
   spec, unit, locked, selectedPomId, uploadBusy,
   onSpecChanged, onSelectPom, onUploadPhoto, onRemovePhoto, onUploadReference, simulation, bodySimulator,
-  standInImageUrl, bodyPoms, onSetBodyValue, photoReference = null, onPhotoReference,
+  standInImageUrl, standIn, bodyPoms, onSetBodyValue, photoReference = null, onPhotoReference,
 }: {
   spec: MeasurementSpecificationDetail;
   unit: MeasurementUnit;
@@ -387,6 +387,9 @@ export function ActorReferenceWorkspace({
    * stub this workspace already refuses once.
    */
   standInImageUrl?: string;
+  /** When `standInImageUrl` is a stand-in PHOTOGRAPH, its name and why it was
+   * chosen, for the label and the picture's accessible name. Absent: the mannequin. */
+  standIn?: { name: string; why: string };
   /**
    * The specification's LIVE measurements — the same array the croquis and the
    * projection read, with unconfirmed keystrokes already applied. The numeric
@@ -2832,6 +2835,7 @@ export function ActorReferenceWorkspace({
                lays the actor's back photograph, when there is one, over it. */
             imageUrl={spec.frontImageUrl ?? standInImageUrl}
             isPhotograph={spec.frontImageUrl !== null}
+            {...(standIn === undefined ? {} : { standIn })}
             backImageUrl={spec.backImageUrl}
             viewLabel={VIEW_TITLE[bodyView]}
             positions={points}
@@ -2936,6 +2940,7 @@ export function ActorReferenceWorkspace({
               <BodyPointCanvas
                 imageUrl={spec.frontImageUrl ?? standInImageUrl}
                 isPhotograph={spec.frontImageUrl !== null}
+                {...(standIn === undefined ? {} : { standIn })}
                 backImageUrl={spec.backImageUrl}
                 viewLabel={VIEW_TITLE[bodyView]}
                 positions={points}
