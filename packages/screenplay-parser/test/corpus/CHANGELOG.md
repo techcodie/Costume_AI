@@ -296,6 +296,29 @@ because `text-scene-keyword.txt`'s keys moved. No scene, cue or page moved.
 Same decision, same method: the expectation was written by hand from the
 fixture's construction before the corpus was run on it, and passed as written
 once its notes stated eighths coverage (`corpus:lint`, notes-eighths). **No
+## 2026-12-21 — one PDF fixture ADDED for Indic text in drawn order
+
+Listed by the same decision as the entries below: every fixture added gets an
+entry. The expectation was written by hand from the generator's rows
+(`test/tools/make-pdf-fixtures-dec21.ts`) before the parser was run on it, and
+it passed as written. **No existing file under `expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `pdf-devanagari-drawn-order` | `pdf:indic-drawn-order` | 3 English `INT./EXT.` scenes with Devanagari cues and speech, one page, set in an embedded Devanagari face. Casts सर्गेई, रुक्मिणी / हवलदार सिंह, द्रागुतिन, रुक्मिणी / द्रागुतिन, सर्गेई. Unreordered, the text layer holds each pre-base sign before its consonant and the reph after its syllable, and three of the four cues are different names under the corpus's own comparison |
+
+**The pin.** `RECORDED` moved from `58270803…` to `e7882717…` with NO version
+bump; the set without the fixture still hashes to `58270803…` in the same tree,
+the reordering and the pdfjs patch included.
+
+---
+
+## 2026-12-21 — one text fixture ADDED for a new recogniser
+
+Listed by the same decision as the 2026-12-19 entries: every fixture added
+gets an entry. The expectation was written by hand from the fixture's
+construction — a document the rule exists to refuse, so zero scenes and the
+warning — before the parser was run on it, and it passed as written. **No
 existing file under `expected/` changed.**
 
 | Fixture | Guards (mutation id) | What it contains, by hand count |
@@ -320,6 +343,13 @@ existing file under `expected/` changed.**
 **The pin.** `RECORDED` moved from `bd19ed6d…` to `c35d1f8d…` with NO version
 bump; the set without the fixture still hashes to `bd19ed6d…` with the rule in
 the tree.
+| `text-content-plan` | `refuse:inline-speech` | a creator's content plan: 4 `SHOT n (a-bs) — LABEL` shots and 3 `[mm:ss] LABEL` sections, no screenplay heading, no ACT/SCENE division; 13 speeches typed after the name on the same line by 4 speakers (VESNA, ALEXEI, SERGEI, `VO (VESNA)`). 0 scenes, warning `inline_speech_no_headings`. Unrefused it reads as 4 scenes with `00 00 INTRO`, `01 40 GUEST THE TAILOR` and `05 20 OUTRO` for a cast — the synthetic v-reel-and-youtube PDF's failure |
+
+**The pin.** `RECORDED` moved from `bd19ed6d…` to `58270803…` with NO version
+bump; the set without the fixture still hashes to `bd19ed6d…` in the same tree,
+rule included.
+
+---
 
 ## 2026-12-19 — four text fixtures ADDED after review, and a correction
 

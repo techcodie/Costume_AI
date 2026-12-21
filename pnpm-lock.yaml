@@ -8,6 +8,9 @@ patchedDependencies:
   fontkit@2.0.4:
     hash: gwnbizi6mpm7pc26rcq6m4spbu
     path: patches/fontkit@2.0.4.patch
+  pdfjs-dist@6.2.108:
+    hash: ca6qvn2vcwx35zsunnjxjq3dpy
+    path: patches/pdfjs-dist@6.2.108.patch
   postgres@3.4.9:
     hash: zk4vkte7vaippfbgmyillgny2u
     path: patches/postgres@3.4.9.patch
@@ -76,7 +79,7 @@ importers:
         version: 10.6.0
       pdfjs-dist:
         specifier: ^6.2.108
-        version: 6.2.108
+        version: 6.2.108(patch_hash=ca6qvn2vcwx35zsunnjxjq3dpy)
       pdfkit:
         specifier: ^0.19.1
         version: 0.19.1
@@ -176,7 +179,7 @@ importers:
     dependencies:
       pdfjs-dist:
         specifier: ^6.2.108
-        version: 6.2.108
+        version: 6.2.108(patch_hash=ca6qvn2vcwx35zsunnjxjq3dpy)
     devDependencies:
       '@types/pdfkit':
         specifier: ^0.17.6
@@ -3184,7 +3187,7 @@ snapshots:
 
   pathval@2.0.1: {}
 
-  pdfjs-dist@6.2.108:
+  pdfjs-dist@6.2.108(patch_hash=ca6qvn2vcwx35zsunnjxjq3dpy):
     optionalDependencies:
       '@napi-rs/canvas': 1.0.5
 

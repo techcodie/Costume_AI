@@ -214,10 +214,11 @@ export function numbersAnyScene(doc: { scenes: readonly { identifierFrom: 'print
 /**
  * A PARSE THAT SAYS IT IS NOT A BREAKDOWN IS NOT SENT AS ONE. Keyed by the parser's own warning codes, as stored on
  * the script. The whole document returned as one scene would freeze as one row covering every page and speaker,
- * under a provenance line saying its scenes were found by fixed rules; the two not-a-screenplay readings took no
+ * under a provenance line saying its scenes were found by fixed rules; the three not-a-screenplay readings took no
  * scenes at all, and are refused here in words rather than as an empty breakdown.
  */
-const UNSENDABLE: Readonly<Record<'whole_document_one_scene' | 'two_column_av_script' | 'stage_play_script', string>> = {
+type UnsendableCode = 'whole_document_one_scene' | 'two_column_av_script' | 'stage_play_script' | 'inline_speech_no_headings';
+const UNSENDABLE: Readonly<Record<UnsendableCode, string>> = {
   whole_document_one_scene:
     'This script was read as one scene covering the whole document, because no line in it could be confirmed as the '
     + 'start of a scene. One scene with every page and every speaker in it is not a breakdown, so it cannot be sent '
@@ -228,6 +229,10 @@ const UNSENDABLE: Readonly<Record<'whole_document_one_scene' | 'two_column_av_sc
   stage_play_script:
     'This script was read as a stage play, so no scenes or cast were taken from it and there is no breakdown to send. '
     + 'If it is a screenplay, choose its heading format in Scene Studio and it will be read as one.',
+  inline_speech_no_headings:
+    'This document has no scene headings and its speech is typed after each name on the same line, so it was not read '
+    + 'as a screenplay: no scenes or cast were taken from it and there is no breakdown to send. If it is a screenplay, '
+    + 'choose its heading format in Scene Studio and it will be read as one.',
 };
 
 /** Why this script's breakdown may not be sent, from its stored parse warnings; null when nothing in them refuses. */
@@ -235,7 +240,10 @@ export function sendRefusal(warnings: unknown): string | null {
   if (!Array.isArray(warnings)) return null;
   for (const w of warnings) {
     const code: unknown = typeof w === 'object' && w !== null ? (w as { code?: unknown }).code : undefined;
-    if (code === 'whole_document_one_scene' || code === 'two_column_av_script' || code === 'stage_play_script') return UNSENDABLE[code];
+    if (
+      code === 'whole_document_one_scene' || code === 'two_column_av_script' || code === 'stage_play_script'
+      || code === 'inline_speech_no_headings'
+    ) return UNSENDABLE[code];
   }
   return null;
 }

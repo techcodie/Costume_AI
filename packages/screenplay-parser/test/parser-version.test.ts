@@ -308,8 +308,21 @@ describe('parser behaviour is pinned to its version', () => {
      * text-joiner-names joined the baseline (roster:drop-joiners). The set
      * without it still hashed to 6aa70738…, the value this replaces, with
      * joiners dropped from the key in the tree: no baseline fixture has one.
+     *
+     * (merged 2026-12-21: the Indic PDF reading fixes joined the heading and roster-key fixes)
+     *
+     * UPDATED 2026-12-21, SAME REASON: text-content-plan joined the baseline
+     * for refuse:inline-speech (CHANGELOG.md, 2026-12-21). The set without it
+     * still hashed to bd19ed6d…, the value this replaces, with the rule in the
+     * tree. The rule changes other inputs and lands in 0.7.0, unreleased.
+     *
+     * UPDATED AGAIN 2026-12-21, SAME REASON: pdf-devanagari-drawn-order joined
+     * the baseline for pdf:indic-drawn-order (CHANGELOG.md, 2026-12-21). The
+     * set without it still hashed to 58270803…, the value this replaces, with
+     * the reordering and the pdfjs patch in the tree: neither changes the parse
+     * of a baseline fixture. Both land in 0.7.0, unreleased.
      */
-    const RECORDED = 'e75c27b92797af69c180dbf7afe62a867c66587cf672ec895ce6f22c1f465ce0';
+    const RECORDED = '53595b8600cc98aef699f8a49deb14e49d49845b58e9dbae7bcbef6274019bea';
     expect(
       hash,
       `PARSER OUTPUT CHANGED.\n\n`

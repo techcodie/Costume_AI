@@ -725,8 +725,9 @@ export async function parseScreenplay(
       : {}),
   });
 
-  // A two-column audio/visual script or a stage play, read as a screenplay,
-  // invents cast. Refused by name — see not-a-screenplay.ts. Declared formats
+  // A two-column audio/visual script, a stage play, or a document with no
+  // scene heading whose speech is typed inline, read as a screenplay, invents
+  // cast. Refused by name — see not-a-screenplay.ts. Declared formats
   // state their own structure, and a chosen heading format skips recognition
   // as it skips style detection.
   const refusal = declared || options.forceHeaderStyle !== undefined
@@ -753,6 +754,35 @@ export async function parseScreenplay(
         ...(marginNumbers ? { marginNumbers } : {}),
         ...(bodyRightEdge === undefined ? {} : { bodyRightEdge }),
       }, warn);
+    }
+    /*
+     * A DECLARED FORMAT WITH NO SCENE IN IT SAYS SO.
+     *
+     * Fountain's scene heading is a line starting INT, EXT, EST, INT./EXT,
+     * INT/EXT or I/E, or one forced with a leading "." (fountain.io, Scene
+     * Headings); Final Draft marks its own with a Scene Heading paragraph.
+     * A file with none has no scenes, and the empty result is the right one:
+     * nothing here invents a boundary.
+     *
+     * What was wrong was the silence. sniffFormat calls a text file Fountain
+     * when any line starts with one of Fountain's marks, and a creator's plan
+     * full of `@handles` and `#hashtags` qualifies, so it came back as
+     * "Fountain · 0 scenes" with no warning: an empty breakdown that reads as
+     * a confident one. The undeclared path says what it looked for and did
+     * not find (no_header_style_detected, below); this path now says so too,
+     * in a code of its own, because that one's advice (choose a heading
+     * format) does not apply to a format that marks its own headings.
+     */
+    if (scenes.length === 0) {
+      const sniffed = options.format === undefined && format === 'fountain';
+      warn({
+        code: 'declared_format_no_scene_heading',
+        message:
+          `Read as ${format === 'fdx' ? 'Final Draft' : 'Fountain'}` +
+          `${sniffed ? ', because a line begins with one of Fountain\'s marks (@, #, ., >, ~ or =)' : ''}` +
+          ', but no line in it is a scene heading, so no line was read as the start of a scene.',
+        severity: 'warn',
+      });
     }
   } else if (profiled.style === 'none') {
     /*
@@ -783,12 +813,13 @@ export async function parseScreenplay(
      * that is correct: the parser does not classify documents in general. The
      * user knows which they uploaded.
      *
-     * The ONE exception is narrow and named: a two-column audio/visual script
-     * and a stage play are recognised by a structural mark a screenplay does
-     * not print, and refused before this point (see not-a-screenplay.ts),
-     * because read as screenplays they invent cast. That is recognising two
-     * formats, not classifying documents; a treatment or a letter still gets
-     * the copy above.
+     * The ONE exception is narrow and named: a two-column audio/visual script,
+     * a stage play, and a document with no scene heading whose speech is
+     * typed inline are recognised by a structural mark a screenplay does not
+     * print, and refused before this point (see not-a-screenplay.ts), because
+     * read as screenplays they invent cast. That is recognising three layouts,
+     * not classifying documents; a treatment or a letter still gets the copy
+     * above.
      */
     const anyCandidate = Object.values(profiled.candidateCounts)
       .reduce((total, n) => total + n, 0);
