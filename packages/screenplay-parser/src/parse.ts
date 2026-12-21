@@ -152,6 +152,18 @@ const LETTER_WIDTH_PT = 8.5 * 72;
  *     his scene, as printed); every other change moves scripts outside the
  *     corpus: bump.
  *
+ *     Folded in on 2026-12-21, before 0.7.0 reached the live site, so no
+ *     second bump. `SCENE NO. 12` and a dotted `SCENE 5.1` keep their numbers.
+ *     A Final Draft file that declares no Scene Heading is read by the rules
+ *     that read a heading by its text; one that declares some and types
+ *     others as Action is read on its declared types and says so
+ *     (mixed_header_styles). The custom style reads a once-visited
+ *     `PLACE - TIME` heading by its form, but not a label (`SUPER: …`), and
+ *     does not vote where no blank line is recorded. An INT./EXT. reading
+ *     rejected only for being sparse stands when no other reading could take
+ *     the document, and says so (sparse_intext_reading). No existing corpus
+ *     file's parse moves; each change has its own new fixture.
+ *
  * The tell: ask whether any bytes exist that would parse to a different SCENE
  * list. If yes, bump, whether or not those bytes are in the database.
  */
