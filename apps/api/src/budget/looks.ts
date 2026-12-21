@@ -12,9 +12,10 @@
  * after the number reaches a panel is not a guard.
  */
 import {
-  checkLook, completeJson, completeJsonCostUsd, currentUsage, defaultProviderName, estimateTokens,
-  LOOK_JSON_SCHEMA, LOOK_PROMPT_VERSION, LOOK_SYSTEM_PROMPT, MAX_OUTFIT_ITEMS,
-  MEASURED_OUTPUT_TOKENS_PER_SCENE, renderLook,
+  BATCH_PATIENCE, checkLook, completeJson, completeJsonCostUsd, currentUsage, defaultProviderName, estimateTokens,
+  LOOK_JSON_SCHEMA, LOOK_OUTPUT_TOKENS, LOOK_PROMPT_VERSION, LOOK_SYSTEM_PROMPT, MAX_OUTFIT_ITEMS,
+  MEASURED_OUTPUT_TOKENS_PER_SCENE, renderLookWithin, requestTokenBudgetFor, serviceLimitMessage,
+  type ProviderName, type ServiceLimit,
 } from '@costume/llm';
 
 import type { OrgTx } from '../org-context.js';
@@ -34,9 +35,14 @@ export async function projectLooks(
   tx: OrgTx, input: { scriptId: string; model: string; only?: readonly string[] },
 ): Promise<{
   costumes: number; skipped: number; draws: number;
+  /** Requests the run would make: one per draw of every costume asked. On a free plan, the scarce thing. */
+  requests: number;
   inputTokens: number; outputTokens: number;
   costUsd: number | null;
 }> {
+  const provider = defaultProviderName();
+  const draws = lookDrawsFor(provider);
+  const budget = provider === 'compat' ? requestTokenBudgetFor('compat') : null;
   const { scenes, log } = await loadBreakdown(tx, input.scriptId);
   const byKey = new Map(scenes.map((s) => [s.id, s]));
   const boundaries = await userBoundaries(tx, input.scriptId, scenes, log);
@@ -62,7 +68,7 @@ export async function projectLooks(
      * is why the counter is here and not the conversion.
      */
     if (spanScenes.length === 0) { skipped += 1; continue; }
-    const { text } = renderLook({ character: costume.character, scenes: spanScenes });
+    const { text } = renderLookWithin({ character: costume.character, scenes: spanScenes }, budget);
     inputTokens += estimateTokens(LOOK_SYSTEM_PROMPT) + estimateTokens(text);
   }
   /*
@@ -74,19 +80,20 @@ export async function projectLooks(
    * only on the invoice. `draws` travels with the number so the screen can say
    * "5 draws each" rather than leaving a reader to wonder why it went up.
    */
-  inputTokens *= LOOK_DRAWS;
+  inputTokens *= draws;
   /*
    * PRICED OVER WHAT WILL ACTUALLY BE ASKED, not over the costume count. A
    * skipped costume produces no call and therefore no output tokens; charging
    * for it would make the projection high in the same breath the input half
    * went low.
    */
-  const outputTokens = (costumes.length - skipped) * MEASURED_OUTPUT_TOKENS_PER_SCENE * LOOK_DRAWS;
+  const outputTokens = (costumes.length - skipped) * MEASURED_OUTPUT_TOKENS_PER_SCENE * draws;
   return {
     costumes: costumes.length,
     /** Of those, how many priced nothing because their span was empty. */
     skipped,
-    draws: LOOK_DRAWS,
+    draws,
+    requests: (costumes.length - skipped) * draws,
     inputTokens,
     outputTokens,
     // Null for a model with no price on file, or a compatible service with no
@@ -171,6 +178,21 @@ export function spanScenesFor(
 export const LOOK_DRAWS = 5;
 
 /**
+ * HOW MANY DRAWS THIS PROVIDER NEEDS.
+ *
+ * The five exist because `gpt-5-nano` cannot be sent `temperature: 0`, so one
+ * answer is a sample. The compatible service IS sent `temperature: 0`
+ * (compat.ts), and on a free plan of 100 requests a day per model five draws
+ * of a 35-costume script is 175 requests — a run that could never finish in a
+ * day, spending four fifths of what it did spend re-asking the same question
+ * at the same temperature. So one draw there, and the projection, the quote
+ * and every stored row say one.
+ */
+export function lookDrawsFor(provider: ProviderName): number {
+  return provider === 'compat' ? 1 : LOOK_DRAWS;
+}
+
+/**
  * WHAT A LOOK CALL COSTS, MEASURED, AND WHAT A RUN IS ALLOWED TO SPEND.
  *
  * Three full five-draw runs over the 112-scene script cost $0.0225, $0.0224 and
@@ -250,6 +272,19 @@ export interface LookRun {
   withRefusedDraw: number;
   /** Of those, how many were refused on EVERY draw — the script, not the model. */
   refusedEveryDraw: number;
+  /** Draws asked of each costume (lookDrawsFor). */
+  draws: number;
+  /**
+   * Costumes left UNASKED by the AI service's own limits: its allowance used
+   * up (the run stops there), or a span too long for one request. Nothing is
+   * written for them, so a costume's earlier outfit, if it had one, is kept.
+   * `ok + invalid + failed + skipped + limited === costumes`.
+   */
+  limited: number;
+  /** Of `limited`, spans too long for one request. */
+  tooLong: number;
+  /** Why the run stopped short, in words; null when it did not. */
+  limitMessage: string | null;
 }
 
 /** One draw: what came back, and whether we would accept it. */
@@ -264,6 +299,8 @@ interface Draw {
   inputTokens: number;
   outputTokens: number;
   costUsd: number | null;
+  /** The service refused this draw for one of its limits; nothing was billed. */
+  limit?: ServiceLimit;
 }
 
 /**
@@ -302,13 +339,17 @@ export async function runLooks(
   const ceiling = input.maxCostUsd ?? lookRunCeiling(costumes.length);
   const startUsd = currentUsage().usd;
 
+  const provider = defaultProviderName();
+  const drawsEach = lookDrawsFor(provider);
+  const budget = provider === 'compat' ? requestTokenBudgetFor('compat') : null;
   const run: LookRun = {
     costumes: costumes.length, skipped: 0, called: 0, ok: 0, invalid: 0, failed: 0,
     inputTokens: 0, outputTokens: 0, costUsd: completeJsonCostUsd(input.model, { inputTokens: 0, outputTokens: 0 }),
     truncatedChars: 0, violations: [], withRefusedDraw: 0, refusedEveryDraw: 0,
+    draws: drawsEach, limited: 0, tooLong: 0, limitMessage: null,
   };
 
-  for (const costume of costumes) {
+  for (const [index, costume] of costumes.entries()) {
     const { scenes: spanScenes } = spanScenesFor(costume, byKey);
     /*
      * COUNTED, because otherwise this costume leaves no trace at all: no row
@@ -317,8 +358,7 @@ export async function runLooks(
      */
     if (spanScenes.length === 0) { run.skipped += 1; continue; }
 
-    const { text, truncatedChars } = renderLook({ character: costume.character, scenes: spanScenes });
-    run.truncatedChars += truncatedChars;
+    const { text, truncatedChars } = renderLookWithin({ character: costume.character, scenes: spanScenes }, budget);
 
     /*
      * THE CEILING IS CHECKED BETWEEN DRAWS.
@@ -331,10 +371,36 @@ export async function runLooks(
      * already billed.
      */
     const draws: Draw[] = [];
-    for (let i = 0; i < LOOK_DRAWS; i += 1) {
-      draws.push(await drawLook(input.model, text));
+    for (let i = 0; i < drawsEach; i += 1) {
+      const draw = await drawLook(input.model, text);
+      draws.push(draw);
       assertLookRunUnderCeiling(startUsd, ceiling);
+      if (draw.limit !== undefined) break;
     }
+
+    /*
+     * THE SERVICE SAID NO FOR ONE OF ITS LIMITS: nothing written for this
+     * costume, so the outfit it had stays. A span too long for one request is
+     * that costume alone; an allowance used up is every costume after it too,
+     * and the run stops here rather than sending each to be refused.
+     */
+    const limit = draws.find((d) => d.limit !== undefined)?.limit;
+    if (limit !== undefined) {
+      for (const draw of draws) {
+        run.inputTokens += draw.inputTokens;
+        run.outputTokens += draw.outputTokens;
+      }
+      if (limit.kind === 'too_large') {
+        run.limited += 1;
+        run.tooLong += 1;
+        run.limitMessage ??= serviceLimitMessage(limit);
+        continue;
+      }
+      run.limited += costumes.length - index;
+      run.limitMessage = serviceLimitMessage(limit);
+      break;
+    }
+    run.truncatedChars += truncatedChars;
 
     for (const draw of draws) {
       run.called += 1;
@@ -462,7 +528,9 @@ async function drawLook(model: string, text: string): Promise<Draw> {
     schema: LOOK_JSON_SCHEMA,
     // One outfit is small. Sized from the schema rather than the span: a
     // 30-scene span does not produce a longer answer than a 3-scene one.
-    maxOutputTokens: 700,
+    maxOutputTokens: LOOK_OUTPUT_TOKENS,
+    // A whole script's costumes: wait out the service's minute as it asks.
+    patience: BATCH_PATIENCE,
   });
 
   const look = result.json as Draw['look'];
@@ -491,6 +559,7 @@ async function drawLook(model: string, text: string): Promise<Draw> {
         detail: result.providerError ?? 'the provider returned no answer',
       }],
       ...shared,
+      ...(result.limit === undefined ? {} : { limit: result.limit }),
     };
   }
 
