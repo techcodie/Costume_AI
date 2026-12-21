@@ -9,7 +9,8 @@
  * would now say yes about somebody nobody has held a tape to. Claims:
  *
  *   1. the choice is stored and read back, on a character with no numbers;
- *   2. such a character is still NOT measured — on the roster, in the next
+ *   2. such a character is still NOT measured — on the roster, in the Sizes
+ *      analytics and the size universe, in the next
  *      step, in Needs me — and the roster sends the build beside it;
  *   3. choosing on a measured character keeps every number;
  *   4. a value outside man / woman / child / null is refused, and another
@@ -124,6 +125,21 @@ describe('a character\'s body, chosen before anyone measures them', () => {
     expect(one, 'the chosen character is on the roster').toBeDefined();
     expect(one?.hasMeasurements).toBe(false);
     expect(one?.bodyBuild).toBe('woman');
+  });
+
+  it('the Sizes analytics and the size universe count them as not measured either', async () => {
+    const a = await call('GET', `/v1/projects/${ids.project}/measurement-analytics?scope=production`);
+    expect(a.statusCode, a.body).toBe(200);
+    const unmeasured = (a.json().unmeasured as { id: string }[]).map((u) => u.id);
+    /* Counted first: an empty list would make the containment below vacuous. */
+    expect(unmeasured.length).toBeGreaterThan(0);
+    expect(unmeasured).toContain(ids.chosen);
+
+    const u = await call('GET', `/v1/size-universe/cast?production=${ids.project}`);
+    expect(u.statusCode, u.body).toBe(200);
+    const cast = u.json().characters as { id: string; measured: boolean }[];
+    expect(cast.length).toBeGreaterThan(0);
+    expect(cast.find((c) => c.id === ids.chosen)?.measured).toBe(false);
   });
 
   it('the next step is still to measure them, and Needs me still lists them', async () => {

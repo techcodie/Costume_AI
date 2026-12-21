@@ -26,7 +26,7 @@ import type { DeferredReply, OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
 import {
   NUMERIC_COLUMN, SHARED_COLUMNS, SHARED_COLUMN_LIST, profileColumns,
-  readFacts, readNumbers, readText, sharedFieldsOf, toNumber, type MeasurementNumericField, type SharedRow,
+  readFacts, readNumbers, readText, recordedSql, sharedFieldsOf, toNumber, type MeasurementNumericField, type SharedRow,
 } from '../body/measurement-columns.js';
 import { recordActivity } from '../activity.js';
 import { leftBehind } from '../cast/in-script.js';
@@ -848,7 +848,7 @@ export function registerPerformers(app: FastifyInstance, orgRoute: OrgRouteWrapp
       const rows = await tx<(SizeRow & {
         id: string; canonical_name: string; scene_count: number; measured: boolean;
       })[]>`
-        select c.id, c.canonical_name, c.scene_count, (m.character_id is not null) as measured,
+        select c.id, c.canonical_name, c.scene_count, (${tx.unsafe(recordedSql('m'))}) as measured,
                ${tx.unsafe(readCopied('m.'))},
                m.notes, m.updated_at
         from characters c

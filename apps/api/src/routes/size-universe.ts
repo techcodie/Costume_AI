@@ -6,7 +6,8 @@
  *
  * Every character in every production — or in the one asked for — with the
  * sizes recorded on their measurements, so the page can link each to its
- * character. A character with no measurements row is `measured: false`, which
+ * character. A character with nothing recorded is `measured: false` — no row, or
+ * a row holding only the body chosen for them (recordedSql) — which
  * the page says as "Not measured yet"; a recorded size is never filled in from
  * anything else. Unpaged: the page filters by production, and a list that
  * stopped at a page would make a cast look smaller than it is.
@@ -21,6 +22,7 @@
 import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
+import { recordedSql } from '../body/measurement-columns.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const num = (v: string | null): number | null => (v === null ? null : Number(v));
@@ -37,7 +39,7 @@ export function registerSizeUniverse(app: FastifyInstance, orgRoute: OrgRouteWra
       height_cm: string | null; chest_cm: string | null; waist_cm: string | null; hips_cm: string | null;
       shoe_size: string | null; body_type: string | null; preferred_unit: string | null; updated_at: Date | null;
     }[]>`
-      select c.id, c.canonical_name as name, c.project_id, (m.id is not null) as measured,
+      select c.id, c.canonical_name as name, c.project_id, (${tx.unsafe(recordedSql('m'))}) as measured,
              m.height_cm::text, m.chest_cm::text, m.waist_cm::text, m.hips_cm::text,
              m.shoe_size, m.body_type, m.preferred_unit, m.updated_at
       from characters c
