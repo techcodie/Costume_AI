@@ -9,7 +9,7 @@ import { useState } from 'react';
 
 import { printsAnySceneNumber, sceneLabel } from '../../lib/entities';
 import { HeadingWithMark } from '../CorrectedMark';
-import { HB, PAL, inr, initials, monthLabel, pc, short } from '../../lib/hb';
+import { AV_PAL, HB, PAL, inr, initials, monthLabel, pc, short } from '../../lib/hb';
 import {
   CATEGORIES, CATEGORY_LABEL, GARMENT_KINDS, HEADS, LEVER_HEADS, MISC_CATEGORIES, OVERRUN_STATUSES, PRICE_TIERS, STANDING_LABEL,
   type Category, type Costume, type Garment, type Head, type MiscCategory, type OverrunStatus, type Workspace, wsPlaceText,
@@ -339,7 +339,7 @@ export function CostumesTab({ c }: { c: Ctx }): React.ReactElement {
           <div className="hb-hd" role="button" tabIndex={0} aria-expanded={open} onClick={() => setOpenCh((o) => ({ ...o, [ch.name]: !open }))}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenCh((o) => ({ ...o, [ch.name]: !open })); } }}>
             <span className={`hb-caret${open ? ' hb-o' : ''}`}>▶</span>
-            <div className="hb-av" style={{ width: 34, height: 34, fontSize: 14, background: col }} aria-hidden="true">{initials(ch.name)}</div>
+            <div className="hb-av" style={{ width: 34, height: 34, fontSize: 14, background: AV_PAL[ci % 8] }} aria-hidden="true">{initials(ch.name)}</div>
             <div style={{ flex: 1, minWidth: 0 }}><b style={{ fontFamily: 'Antonio', fontSize: 16, letterSpacing: '.04em' }}>{ch.name}</b> <span className="hb-chip">{STANDING_LABEL[ch.standing] ?? ch.standing}</span>
               <div className="hb-mono" style={{ fontSize: 10.5, color: 'var(--hb-mut)' }}>{plural(l.length, 'costume')} · {l.filter((x) => !isEst(x)).length} planned line by line</div></div>
             <div style={{ width: 120 }}><div className="hb-bar"><i style={{ width: `${pc(tot, total)}%`, background: col }} /></div></div>

@@ -5,16 +5,16 @@
  */
 import type { CSSProperties, ReactNode } from 'react';
 
-import { chipClass, colAt, cx, hue, initials } from './format';
+import { avAt, chipClass, cx, hue, initials } from './format';
 import { Icon } from './icons';
 
 export function Chip({ t, tone }: { t: string; tone?: 'g' | 'a' | 'r' | 'b' | 'v' | 't' | 'p' }): React.ReactElement {
   return <span className={cx(tone === undefined ? chipClass(t) : `chip ch-${tone}`)}>{t}</span>;
 }
 
-/** His `av(n, sz)`: initials on a colour picked from the name. */
+/** His `av(n, sz)`: initials on a colour picked from the name, in the shade white initials can be read on. */
 export function Av({ n, sz }: { n: string; sz?: number }): React.ReactElement {
-  const style: CSSProperties = { background: colAt(hue(n)) };
+  const style: CSSProperties = { background: avAt(hue(n)) };
   if (sz !== undefined) { style.width = sz; style.height = sz; }
   return <span className={cx('mi')} style={style} aria-hidden="true">{initials(n)}</span>;
 }

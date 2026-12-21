@@ -101,8 +101,8 @@
 
 /* CONTRAST, SAME HUE, second pass (the picture tour, 21 December): his account switch's idle buttons (#7a745f on
    #f1eee4, 4.0:1), the account line's small print (#888, 3.5:1), the campaign cards' small print (#999, 2.8:1) and the
-   live-editing group heads (#999). His initials avatars are left in his colours: they are hidden from screen readers
-   and the full name is printed beside every one. */
+   live-editing group heads (#999). His initials avatars print white letters, so their colours are drawn in a darker
+   shade of his own hues where they are picked (components/cms/format.ts AV_COL). */
 .cms-root .cms-acs button:not(.cms-on) { color: #706b57; }
 .cms-root .cms-acn small { color: #757575; }
 .cms-root .cms-cvb small { color: #747474; }
