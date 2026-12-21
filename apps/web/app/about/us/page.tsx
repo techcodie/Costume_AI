@@ -24,14 +24,25 @@ import { W, WInitial, WordsProvider } from '../../../components/site/Words';
 import { readPageWords } from '../../../lib/site-words-server';
 import { Accordion, RotatingWord, Slider } from '../../../components/about/AboutMotion';
 import { FaqCards } from '../../../components/about/FaqCards';
+import { StudioIcon } from '../../../components/studio/StudioIcon';
 import {
   ABOUT_COLOUR, BELIEFS, CONTENT_TYPE_COUNT, HERO_FLOATS, HORIZONS, MARQUEE, RESEARCH_OUTPUTS, ROLE_LOGIN_COUNT, STORY, TEAM,
 } from '../../../lib/about';
+import type { StudioIconName } from '../../../lib/studio-icons';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'About us · CostumeAI Studio' };
 
 const c = (colour: string): React.CSSProperties => ({ '--sv-c': colour } as React.CSSProperties);
+
+/* What each Vision ring holds where his percentage stood: a mark for the horizon, by its tag (lib/about.ts HORIZONS).
+   An empty ring read as a picture that had not loaded. A tag with no mark keeps the ring as it was. */
+const HORIZON_MARK: Readonly<Record<string, StudioIconName>> = { Now: 'check', Next: 'users', Later: 'globe' };
+
+function HorizonMark({ tag }: { tag: string }): React.ReactElement | null {
+  const n = HORIZON_MARK[tag];
+  return n === undefined ? null : <b className="sv-about-mark"><StudioIcon n={n} s={44} sw={1.6} /></b>;
+}
 
 function Stat({ n, label, stat }: { n: number; label: string; stat: string }): React.ReactElement {
   return <div><b data-cnt={n} data-testid="about-stat" data-stat={stat}>{n}</b><small><W s="us.stat">{label}</W></small></div>;
@@ -115,9 +126,10 @@ export default async function AboutUs({ searchParams }: { searchParams: Promise<
               {HORIZONS.map((h) => (
                 <div key={h.tag} className="sv-ab-hz" style={c(h.colour)} data-testid="about-horizon" data-horizon={h.tag}>
                   <div style={{ display: 'flex', gap: 20, alignItems: 'center' }}>
-                    {/* His ring carried a progress percentage; nothing measures one, so the ring is drawn without it. */}
+                    {/* His ring carried a progress percentage; nothing measures one, so the ring holds the horizon's mark instead. */}
                     <div className="sv-ab-ring" aria-hidden="true">
                       <svg viewBox="0 0 130 130"><circle cx="65" cy="65" r="56" fill="none" stroke={h.colour} strokeOpacity=".35" strokeWidth="12" /></svg>
+                      <HorizonMark tag={h.tag} />
                     </div>
                     <div><span className="sv-tag"><W s="us.horizon">{h.tag}</W></span><h3><W s="us.horizon">{h.title}</W></h3><p style={{ margin: 0, color: ABOUT_COLOUR.vision, fontSize: 13 }}><W s="us.horizon">{h.body}</W></p></div>
                   </div>
