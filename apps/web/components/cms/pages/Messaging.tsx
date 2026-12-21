@@ -81,7 +81,7 @@ export function Messaging(): React.ReactElement {
   let body: React.ReactNode;
   if (tab === 't') {
     body = (
-      <div className={cx('cg')} style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(300px,1fr))' }} data-testid="cms-templates">
+      <div className={cx('cg')} style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(min(300px,100%),1fr))' }} data-testid="cms-templates">
         {templates.map((m) => (
           <div key={m.id} className={cx('card')} style={{ boxShadow: 'inset 0 0 0 1px var(--cms-ln)' }} data-testid="cms-template" data-row={m.id}>
             <div className={cx('row')}><b>{m.name}</b><span className={cx('sp')} /><Chip t={m.ev} tone="v" /></div>

@@ -227,3 +227,8 @@
 .sv-mkp .sv-mk-cb h4 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; text-overflow: ellipsis; overflow-wrap: anywhere; }
 /* His seller-kind grey (#8a877c, 3.6:1 on white) darkened to pass 4.5:1, same hue. */
 .sv-mkp .sv-sc-ty { color: #716e65; }
+
+/* His Explore-catalog badge is pulled 40px up into the New-this-week note above it, where his sample note was one short
+   line. The real note ("Nothing new this week yet.", or a count of products and sellers) runs on, and the badge lay over
+   its words (the picture tour, 21 December 2026). The badge keeps its place under the note instead. */
+.sv-shp .sv-sh-r .sv-sh-circ { margin-top: 6px; }

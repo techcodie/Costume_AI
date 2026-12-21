@@ -230,7 +230,7 @@ export function CommunityStudio({ initialQuery = '' }: { initialQuery?: string }
         <Masonry items={list} onReset={() => { setCat('All'); setQ(''); setAvail(false); setOnlySaved(false); }} render={(f) => (
           <CommunityCard key={f.id} f={f} saved={saved.has(f.id)} onOpen={() => setSheet(f.id)} onSave={() => { void toggleSave(f); }}
             onMessage={() => setHire({ id: f.id, mode: 'message' })} />
-        )} empty={all.length === 0 ? 'Nobody has published a portfolio yet.' : 'Try another category or clear the filters.'} />
+        )} none={all.length === 0} empty={all.length === 0 ? 'Nobody has published a portfolio yet.' : 'Try another category or clear the filters.'} />
       )}
       {requests !== null && requests.sent.length > 0 ? <SentRequests sent={requests.sent} /> : null}
 
@@ -255,7 +255,11 @@ export function CommunityStudio({ initialQuery = '' }: { initialQuery?: string }
 
 /* ── the list ── */
 
-function Masonry({ items, render, onReset, empty }: { items: Shown[]; render: (f: Shown) => React.ReactElement; onReset: () => void; empty: string }): React.ReactElement {
+function Masonry({ items, render, onReset, empty, none = false }: {
+  items: Shown[]; render: (f: Shown) => React.ReactElement; onReset: () => void; empty: string;
+  /** Nobody has published a portfolio at all: nothing was filtered out, so there is nothing to "match" and no filter to clear. */
+  none?: boolean;
+}): React.ReactElement {
   const ref = useRef<HTMLDivElement>(null);
   const [n, setN] = useState(4);
   useLayoutEffect(() => {
@@ -278,8 +282,8 @@ function Masonry({ items, render, onReset, empty }: { items: Shown[]; render: (f
   return (
     <div className="cm-grid" ref={ref} data-n={n} data-testid="cm-grid">
       {items.length === 0 ? (
-        <div className="cm-empty" data-testid="cm-empty"><b>No creators match</b>{empty}<br />
-          <button data-w-view type="button" className="mtm__btn" style={{ marginTop: 14 }} onClick={onReset}><W s="community.filters">Clear filters</W></button>
+        <div className="cm-empty" data-testid="cm-empty"><b>{none ? 'No portfolios yet' : 'No creators match'}</b>{empty}
+          {none ? null : <><br /><button data-w-view type="button" className="mtm__btn" style={{ marginTop: 14 }} onClick={onReset}><W s="community.filters">Clear filters</W></button></>}
         </div>
       ) : cols.map((c, i) => <div key={i} className="cm-col">{c.map(render)}</div>)}
     </div>

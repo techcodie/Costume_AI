@@ -92,6 +92,45 @@
 .sv-mrow .sv-cl { overflow-x: auto; scrollbar-width: thin; }
 .sv-mrow .sv-cluster { width: max-content; min-width: 100%; justify-content: safe center; }
 /*
+ * A ROW THAT SCROLLS SAYS SO AT ITS EDGE. On a phone his menu row and his top bar's utilities both scroll sideways, and
+ * both simply stopped at the window's edge mid-word: "FREELANCE GIGS" lost its last letters and the search circle was
+ * cut in half (the picture tour, 21 December 2026), which reads as a broken layout rather than as "there is more".
+ * Where each one scrolls, its right edge now fades out, and a spacer after the last entry lets that entry scroll
+ * clear of the fade, so nothing is ever left half-faded at the end. Where a row fits, the fade falls on the spacer.
+ */
+@media (max-width: 1279px) {
+  .sv-root .sv-mrow .sv-cl {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
+  }
+  .sv-root .sv-mrow .sv-cluster::after { content: ""; flex: 0 0 40px; }
+}
+@media (max-width: 1139px) {
+  .sv-root .sv-tb .sv-tbr {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent);
+  }
+  .sv-root .sv-tb .sv-tbr::after { content: ""; flex: 0 0 24px; }
+}
+/*
+ * THE SHELL'S OWN ROWS ON A PAGE THAT RUNS EDGE TO EDGE. These pages zero his frame's padding so their own bands can
+ * reach the sidebar; the rows the shell puts above them — Back, the breadcrumb, the script's context bar, notices —
+ * then sat flush against the sidebar, 28px left of the page's own first line (and against the glass on a phone).
+ * They take the page's inset. (Scene Studio sets its own, in studio-ss-app.css.)
+ */
+.sv-main:is(:has(> .hb-root), :has(> .pc-root), :has(> .sr-root), :has(> .sv-mkp), :has(> .sv-shp), :has(> .sv-shs),
+  :has(> .sv-lbp), :has(> .sv-mbp), :has(> .sv-dcs), :has(> .s7d-page), :has(> .sv-bill-pg), :has(> .sv-prp),
+  :has(> .s7set)) > :is(.pageshell__crumbs, .ctxbar, .pageshell__notices) {
+  box-sizing: border-box; padding-inline: 28px; margin-top: 10px;
+}
+@media (max-width: 760px) {
+  .sv-main:is(:has(> .hb-root), :has(> .pc-root), :has(> .sr-root), :has(> .sv-mkp), :has(> .sv-shp), :has(> .sv-shs),
+    :has(> .sv-lbp), :has(> .sv-mbp), :has(> .sv-dcs), :has(> .s7d-page), :has(> .sv-bill-pg), :has(> .sv-prp),
+    :has(> .s7set)) > :is(.pageshell__crumbs, .ctxbar, .pageshell__notices) {
+    padding-inline: 16px;
+  }
+}
+/*
  * …AND SCROLLING WAS NOT ENOUGH. A Mac hides a scrollbar until you scroll, so
  * on a 1366px laptop the row simply ended at "CO" — Consult us looked missing
  * (sir, 11 Dec). So below 1600px the row makes room instead of scrolling: the
@@ -214,6 +253,15 @@
  * 2px past the menu on the right and the open menu scrolled sideways by 2px on every page.
  */
 .sv-sk-big .sv-sbf { margin-left: -12px; margin-right: -12px; }
+/* His side menu scrolls under its pinned Settings row, and a card stopped at the row's rule as if cut off with scissors
+   (the picture tour, 21 December 2026). The cards now fade out into the menu's colour just above the rule, and the row
+   keeps a fade's height of room above it, so at the end of the scroll the last card is whole and clear of the fade. */
+.sv-root .sv-sbf { margin-top: 30px; }
+.sv-root .sv-sbf::before {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 26px; pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--sv-sbbg, var(--sv-bg, #fff)));
+}
+.sv-root :is(.sv-th-aurora, .sv-th-sky) .sv-sbf::before { background: linear-gradient(to bottom, transparent, rgba(244, 246, 255, .96)); }
 /* Its caption ("Account, team, billing, preferences") wraps to a second line instead of ending in "preferen…". */
 .sv-sbs small { white-space: normal; overflow: visible; text-overflow: clip; }
 /* His pages that take the side menu's width off the window (`calc(100vw - 330px)`) assume it stands beside them. At
@@ -356,6 +404,21 @@
 }
 .pageshell__svhead .pageshell__actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
 .pageshell__svhead .pageshell__actions ~ .sv-sp-x { margin-left: 0; }
+/* Phone: a page's actions take a row of their own under the title, its captions and Close. Beside them the title was
+   left about 60px and broke inside its words ("Freela / nce / gigs", the picture tour, 21 December 2026). */
+@media (max-width: 600px) {
+  .pageshell__svhead .sv-sp-head:has(> .pageshell__actions) > .sv-sp-title { flex: 1 1 auto; }
+  .pageshell__svhead .sv-sp-head > .pageshell__actions { flex: 1 1 100%; order: 3; margin-left: 0; }
+}
+/* Phone: Guide and ✕ Close stay together. A title a little wider than what they leave ("Ask Costume AI") pushed
+   Close alone onto a second row while Guide stayed up top (the picture tour, 21 December 2026). A short title takes
+   the room left and wraps between its words; a long one (`data-long`, components/PageTitles.tsx) takes the row
+   beside the icon, and the two buttons share the row under it. A short title on a page with actions keeps the rule
+   above, which is more specific. */
+@media (max-width: 600px) {
+  .pageshell__svhead .sv-sp-head > .sv-sp-title { flex: 1 1 0%; overflow-wrap: break-word; }
+  .pageshell__svhead .sv-sp-head > .sv-sp-title[data-long] { flex: 1 1 calc(100% - 3rem); }
+}
 /* The page's guide, closed unless opened (components/GuideToggle.tsx), and its tagged research, beside ✕ Close: a quiet
    pill in his mono, so the head stays his one line. Its words are a deeper grey than his --sv-mut: at 11px they need
    4.5:1, and --sv-mut falls short of that on the page's off-white grounds. */

@@ -142,7 +142,7 @@ function Shop({ d, reload }: { d: ShopData; reload: () => void }): React.ReactEl
       <div className={cx('card')} data-card>
         <Tabs tabs={[{ k: 'p', l: 'Products', n: d.products.length }, { k: 'b', l: 'Brands and designers', n: d.brands.length }]} cur={tab} onPick={(k) => setTab(k === 'b' ? 'b' : 'p')} />
         {tab === 'p' ? (
-          <CmsTable<Product> id="sp" name="shop-products" rows={d.products} cols={pCols}
+          <CmsTable<Product> id="sp" name="products" rows={d.products} cols={pCols}
             filters={[{ k: 'status', l: 'Status' }, { k: 'cat', l: 'Category' }, { k: 'brand', l: 'Brand' }, { k: 'made', l: 'Fulfilment' }]}
             search={['name', 'brand', 'ref']} add="Add product" onAdd={() => productForm(null)} onRow={(r) => productForm(r)}
             actions={[

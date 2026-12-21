@@ -35,7 +35,7 @@ import { AboutFrame, readAboutCare } from '../../components/about/AboutFrame';
 import { W, WordsProvider } from '../../components/site/Words';
 import { readPageWords } from '../../lib/site-words-server';
 import { CastSteps } from '../../components/about/AboutMotion';
-import { CraftWall, DotsModel, GapStrip, HomeRail, HookGlobe, IndustriesGlobe, Moves, QuestionReply } from '../../components/about/HomeParts';
+import { CraftWall, DotsModel, GapStrip, HomeBackToStart, HomeRail, HookGlobe, IndustriesGlobe, Moves, QuestionReply } from '../../components/about/HomeParts';
 import { IdeasBanner } from '../../components/about/IdeasBanner';
 import { PillLink } from '../../components/about/PillLink';
 import { INNOVATIONS, OPEN_QUESTIONS } from '../../lib/about';
@@ -160,6 +160,7 @@ export default async function AboutHome({ searchParams }: { searchParams: Promis
               </div>
             </div>
           </div>
+          <HomeBackToStart />
         </div>
       </WordsProvider>
     </AboutFrame>

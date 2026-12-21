@@ -124,13 +124,13 @@ export function AiPage(): React.ReactElement {
         {a.features.length === 0 ? <Empty>No AI requests yet.</Empty> : <Donut items={a.features.map((f, i) => ({ l: KIND_WORDS[f.kind] ?? f.kind, v: Math.round(f.usd * 100) / 100, c: colAt(i) }))} u="$" s={120} centre={`$${usd.toFixed(2)}`} />}</div>
       <div className={cx('card c12')} data-card><h3>By feature</h3>
         <div className={cx('tw')}><table><thead><tr><th>Feature</th><th style={{ textAlign: 'right' }}>Requests</th><th style={{ textAlign: 'right' }}>Tokens in</th><th style={{ textAlign: 'right' }}>Tokens out</th><th style={{ textAlign: 'right' }}>Cost</th></tr></thead>
-          <tbody>{a.features.length === 0 ? <tr><td colSpan={5} className={cx('empty')}>No AI requests in the last 30 days.</td></tr> : a.features.map((f) => (
+          <tbody>{a.features.length === 0 ? <tr><td colSpan={5} className={cx('empty')}><span className={cx('empty-t')}>No AI requests in the last 30 days.</span></td></tr> : a.features.map((f) => (
             <tr key={f.kind}><td><b>{KIND_WORDS[f.kind] ?? f.kind}</b></td><td style={{ textAlign: 'right' }}>{fmt(f.req)}</td><td style={{ textAlign: 'right' }}>{(f.tin / 1e6).toFixed(2)} M</td>
               <td style={{ textAlign: 'right' }}>{(f.tout / 1e6).toFixed(2)} M</td><td style={{ textAlign: 'right' }}>${f.usd.toFixed(2)}</td></tr>
           ))}</tbody></table></div>
         {a.errors.analysis.latencyMs !== null ? <p className={cx('sub')} style={{ marginTop: 8 }}>Scene analysis takes {(a.errors.analysis.latencyMs / 1000).toFixed(1)} s on average.</p> : null}</div>
       <div className={cx('card c12')} data-card><h3>Heaviest users<small>{a.since === null ? 'counted from the first request after the CMS went live' : `counted since ${tS(a.since)}`}</small></h3>
-        <CmsTable<P> id="aiu" name="ai-users" rows={people} size={6} search={['name', 'id']} filters={[{ k: 'plan', l: 'Plan' }, { k: 'role', l: 'Role' }]}
+        <CmsTable<P> id="aiu" name="AI users" rows={people} size={6} search={['name', 'id']} filters={[{ k: 'plan', l: 'Plan' }, { k: 'role', l: 'Role' }]}
           cols={[{ k: 'name', l: 'User', f: (r) => <Nm n={r.name} s={r.role} /> }, { k: 'plan', l: 'Plan', f: (r) => <Chip t={r.plan} /> }, { k: 'req', l: 'Requests', a: 'right' }, { k: 'limit', l: 'Plan limit' }]} /></div>
       <div className={cx('c12')}><h3 className={cx('ch')}>Each studio's monthly AI cap</h3><Legacy><AiBudgets /></Legacy></div>
     </div>
@@ -169,7 +169,7 @@ export function LogsPage(): React.ReactElement {
           <label className={cx('row')} style={{ gap: 8, fontSize: 12.5, fontWeight: 600 }}><Sw on={live} onChange={setLive} label="Live tail" />Live tail</label>
           <span className={cx('sub')}>New events appear at the top every few seconds.</span>
         </div>
-        <CmsTable<Ev> id="lg" name="activity-log" rows={rows} size={15} search={['user', 'act', 'mod', 'ent', 'ip', 'uid']}
+        <CmsTable<Ev> id="lg" name="activity log" rows={rows} size={15} search={['user', 'act', 'mod', 'ent', 'ip', 'uid']}
           filters={[{ k: 'mod', l: 'Module' }, { k: 'act', l: 'Action' }, { k: 'sev', l: 'Level' }, { k: 'role', l: 'Role' }, { k: 'dev', l: 'Device' }]}
           cols={[{ k: 'ts', l: 'Time', f: (r) => tS(r.ts), v: (r) => Date.parse(r.ts) }, { k: 'user', l: 'User', f: (r) => <Nm n={r.user} s={r.role} /> },
             { k: 'mod', l: 'Module' }, { k: 'act', l: 'Action' }, { k: 'ent', l: 'Item' }, { k: 'dev', l: 'Device' }, { k: 'ip', l: 'IP' }, { k: 'sev', l: 'Level', f: (r) => <Chip t={r.sev} /> }]}
@@ -203,7 +203,7 @@ export function AuditPage(): React.ReactElement {
     <>
       <Note>Every change made in this panel is recorded here, including the ones you make while testing it.</Note>
       <div className={cx('card')} data-card>
-        <CmsTable<R> id="au" name="audit-log" rows={rows} size={15} search={['act', 'item', 'admin', 'id', 'reason']}
+        <CmsTable<R> id="au" name="audit log" rows={rows} size={15} search={['act', 'item', 'admin', 'id', 'reason']}
           filters={[{ k: 'admin', l: 'Admin' }, { k: 'act', l: 'Action' }]}
           cols={[{ k: 'ts', l: 'Time', f: (r) => tS(r.ts), v: (r) => Date.parse(r.ts) }, { k: 'admin', l: 'Admin', f: (r) => <Nm n={r.admin} s="" /> },
             { k: 'act', l: 'Action', f: (r) => <span title={r.reason ?? undefined}>{r.act}{r.reason !== null ? <small className={cx('sub')} style={{ display: 'block' }}>{r.reason}</small> : null}</span> },

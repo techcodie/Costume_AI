@@ -175,7 +175,7 @@ export function CmsTable<R extends { id: string }>({
                   </td>
                 ) : null}
               </tr>
-            )) : <tr><td colSpan={span} className={cx('empty')}>{rows.length === 0 ? 'Nothing here yet.' : 'Nothing matches these filters.'}</td></tr>}
+            )) : <tr><td colSpan={span} className={cx('empty')}><span className={cx('empty-t')}>{rows.length === 0 ? 'Nothing here yet.' : 'Nothing matches these filters.'}</span></td></tr>}
           </tbody>
         </table>
       </div>

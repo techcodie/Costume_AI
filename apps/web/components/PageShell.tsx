@@ -118,7 +118,7 @@ import { areaIcon } from '../lib/area-icons';
 import type { CareState } from '../lib/care';
 import { readCareState } from '../lib/care-server';
 import { helpFor } from '../lib/help';
-import { navItem, nextOnPath, sidebarKeyFor, studentPageName, type NavCounts } from '../lib/nav';
+import { navItem, nextOnPath, PATH_LABEL, sidebarKeyFor, studentPageName, type NavCounts } from '../lib/nav';
 import { ROLE_MENUS, ROLE_SIDEBARS, currentSidebarKey, guestMayOpen, isGuest, litRoleItem, menuFor, sidebarFor, visibleNavKeys } from '../lib/role-nav';
 import { ROLES } from '../lib/roles';
 import { STUDIO_SIDE } from '../lib/studio';
@@ -431,7 +431,7 @@ export async function PageShell({
           ) : children}
           {/* Update 5, Prompt 15f: the main path's next page, drawn by the one next-step bar. */}
           {/* Not on a page shut to a guest: the next page on the studio's path is shut to them too. */}
-          {shut || next === undefined || next.href === undefined ? null : <NextStepBar href={next.href} label={next.name} stepKey={`path:${next.key}`} />}
+          {shut || next === undefined || next.href === undefined ? null : <NextStepBar href={next.href} label={PATH_LABEL[next.key] ?? next.name} stepKey={`path:${next.key}`} />}
         </PageMain>
       </StudioShell>
       <CommandPalette persona={persona} />

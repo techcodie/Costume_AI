@@ -19,9 +19,9 @@ export function Av({ n, sz }: { n: string; sz?: number }): React.ReactElement {
   return <span className={cx('mi')} style={style} aria-hidden="true">{initials(n)}</span>;
 }
 
-/** His `nm(n, s)`: avatar, bold name, small line under it. */
+/** His `nm(n, s)`: avatar, bold name, small line under it. In a table a very long name stops at three lines; its title holds all of it. */
 export function Nm({ n, s }: { n: string; s?: ReactNode }): React.ReactElement {
-  return <div className={cx('nm')}><Av n={n} /><div><b>{n}</b><small>{s ?? ''}</small></div></div>;
+  return <div className={cx('nm')}><Av n={n} /><div><b title={n}>{n}</b><small>{s ?? ''}</small></div></div>;
 }
 
 /** His `th(t, tint)`: the tinted square with an image glyph, where a picture would go. */

@@ -144,7 +144,9 @@ export async function TailorProfileFrame({ id, tab, children }: {
 
         <div className="tprof__info">
           <div className="tprof__name-row">
-            <h2 className="tprof__name" data-testid="tprof-name">{vendor.name}</h2>
+            {/* The page's head line above is the workshop's name; the card said it a second time, a line below (sir,
+                20 December: a page names itself once). It stays for a screen reader, as the card's heading. */}
+            <h2 className="tprof__name visually-hidden" data-testid="tprof-name">{vendor.name}</h2>
             {vendor.standing === 'preferred' ? (
               <span className="tprof__standing" data-testid="tprof-standing"
                 aria-label={`Preferred — set by ${vendor.standingSetBy ?? 'a member'}`}

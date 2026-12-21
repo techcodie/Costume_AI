@@ -141,7 +141,6 @@ const NOT_A_TOKEN: ReadonlyArray<readonly [string, string]> = [
   ['components/cms/charts.tsx', '#eee9da'],
   ['components/cms/pages/Analytics.tsx', '#1f9a7b'],
   ['components/cms/pages/Analytics.tsx', '#4a463b'],
-  ['components/cms/pages/Analytics.tsx', '#6a4fd0'],
   ['components/cms/pages/Analytics.tsx', '#8b6cf0'],
   ['components/cms/pages/Analytics.tsx', '#d98a1d'],
   ['components/cms/pages/Analytics.tsx', '#e0527a'],

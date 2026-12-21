@@ -148,10 +148,14 @@ function RailSkeleton(): React.ReactElement {
 }
 
 /** The rail itself. Streams in after the page: its read never holds the page back. */
-export function ConnectedPanel({ kind, id }: { kind: EntityKey; id: string }): React.ReactElement {
+export function ConnectedPanel({ kind, id, heading = 'Connected' }: {
+  kind: EntityKey; id: string;
+  /** Where a page already draws a card called "Connected" (sir's character rail), this one is named apart from it. */
+  heading?: string;
+}): React.ReactElement {
   return (
-    <aside className="conn__rail no-print" aria-label="Connected" data-testid="connected" data-hub={kind} data-hub-id={id}>
-      <h2 className="conn__heading">Connected</h2>
+    <aside className="conn__rail no-print" aria-label={heading} data-testid="connected" data-hub={kind} data-hub-id={id}>
+      <h2 className="conn__heading">{heading}</h2>
       {/* 15j: a rail that fails to render fails alone; the page around it stands. */}
       <PanelBoundary testid="conn-failed">
         <Suspense fallback={<RailSkeleton />}>

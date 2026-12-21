@@ -512,7 +512,7 @@ export function InfluencerScriptsPage(): React.ReactElement {
   return (
     <div className={cx('card')} data-card>
       <div className={cx('row')} style={{ marginBottom: 12, gap: 8 }}>
-        <h3 style={{ margin: 0, font: '700 17px var(--cms-fb)' }}>Influencer scripts</h3><span className={cx('sp')} />
+        <span className={cx('sp')} />
         <Btn c="vi" onClick={() => openDraft(null)} testId="ifs-new">+ Write a script</Btn>
       </div>
       <p className={cx('sub')} style={{ margin: '0 0 12px' }}>Open one to write the script, add reference pictures and send it to as many influencers as you like.</p>

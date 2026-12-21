@@ -29,11 +29,13 @@
 /* An anchor (#who, #faq …) lands below the bars and the nav. */
 .sv-abp [id] { scroll-margin-top: calc(var(--about-top, 0px) + 56px); }
 
-/* His contact tiles' four colours (his inline --c values). */
-.sv-abp { --about-call: #7a3cff; --about-whatsapp: #0f8f57; --about-email: #c2410c; --about-schedule: #0b7285; }
+/* His contact tiles' four colours (his inline --c values). The email one is a shade under his #c2410c: his small
+   print on its own tint was 4.48:1, and this passes 4.5:1 (the picture tour, 21 December). */
+.sv-abp { --about-call: #7a3cff; --about-whatsapp: #0f8f57; --about-email: #be400c; --about-schedule: #0b7285; }
 
-/* His inline notes, as classes: the hours under Contact us, the story slide's kicker. */
-.sv-abp .sv-about-note { font: 400 11px var(--sv-fm); color: #8a8576; margin-top: 14px; }
+/* His inline notes, as classes: the hours under Contact us, the story slide's kicker. The note's grey is his
+   #8a8576 darkened to pass 4.5:1 on his paper. */
+.sv-abp .sv-about-note { font: 400 11px var(--sv-fm); color: #757164; margin-top: 14px; }
 .sv-abp .sv-about-kick { font: 500 10px var(--sv-fm); letter-spacing: .16em; text-transform: uppercase; }
 
 /* The open question's sign-in line sits where his form did. */
@@ -324,16 +326,22 @@
 .sv-abp .sv-dm-br .sv-dmx-art { position: absolute; bottom: 0; display: grid; place-items: center; border-radius: 22px; color: #fff;
   background: linear-gradient(160deg, color-mix(in srgb, var(--sv-c) 35%, #fff), var(--sv-c)); box-shadow: 0 14px 24px -14px rgba(40, 30, 70, .45);
   animation: sv-dmfl 6s ease-in-out infinite; }
-.sv-abp .sv-dm-br .sv-dmx-art.sv-g1 { width: 18%; }
-.sv-abp .sv-dm-br .sv-dmx-art.sv-g2 { width: 22%; }
-.sv-abp .sv-dm-br .sv-dmx-art.sv-g3 { width: 28%; }
-.sv-abp .sv-dm-br .sv-dmx-art.sv-g4 { width: 20%; }
-.sv-abp .sv-dm-br .sv-dmx-art.sv-g5 { width: 18%; }
+/* His heights (230 to 322px) were for his 330px box; under 900px the box is 260px and on a phone 200px, and the
+   garments rose out of it over the buttons. They are the same heights as shares of the box, so they stay inside it. */
+.sv-abp .sv-dm-br .sv-dmx-art.sv-g1 { width: 18%; height: 70%; }
+.sv-abp .sv-dm-br .sv-dmx-art.sv-g2 { width: 22%; height: 79%; }
+.sv-abp .sv-dm-br .sv-dmx-art.sv-g3 { width: 28%; height: 97%; }
+.sv-abp .sv-dm-br .sv-dmx-art.sv-g4 { width: 20%; height: 81%; }
+.sv-abp .sv-dm-br .sv-dmx-art.sv-g5 { width: 18%; height: 67%; }
+/* The colour chip at 34% sat on the end of "Demo · sample project"; it takes the top right, where his third note stood. */
+.sv-abp .sv-dm-br .sv-k2 { left: auto; right: 4%; top: 2%; }
 
-/* The stage fills his 960 × 580 box; its label stands where his "Live demo" stood, and the caption moves left of it. */
+/* The stage fills his 960 × 580 box; its label stands where his "Live demo" stood, and the caption moves left of it.
+   That spot is also the drawn avatar's (the bar's last 36px), which sat on "PROJECT": the label stands left of it,
+   and the caption keeps its distance from the label. */
 .sv-abp .sv-dmx-stage { position: absolute; inset: 0; }
-.sv-abp .sv-dm-app .sv-dmx-sample { color: #6b6659; white-space: nowrap; }
-.sv-abp .sv-dmx .sv-dm-cap { right: 200px; }
+.sv-abp .sv-dm-app .sv-dmx-sample { color: #6b6659; white-space: nowrap; right: 46px; }
+.sv-abp .sv-dmx .sv-dm-cap { right: 212px; }
 
 /* Where his photographs stood on the stage: a tile in the demo's colour, an icon, and a caption if it has one. */
 .sv-abp .sv-dm-app .sv-dmx-tile { position: relative; display: grid; place-items: center; width: 100%; border-radius: 12px; overflow: hidden; color: #fff;
@@ -428,3 +436,70 @@
   .sv-abp .sv-vzx-fl b { font-size: 17px; }
   .sv-abp .sv-vzx-fl i { font-size: 16px; }
 }
+
+/* ===== The picture tour, 21 December: what overlapped, was cut or stood empty on the four About pages ===== */
+
+/* The mood-board and customiser pins are `.sv-pn`, the class of his menu panels, which the app fixes to the window
+   (studio-app.css `.sv-root .sv-pn{position:fixed}`). The pins went with them: six red dots stood over the Innovations
+   hero, on its heading and its words, and stayed on screen as the page scrolled. Here they sit on their garment again. */
+.sv-root .sv-abp .sv-pn { position: absolute; z-index: 10; }
+
+/* "The gaps behind every costume call sheet": his 360px cards never filled the strip, so it always ended on a card cut
+   mid-sentence. Whole cards fill it, as many as its own width takes; the arrows and a swipe still move one card. */
+.sv-abp .sv-qt-k { container-type: inline-size; scroll-padding-inline: 4px; }
+:root .sv-abp .sv-qt-k > .sv-qt-c { flex-basis: 100%; }
+@container (min-width: 540px) { :root .sv-abp .sv-qt-k > .sv-qt-c { flex-basis: calc((100% - 16px) / 2); } }
+@container (min-width: 900px) { :root .sv-abp .sv-qt-k > .sv-qt-c { flex-basis: calc((100% - 32px) / 3); } }
+
+/* Home's eyebrows are flex rows centred by `.sv-hm-eyb.sv-dk`; his own `text-align:left` for the gaps strip and "Why
+   we are building this" cannot move a flex row, and "Home to the world's" sets its heading left too. Each eyebrow
+   starts where its heading starts. */
+:root .sv-abp .sv-qt .sv-hm-eyb, :root .sv-abp .sv-hm-gwl .sv-hm-eyb, :root .sv-abp .sv-hm-gs > .sv-hm-gh .sv-hm-eyb { justify-content: flex-start; }
+
+/* His one column under 1100px is `1fr`, which grew to the model's three tabs and ran past the band's right gutter. */
+@media (max-width: 1100px) {
+  :root .sv-abp .sv-hm-gw { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Home's 01 Vision / 02 Ideation rail follows the page 14px from its edge. Under 980px the 16 ideas, the gaps strip
+   and the cast panel start 16 to 23px from the edge, and it rode over their first letters. There it stays in the
+   hook, the one band that keeps room for it, and on a phone the bands below keep his right-hand gutter on the left. */
+@media (max-width: 980px) {
+  :root .sv-abp .sv-hm-rail { position: relative; top: 150px; }
+}
+@media (max-width: 560px) {
+  :root .sv-abp .sv-hm-gw, :root .sv-abp .sv-hm-gs, :root .sv-abp .sv-hm-mvs, :root .sv-abp .sv-hm-ids { padding-left: 6vw; }
+}
+
+/* About us' hero: his heading and words keep to the left 60% and 54%, beside the floating tiles; under 760px the tiles
+   are not drawn (studio-app.css), and the words stood in half the screen. There they take the width. */
+@media (max-width: 760px) {
+  :root .sv-abp .sv-ab-hero h1 { max-width: none; }
+  :root .sv-abp .sv-ab-hero .sv-ab-lead { max-width: 640px; }
+}
+
+/* His accordion's round icon is `.sv-ai`, and so is his AI panel, whose unscoped rule (`.sv-ai{display:grid;
+   grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:20px;padding-bottom:30px}`) reached it: the emoji sat in
+   the left half and 30px up, half out of its circle. One cell, no padding: it is centred. */
+.sv-abp .sv-ac > button .sv-ai { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; }
+
+/* "The people behind CostumeAI": what each group owns opens on hover, which a phone does not have, so every card stood
+   210px tall and half empty. Without hover, or at a phone's width, the list is shown and the card fits it. */
+@media (hover: none), (max-width: 760px) {
+  :root .sv-abp .sv-tc ul { max-height: none; opacity: 1; }
+  :root .sv-abp .sv-tc { min-height: 0; }
+}
+
+/* Vision: the ring holds the horizon's mark, in its colour, where his percentage stood (app/about/us/page.tsx). */
+.sv-abp .sv-ab-ring b.sv-about-mark { color: var(--sv-c); }
+/* On a phone the card's two columns left the ring and its words about 115px: they stack, and the ring is smaller. */
+@media (max-width: 760px) {
+  :root .sv-abp .sv-ab-hz { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  :root .sv-abp .sv-ab-ring { width: 88px; height: 88px; }
+  .sv-abp .sv-ab-ring b.sv-about-mark svg { width: 32px; height: 32px; }
+}
+
+/* "↑ Back to start" (components/about/HomeParts.tsx HomeBackToStart) is drawn at the end of the About home, where his
+   sticky foot holds. It takes its own height back (-37px over his 22px foot margin, which goes) so it adds no strip
+   above the footer, and it stands above the app's Ask Costume AI button, which sits in the corner he gave it. */
+.sv-abp .sv-hm > .sv-hm-top { margin: -37px 24px 0 auto; bottom: 96px; }

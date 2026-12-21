@@ -11,6 +11,8 @@
 
 import { useState } from 'react';
 
+import { parserVersionOrder } from '../lib/parser-version-order';
+
 interface ReparsePreview {
   parserVersionNow: string; parserVersionAfter: string;
   sceneCountNow: number; sceneCountAfter: number;
@@ -32,6 +34,7 @@ export function StaleBanner({
   const [detail, setDetail] = useState<string | null>(null);
   const [preview, setPreview] = useState<ReparsePreview | null>(null);
   const [previewState, setPreviewState] = useState<'idle' | 'loading' | 'failed'>('idle');
+  const order = parserVersionOrder(parserVersion, currentParserVersion);
 
   /**
    * SHOW THE DIFF BEFORE THE BUTTON.
@@ -55,15 +58,36 @@ export function StaleBanner({
   };
 
   return (
-    <div className="stale-banner" data-testid="stale-banner" role="status">
+    <div className="stale-banner" data-testid="stale-banner" data-order={order} role="status">
       <span className="stale-banner__mark" aria-hidden="true">↻</span>
       <div className="stale-banner__body">
-        <p className="stale-banner__line">
-          This breakdown was made with parser <b data-testid="stale-from">{parserVersion}</b>;
-          the current one is <b data-testid="stale-to">{currentParserVersion}</b>. Scene
-          boundaries may have improved since — re-parsing reads the file we already have and
-          replaces the breakdown. Nothing needs uploading again.
-        </p>
+        {/* WHICH WAY THE VERSIONS DIFFER decides what may be said about them.
+            "May have improved" is true only when the running parser is the
+            later one; after a rollback it is the earlier one, and the same
+            sentence would recommend a downgrade. lib/parser-version-order.ts. */}
+        {order === 'newer' ? (
+          <p className="stale-banner__line">
+            This breakdown was made with parser <b data-testid="stale-from">{parserVersion}</b>,
+            a later version than the one this site runs now,{' '}
+            <b data-testid="stale-to">{currentParserVersion}</b>. Re-parsing would read the
+            file with the earlier parser and replace the breakdown, so it can undo fixes made
+            since. Nothing needs uploading again.
+          </p>
+        ) : order === 'older' ? (
+          <p className="stale-banner__line">
+            This breakdown was made with parser <b data-testid="stale-from">{parserVersion}</b>;
+            the current one is <b data-testid="stale-to">{currentParserVersion}</b>. Scene
+            boundaries may have improved since — re-parsing reads the file we already have and
+            replaces the breakdown. Nothing needs uploading again.
+          </p>
+        ) : (
+          <p className="stale-banner__line">
+            This breakdown was made with parser <b data-testid="stale-from">{parserVersion}</b>;
+            the current one is <b data-testid="stale-to">{currentParserVersion}</b>. Re-parsing
+            reads the file we already have with the current parser and replaces the breakdown.
+            Nothing needs uploading again.
+          </p>
+        )}
         {previewState === 'failed' ? (
           <p className="stale-banner__error" data-testid="preview-failed">
             The preview could not be loaded. That is a failed request, not a statement that
