@@ -24,17 +24,21 @@ import { askReplySchema, researchAnswerSchema, runAskReply, runResearchAnswer, t
 import { runVideoAnalysis, runVideoGarments, videoGarmentsSchema } from '../src/video-analysis.js';
 import { structuredModelFor, structuredProviderFor } from '../src/structured.js';
 import { RESEARCH_ANSWER } from '../src/capabilities.js';
+import { resetServiceLimits, type ServiceLimit } from '../src/service-limits.js';
 
 /** Synthetic, and long enough for `redactSecrets` to treat it as a secret. */
 const KEY = 'compat-test-key-NOT-REAL-7f3a9c2e5b81';
 
 interface Seen { path: string; headers: IncomingMessage['headers']; body: Record<string, unknown> }
-type Reply = { status: number; body: unknown; headers?: Record<string, string> };
+type Reply = { status: number; body: unknown; headers?: Record<string, string>; delayMs?: number };
 
 let server: Server;
 let base = '';
 let seen: Seen[] = [];
 let replies: Reply[] = [];
+/** How many requests the stand-in held at once, at most: the breakdown must send one at a time. */
+let inFlight = 0;
+let mostInFlight = 0;
 
 const chat = (content: unknown, extra: Record<string, unknown> = {}): Reply => ({
   status: 200,
@@ -53,8 +57,13 @@ beforeAll(async () => {
     req.on('end', () => {
       seen.push({ path: req.url ?? '', headers: req.headers, body: raw === '' ? {} : JSON.parse(raw) as Record<string, unknown> });
       const next = replies.shift() ?? { status: 500, body: { error: { message: 'the stand-in has no reply queued' } } };
-      res.writeHead(next.status, { 'content-type': 'application/json', ...(next.headers ?? {}) });
-      res.end(JSON.stringify(next.body));
+      inFlight += 1;
+      mostInFlight = Math.max(mostInFlight, inFlight);
+      setTimeout(() => {
+        inFlight -= 1;
+        res.writeHead(next.status, { 'content-type': 'application/json', ...(next.headers ?? {}) });
+        res.end(JSON.stringify(next.body));
+      }, next.delayMs ?? 0);
     });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -69,6 +78,7 @@ const ENV = { ...process.env };
 beforeEach(() => {
   seen = [];
   replies = [];
+  mostInFlight = 0;
   process.env['LLM_PROVIDER'] = 'compat';
   process.env['LLM_BASE_URL'] = base;
   process.env['LLM_MODEL'] = 'llama-3.3-70b-versatile';
@@ -78,7 +88,7 @@ beforeEach(() => {
   delete process.env['LLM_PRICE_INPUT_PER_MTOK'];
   delete process.env['LLM_PRICE_OUTPUT_PER_MTOK'];
 });
-afterEach(() => { process.env = { ...ENV }; });
+afterEach(() => { process.env = { ...ENV }; resetServiceLimits(); });
 
 const ASK_ANSWER = { answer: 'Open Video transcription.', covered: true, goTo: '/transcription' };
 const ask = () => completeJsonCompat({ system: 'sys', user: 'u', schemaName: 'ask_reply', schema: askReplySchema(), maxOutputTokens: 500 });
@@ -334,6 +344,104 @@ describe('the breakdown (Scene Studio) on the compatible service', () => {
     delete process.env['LLM_API_KEY'];
     await expect(compatProvider.extract([SCENE], { promptVersion: 'v6' })).rejects.toBeInstanceOf(ProviderUnavailableError);
     expect(seen).toHaveLength(0);
+  });
+});
+
+describe("the service's own limits (a free plan: 8,000 tokens a minute, 100 requests a day per model)", () => {
+  const ORG = 'org_TESTONLY0000000000000000';
+  const limited = (status: 413 | 429, message: string, retryAfter?: string): Reply => ({
+    status, body: { error: { message, type: 'tokens', code: 'rate_limit_exceeded' } }, ...(retryAfter === undefined ? {} : { headers: { 'retry-after': retryAfter } }),
+  });
+  const PER_DAY = (model: string) => limited(429, `Rate limit reached for model \`${model}\` in organization \`${ORG}\` service tier \`on_demand\` on requests per day (RPD): Limit 100, Used 100, Requested 1. Please try again in 14m24s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing`, '864');
+  const PER_MINUTE = limited(429, `Rate limit reached for model \`llama-3.3-70b-versatile\` in organization \`${ORG}\` service tier \`on_demand\` on tokens per minute (TPM): Limit 8000, Used 7508, Requested 7472. Please try again in 52.35s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing`, '53');
+  const TOO_LARGE = limited(413, `Request too large for model \`llama-3.3-70b-versatile\` in organization \`${ORG}\` service tier \`on_demand\` on tokens per minute (TPM): Limit 8000, Requested 9134, please reduce your message size and try again.`);
+  const free = () => { process.env['LLM_PRICE_INPUT_PER_MTOK'] = '0'; process.env['LLM_PRICE_OUTPUT_PER_MTOK'] = '0'; };
+
+  it('a 413 is returned at once, never retried, as a limit with nothing spent and words that name no account', async () => {
+    free();
+    replies.push(TOO_LARGE, chat(ASK_ANSWER));
+    const r = await ask();
+    expect(seen).toHaveLength(1);
+    expect(r.limit).toMatchObject({ kind: 'too_large', limitTokens: 8_000, requestedTokens: 9_134, free: true });
+    expect(r.costUsd).toBe(0);
+    expect(r.providerError).toBe('This is too long for the free AI service to read in one request (it takes about 8,000 tokens a request; this was about 9,134). Nothing was spent. Make it shorter and try again.');
+  });
+
+  it("a minute's limit longer than a person should wait is said at once, not waited out", async () => {
+    replies.push(PER_MINUTE, chat(ASK_ANSWER));
+    const started = Date.now();
+    const r = await ask();
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(seen).toHaveLength(1);
+    expect(r.limit?.kind).toBe('per_minute');
+    expect(r.providerError).toBe("The AI service's allowance for this minute is used up, so this was not answered and nothing was spent. Try again in 53 seconds.");
+    expect(r.providerError).not.toContain('org_');
+  });
+
+  it("a day's limit is said at once, and the next request to that model is not sent until the service's time", async () => {
+    replies.push(PER_DAY('llama-3.3-70b-versatile'));
+    const first = await ask();
+    expect(first.limit).toMatchObject({ kind: 'per_day', retryAfterSeconds: 864, notSent: false });
+    expect(first.providerError).toMatch(/daily allowance is used up.*Try again in about 15 minutes\.$/);
+    replies.push(chat(ASK_ANSWER));
+    const second = await ask();
+    expect(seen).toHaveLength(1);
+    expect(second.limit).toMatchObject({ kind: 'per_day', notSent: true });
+    expect(second.costUsd).toBe(0);
+  });
+
+  it('reasoning effort is sent as low to gpt-oss — which otherwise spends a small budget thinking — and to nothing else', async () => {
+    replies.push(chat(ASK_ANSWER));
+    await ask();
+    expect(seen[0]?.body['reasoning_effort']).toBeUndefined();
+    process.env['LLM_MODEL'] = 'openai/gpt-oss-120b';
+    replies.push(chat(ASK_ANSWER), chat(ASK_ANSWER));
+    await ask();
+    expect(seen[1]?.body['reasoning_effort']).toBe('low');
+    process.env['LLM_REASONING_EFFORT'] = 'medium';
+    await ask();
+    expect(seen[2]?.body['reasoning_effort']).toBe('medium');
+  });
+
+  describe('the breakdown', () => {
+    const scene = (i: number, body = 'VESNA studies the map.') => ({ slug: `INT. WAR ROOM - NIGHT ${i}`, body, speakingCharacters: [], timeOfDay: 'NIGHT', pageCount: 1 });
+    const valid = {
+      present_characters: [], background_count: 0, setting_type: 'Indoor Briefing Room', weather: '', continuity_notes: [],
+      costume_brief: 'VESNA in a pressed field uniform, sleeves rolled.', mood_tag: 'tense', mood_label: 'Tense', mood_confidence: 0.7, garments: [],
+    };
+    /** The compatible adapter returns the batch runner's result, which carries the limits by scene. */
+    const limitsOf = (r: object): Map<number, ServiceLimit> | undefined =>
+      'serviceLimits' in r && r.serviceLimits instanceof Map ? r.serviceLimits as Map<number, ServiceLimit> : undefined;
+
+    it('sends scenes ONE AT A TIME, never all at once', async () => {
+      for (let i = 0; i < 4; i += 1) replies.push({ ...chat(valid), delayMs: 40 });
+      const result = await compatProvider.extract([0, 1, 2, 3].map((i) => scene(i)), { promptVersion: 'v6', batchSize: 1 });
+      expect(seen).toHaveLength(4);
+      expect(mostInFlight).toBe(1);
+      expect(result.data.every((d) => d?.ok === true)).toBe(true);
+    });
+
+    it("a day's limit part-way stops the run: what was answered is kept, the rest is counted and not sent", async () => {
+      free();
+      replies.push(chat(valid), PER_DAY('llama-3.3-70b-versatile'), chat(valid), chat(valid));
+      const result = await compatProvider.extract([0, 1, 2, 3].map((i) => scene(i)), { promptVersion: 'v6', batchSize: 1 });
+      expect(seen).toHaveLength(2);
+      expect(result.data.filter((d) => d?.ok === true)).toHaveLength(1);
+      const limits = [...(limitsOf(result)?.values() ?? [])];
+      expect(limits).toHaveLength(3);
+      expect(limits.every((l) => l.kind === 'per_day')).toBe(true);
+      expect(limits.filter((l) => l.notSent)).toHaveLength(2);
+    });
+
+    it('a scene too long for one request is not sent, and comes back as a limit the run can count', async () => {
+      const long = 'VESNA crosses the yard in the rain, coat open, and stops at the gate. '.repeat(430);
+      const result = await compatProvider.extract([scene(0, long)], { promptVersion: 'v6', batchSize: 1 });
+      expect(seen).toHaveLength(0);
+      const limit = limitsOf(result)?.get(0);
+      expect(limit).toMatchObject({ kind: 'too_large', notSent: true, limitTokens: 7_000 });
+      expect(result.data[0]?.ok).toBe(false);
+      expect(result.data[0]?.ok === false ? result.data[0].errors[0] : '').toMatch(/^This is too long for the AI service to read in one request \(it takes about 7,000 tokens a request; this was about [\d,]+\)\. Nothing was spent\./);
+    });
   });
 });
 

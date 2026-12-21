@@ -20,6 +20,7 @@
  * input accounting — exists to keep a run inside that number and to make it
  * VISIBLE when one does not.
  */
+import type { ServiceLimit } from '../service-limits.js';
 import { redactSecrets } from '../redact-secrets.js';
 import { maxOutputTokens, observeBudget } from '../budget.js';
 import { acquire, backoffFor, recordThrottle, release, sleep } from '../pacing.js';
@@ -32,7 +33,7 @@ import { recordUsage } from '../spend.js';
 import type { EvalSceneInput } from '../eval-types.js';
 import { defaultProviderName } from '../provider.js';
 import { fakeCompleteJson } from './fake-json.js';
-import { compatCostUsd, completeJsonCompat, readCompatConfig } from './compat.js';
+import { compatCostUsd, completeJsonCompat, readCompatConfig, type Patience } from './compat.js';
 import {
   ProviderUnavailableError,
   type ExtractOptions,
@@ -448,6 +449,8 @@ export async function completeJson(input: {
    */
   reasoningEffort?: 'minimal' | 'low' | 'medium' | 'high';
   signal?: AbortSignal;
+  /** Under LLM_PROVIDER=compat, how long the service's per-minute limit may be waited out. Default: one short wait. */
+  patience?: Patience;
 }): Promise<{
   json: unknown | null;
   inputTokens: number;
@@ -458,6 +461,8 @@ export async function completeJson(input: {
   /** Which service answered, for the row that records it. */
   provider: 'openai' | 'compat' | 'fake';
   providerError?: string;
+  /** The compatible service refused for one of its limits; nothing billed. See service-limits.ts. */
+  limit?: ServiceLimit;
 }> {
   /*
    * ── THE FAKE, DISPATCHED BEFORE THE KEY IS READ ──
@@ -493,10 +498,12 @@ export async function completeJson(input: {
     const r = await completeJsonCompat({
       system: input.system, user: input.user, schemaName: input.schemaName, schema: input.schema,
       maxOutputTokens: input.maxOutputTokens, ...(input.signal === undefined ? {} : { signal: input.signal }),
+      ...(input.patience === undefined ? {} : { patience: input.patience }),
     });
     return {
       json: r.json, inputTokens: r.inputTokens, outputTokens: r.outputTokens, costUsd: r.costUsd,
       model: r.model, provider: 'compat', ...(r.providerError === undefined ? {} : { providerError: r.providerError }),
+      ...(r.limit === undefined ? {} : { limit: r.limit }),
     };
   }
   const key = apiKey();

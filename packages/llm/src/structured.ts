@@ -23,9 +23,10 @@
 import { defaultProviderName, type ProviderName } from './provider.js';
 import type { Capability } from './capabilities.js';
 import { completeJsonAnthropic } from './providers/anthropic.js';
-import { COMPAT_ENV, completeJsonCompat } from './providers/compat.js';
+import { COMPAT_ENV, completeJsonCompat, type Patience } from './providers/compat.js';
 import { fakeCompleteJson } from './providers/fake-json.js';
 import type { InputImage, StructuredCallResult, StructuredProvider } from './structured-types.js';
+import { requestTokenBudgetFor } from './service-limits.js';
 
 export type { InputImage, StructuredCallResult, StructuredProvider };
 
@@ -61,6 +62,15 @@ export function structuredModelFor(capability: Pick<Capability, 'model'>, env: N
   }
 }
 
+/**
+ * The most one structured call may ask for under the active provider, in
+ * tokens (input estimated high plus the output it reserves), or null for no
+ * limit. Each capability sizes what it sends to this; see service-limits.ts.
+ */
+export function requestTokenBudget(env: NodeJS.ProcessEnv = process.env): number | null {
+  return requestTokenBudgetFor(structuredProviderFor(defaultProviderName(env)), env);
+}
+
 export async function completeStructured(input: {
   capability: Pick<Capability, 'model' | 'effort' | 'maxOutputTokens' | 'schemaName'>;
   system: string;
@@ -69,6 +79,8 @@ export async function completeStructured(input: {
   /** Pictures, each after its label. A service with no model that reads them throws VisionUnavailableError. */
   images?: readonly InputImage[];
   signal?: AbortSignal;
+  /** How long the compatible service's per-minute limit may be waited out (compat.ts). Default: one short wait. */
+  patience?: Patience;
 }): Promise<StructuredCallResult> {
   const { capability } = input;
   const images = input.images ?? [];
@@ -84,7 +96,7 @@ export async function completeStructured(input: {
     case 'compat':
       return completeJsonCompat({
         system: input.system, user: input.user, schemaName: capability.schemaName, schema: input.schema,
-        maxOutputTokens: capability.maxOutputTokens, ...extra,
+        maxOutputTokens: capability.maxOutputTokens, ...extra, ...(input.patience === undefined ? {} : { patience: input.patience }),
       });
     case 'anthropic':
       return completeJsonAnthropic({
