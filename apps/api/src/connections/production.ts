@@ -12,6 +12,7 @@
  * round is not an approval — the rule `statusOf` in routes/portals.ts applies.
  */
 import { listSection, type SectionSpec } from './section.js';
+import { LEFT_BEHIND_SQL } from '../cast/in-script.js';
 
 const NEWEST_SCRIPT = 'select s.id from scripts s where s.project_id = $1 order by s.created_at desc, s.id desc limit 1';
 
@@ -32,11 +33,13 @@ export const PRODUCTION_SECTIONS: readonly SectionSpec[] = [
     select 'p:' || t.fingerprint as id, ${SCENE_LABEL} as label, t.script_id::text as parent, null::text as detail,
       t.scene_index as sort_index
     from scenes t where t.script_id = (${NEWEST_SCRIPT})`, 'sort_index asc'),
+  // The production's people: a name only an earlier reading printed is not one, and its scene count is that
+  // reading's (cast/in-script.ts) — so it is neither counted nor listed here, as Sizes & Measurements counts.
   listSection('characters', 'character', `
-    select t.id::text as id, t.canonical_name as label, null::text as parent,
-      t.scene_count::text || case when t.scene_count = 1 then ' scene' else ' scenes' end as detail,
-      t.created_at as sort_at, t.id as sort_id
-    from characters t where t.project_id = $1`, 'sort_at desc, sort_id desc'),
+    select c.id::text as id, c.canonical_name as label, null::text as parent,
+      c.scene_count::text || case when c.scene_count = 1 then ' scene' else ' scenes' end as detail,
+      c.created_at as sort_at, c.id as sort_id
+    from characters c where c.project_id = $1 and not ${LEFT_BEHIND_SQL}`, 'sort_at desc, sort_id desc'),
   listSection('actors', 'performer', `
     select p.id::text as id, p.name as label, null::text as parent,
       'as ' || string_agg(c.canonical_name, ', ' order by c.canonical_name) as detail,
@@ -54,11 +57,12 @@ export const PRODUCTION_SECTIONS: readonly SectionSpec[] = [
     where t.project_id = $1`, 'sort_at desc, sort_id desc'),
   {
     key: 'measured',
+    // The production's people, as Sizes & Measurements counts them: not a name only an earlier reading printed.
     sql: `with measured as (
         select c.id, c.canonical_name, m.updated_at from characters c
-        join character_measurements m on m.character_id = c.id where c.project_id = $1)
+        join character_measurements m on m.character_id = c.id where c.project_id = $1 and not ${LEFT_BEHIND_SQL})
       select (select count(*)::int from measured) as count,
-        (select count(*)::int from characters where project_id = $1) as of,
+        (select count(*)::int from characters c where c.project_id = $1 and not ${LEFT_BEHIND_SQL}) as of,
         coalesce((select json_agg(json_build_object('key', x.id::text, 'kind', 'character', 'id', x.id::text, 'label', x.canonical_name,
           'parent', null, 'view', 'measurements', 'detail', null))
           from (select * from measured order by updated_at desc, id desc limit 6) x), '[]'::json) as items`,

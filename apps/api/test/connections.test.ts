@@ -86,11 +86,17 @@ beforeAll(async () => {
       ${owner.array(['ROOM'])}, 'body', 'slug.intext.v1') returning id`);
   const s0 = await scene(ids.script, 0, FP(0));
   const s1 = await scene(ids.script, 1, FP(1));
-  await scene(ids.script, 2, FP(2));
+  const s2 = await scene(ids.script, 2, FP(2));
   const oldScene = await scene(older, 0, FP(0));
   for (const [sc, ch] of [[s0, ids.vesna], [s0, ids.dragutin], [s1, ids.vesna], [oldScene, ids.vesna], [oldScene, ids.dragutin]] as const) {
     await owner`insert into scene_characters (org_id, scene_id, character_id, cue, speaking, physically_present)
       values (${ORG}, ${sc}, ${ch}, 'VESNA', true, true)`;
+  }
+  // The other five have their cue in the third scene, as the parser leaves a cast: a row with no scene in a production
+  // that has a reading is a name only an earlier reading printed (cast/in-script.ts), and no count of the cast has it.
+  for (const ch of cast.slice(2)) {
+    await owner`insert into scene_characters (org_id, scene_id, character_id, cue, speaking, physically_present)
+      values (${ORG}, ${s2}, ${ch}, 'ALEXEI', true, true)`;
   }
   await owner`insert into character_measurements (org_id, project_id, character_id, chest_cm) values (${ORG}, ${ids.project}, ${ids.vesna}, 96)`;
   ids.performer = await one(owner`insert into performers (org_id, name, created_by, phone, agent) values (${ORG}, 'An Actor', ${me}, '+00 0000', 'An Agency') returning id`);

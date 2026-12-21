@@ -28,6 +28,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
+import { leftBehind } from '../cast/in-script.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -53,7 +54,7 @@ export async function readDirectory(tx: OrgTx) {
   const projects = await tx<{ id: string; title: string; status: string | null; content_label: string | null; house_id: string; year: number;
     director: string | null; characters: number; scenes: number | null }[]>`
     select p.id, p.title, p.status, ct.label as content_label, p.production_house_id as house_id, p.director,
-           (select count(*)::int from characters c where c.project_id = p.id) as characters,
+           (select count(*)::int from characters c where c.project_id = p.id and not ${leftBehind(tx)}) as characters,
            (select max(s.scene_count) from scripts s where s.project_id = p.id) as scenes,
            extract(year from p.created_at)::int as year
     from projects p left join content_types ct on ct.key = p.content_type

@@ -24,6 +24,7 @@ import {
 } from '../body/measurement-columns.js';
 import { recordActivity } from '../activity.js';
 import { breakdownKeyOf } from '../breakdown/keys.js';
+import { inScriptsColumns, inScriptsOf } from '../cast/in-script.js';
 import type { HeadingCorrection } from '../breakdown/types.js';
 import { headingCorrectionsOf } from '../scene-dto.js';
 
@@ -69,7 +70,8 @@ function rosterColumns(tx: OrgTx) {
      from character_aliases ca where ca.character_id = c.id) as aliases,
     (select count(*)::int from costumes co where co.character_id = c.id) as costume_count,
     (select count(*)::int from character_measurements m
-     where m.character_id = c.id) as has_measurements`;
+     where m.character_id = c.id) as has_measurements,
+    ${inScriptsColumns(tx)}`;
 }
 
 interface RosterRow {
@@ -81,6 +83,8 @@ interface RosterRow {
   aliases: string[];
   costume_count: number;
   has_measurements: number;
+  in_scripts: unknown;
+  left_behind: unknown;
 }
 
 function toRosterEntry(row: RosterRow) {
@@ -98,6 +102,12 @@ function toRosterEntry(row: RosterRow) {
      * character to answer a yes/no would be most of the payload.
      */
     hasMeasurements: row.has_measurements > 0,
+    /**
+     * Where the script, as it reads now, names this character, and whether it is LEFT BEHIND — a name only an
+     * earlier reading put in the cast (cast/in-script.ts). Such a row is kept, with whatever a person recorded
+     * on it, and the count of people leaves it out.
+     */
+    ...inScriptsOf(row.in_scripts, row.left_behind),
   };
 }
 
