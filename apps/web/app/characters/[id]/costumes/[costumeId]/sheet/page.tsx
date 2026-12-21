@@ -32,6 +32,7 @@ import { CostumeDesignPreview } from '../../../../../../components/CostumeDesign
 import { PrintButtonClient } from '../../../../../measurements/specs/[id]/print/PrintButtonClient';
 import { NoSessionPrint } from '../../../../../../components/StatePanels';
 import { hrefFor } from '../../../../../../lib/entities';
+import { recordsMeasurement } from '../../../../../../lib/measured';
 import { LOST_SCENE_LABEL, appearanceForCostume } from '../../../../../../lib/costume-scene';
 
 /**
@@ -247,7 +248,8 @@ export default async function CostumeSheetPage(
   const scene = appearanceForCostume(who.appearances, look.sceneId);
   const speaking = who.appearances.filter((a) => a.speaking).length;
   const voiceOnly = who.appearances.filter((a) => !a.physicallyPresent).length;
-  const measurements = who.measurements;
+  /* A profile holding only the chosen build (a stand-in) has no measurement in it: the sheet treats it as none taken. */
+  const measurements = recordsMeasurement(who.measurements) ? who.measurements : null;
   const unit = measurements?.preferredUnit ?? 'cm';
   const linked = specs === null ? null : specs.filter((s) => s.characterId === who.id);
   const faceWord = design === null ? null : garmentLabel(design.garment);
