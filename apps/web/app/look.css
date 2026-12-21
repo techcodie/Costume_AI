@@ -2075,9 +2075,12 @@ a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(-
   .nav__item:hover:not(.is-disabled) .nav__tile, .sguide__tile:hover { transform: none; }
 }
 
-/* ── the 📜 Scripts tab (`#scriptTab`): a white tab 38 by 46, its corners round on the page side, one rule, no right edge ── */
+/* ── the 📜 Scripts tab (`#scriptTab`): a white tab 28 by 46, its corners round on the page side, one rule, no right edge.
+   preview36 draws it 38 wide; at 38 it lay 10px over the edge of every page's content, whose inset is 28px, and cut the
+   last word of a toolbar that runs to the edge (the houses' "Table", the picture tour, 21 December 2026). At 28 it sits
+   in the inset. ── */
 .scrt__tab {
-  width: 38px; height: 46px; border: 1px solid var(--rule); border-right: 0; border-radius: 12px 0 0 12px;
+  width: 28px; height: 46px; border: 1px solid var(--rule); border-right: 0; border-radius: 12px 0 0 12px;
   background: var(--card); box-shadow: none;
 }
 
