@@ -56,7 +56,7 @@ export function MarketingOverview(): React.ReactElement {
           {o.recent.map((c) => (
             <div key={c.id} className={cx('li')} style={{ padding: '9px 12px' }} data-testid="mk-ov-row" data-campaign={c.id}>
               <b>{c.name}</b>
-              <small style={{ color: '#999', marginLeft: 8 }}>{TY[c.type] ?? c.type}{c.wcat !== null ? ` · ${WC[c.wcat].replace('People ', '')}` : ''}{c.ch === 'email' && c.status !== 'Draft' && c.status !== 'Off' ? ` · ${fmt(c.messages)} people` : ''}</small>
+              <small style={{ color: 'var(--cms-faint)', marginLeft: 8 }}>{TY[c.type] ?? c.type}{c.wcat !== null ? ` · ${WC[c.wcat].replace('People ', '')}` : ''}{c.ch === 'email' && c.status !== 'Draft' && c.status !== 'Off' ? ` · ${fmt(c.messages)} people` : ''}</small>
               <span className={cx('sp')} /><Pill s={c.status} />
             </div>
           ))}

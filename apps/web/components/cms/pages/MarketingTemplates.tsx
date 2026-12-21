@@ -76,7 +76,7 @@ export function MarketingTemplates(): React.ReactElement {
             <div key={t.id} className={cx('mkcard')} data-testid="mk-tpl-card" data-tpl={t.id}>
               <div className={cx('mkthumb')}><iframe title={`${t.name}, small preview`} sandbox="" tabIndex={-1} srcDoc={previewHtml(t.html)} /></div>
               <b>{t.name}</b>
-              <small style={{ display: 'block', color: '#999', margin: '2px 0 8px' }}>{KIND[t.kind] ?? t.kind}{t.design !== null ? ' · designed' : ''}</small>
+              <small style={{ display: 'block', color: 'var(--cms-faint)', margin: '2px 0 8px' }}>{KIND[t.kind] ?? t.kind}{t.design !== null ? ' · designed' : ''}</small>
               <div className={cx('row')} style={{ gap: 6, flexWrap: 'wrap' }}>
                 <Btn c="vi sm" onClick={() => use(t)} testId="mk-tpl-use">Use</Btn>
                 {t.design !== null

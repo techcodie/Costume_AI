@@ -73,7 +73,7 @@ export function Audience({ spec, onChange, opts, reloadOpts }: {
         <div className={cx('lst')} style={{ maxHeight: 340, overflow: 'auto' }}>
           {v.people.length === 0 ? <Empty>Nobody yet. Pick who to send to.</Empty> : v.people.map((p) => (
             <div key={p.email} className={cx('li')} style={{ padding: '7px 12px' }} data-testid="mk-who-row">
-              <b>{p.name}</b><small style={{ color: '#999', marginLeft: 8 }}>{p.grp}{p.city ? ` · ${p.city}` : ''}</small><span className={cx('sp')} /><small>{p.email}</small>
+              <b>{p.name}</b><small style={{ color: 'var(--cms-faint)', marginLeft: 8 }}>{p.grp}{p.city ? ` · ${p.city}` : ''}</small><span className={cx('sp')} /><small>{p.email}</small>
             </div>
           ))}
         </div>
@@ -194,7 +194,7 @@ export function ImportCsv({ onDone }: { onDone: (id: string) => void }): React.R
         <div className={cx('mkimps')} data-testid="mk-import-summary">
           <b>{fmt(m.rows.length)}</b> good rows{m.bad > 0 ? <> · <span style={{ color: '#c0392b' }}>{fmt(m.bad)} with a bad email</span></> : null}{m.dup > 0 ? ` · ${fmt(m.dup)} repeated` : ''}
           <div className={cx('lst')} style={{ marginTop: 6 }}>
-            {m.rows.slice(0, 4).map((r: CsvRow) => <div key={r.email} className={cx('li')} style={{ padding: '5px 10px' }}><b>{r.name || '–'}</b><small style={{ marginLeft: 8, color: '#999' }}>{r.email}{r.city ? ` · ${r.city}` : ''}</small></div>)}
+            {m.rows.slice(0, 4).map((r: CsvRow) => <div key={r.email} className={cx('li')} style={{ padding: '5px 10px' }}><b>{r.name || '–'}</b><small style={{ marginLeft: 8, color: 'var(--cms-faint)' }}>{r.email}{r.city ? ` · ${r.city}` : ''}</small></div>)}
           </div>
         </div>
       ) : null}

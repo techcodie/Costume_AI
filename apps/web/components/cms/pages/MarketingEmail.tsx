@@ -141,7 +141,7 @@ export function MarketingEmail(): React.ReactElement {
           newOf(k, kind.startsWith('welcome:') ? kind.split(':')[1] as Wcat : null);
         }}
         cols={[
-          { k: 'name', l: 'Campaign', f: (r) => <><b>{r.name}</b><small style={{ display: 'block', color: '#999' }}>{r.subject ?? ''}</small></> },
+          { k: 'name', l: 'Campaign', f: (r) => <><b>{r.name}</b><small style={{ display: 'block', color: 'var(--cms-faint)' }}>{r.subject ?? ''}</small></> },
           { k: 'type', l: 'Type', v: (r) => TY[r.type] ?? r.type, f: (r) => <span className={cx('rolep')}>{TY[r.type] ?? r.type}{r.wcat !== null ? ` · ${WC[r.wcat].replace('People ', '')}` : ''}</span> },
           { k: 'count', l: 'Sent to', a: 'right', f: (r) => (isAuto(r.wcat) ? `${fmt(r.messages)} so far` : fmt(r.count)) },
           { k: 'status', l: 'Status', f: (r) => <Pill s={r.status} /> },

@@ -352,7 +352,7 @@ export function InfluencersPage(): React.ReactElement {
       {x.briefs.length === 0 ? <p className={cx('sub')}>None yet.</p> : (
         <div className={cx('lst')}>{x.briefs.map((b) => (
           <div key={`${b.at}-${b.subject}`} className={cx('li')} style={{ padding: '6px 10px' }}><b>{b.subject}</b>
-            <small style={{ marginLeft: 8, color: '#999' }}>{b.scripts} · {b.pay}</small><span className={cx('sp')} /><small>{dS(b.at)}</small></div>))}</div>)}
+            <small style={{ marginLeft: 8, color: 'var(--cms-faint)' }}>{b.scripts} · {b.pay}</small><span className={cx('sp')} /><small>{dS(b.at)}</small></div>))}</div>)}
     </Modal>);
   const tabs: [InflTab, string][] = [['applied', `Applied to campaigns (${fmt(all.filter((x) => x.applied !== null).length)})`],
     ['all', `All registered (${fmt(all.length)})`], ['briefs', `Briefs sent (${fmt(briefs.length)})`]];
@@ -501,7 +501,7 @@ export function InfluencerScriptsPage(): React.ReactElement {
                 <input aria-label="Caption" value={m.caption} placeholder="Caption" onChange={(e) => setD('images', w.images.map((y) => (y.rid === m.rid ? { ...y, caption: e.target.value } : y)))} />
                 <button type="button" aria-label="Remove picture" onClick={() => setD('images', w.images.filter((y) => y.rid !== m.rid))}>✕</button>
               </div>))}
-            {w.images.length === 0 ? <small style={{ color: '#999' }}>None yet. Add looks, colours or moods you want them to follow.</small> : null}
+            {w.images.length === 0 ? <small style={{ color: 'var(--cms-faint)' }}>None yet. Add looks, colours or moods you want them to follow.</small> : null}
           </div>
           <label className={cx('btn g sm')} style={{ cursor: 'pointer', marginTop: 8 }}>+ Add pictures
             <input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => void upload(e.target.files)} data-testid="ifs-upload" /></label>
@@ -723,10 +723,10 @@ export function InfluencerCouponsPage(): React.ReactElement {
       <CmsTable<Coupon> id="icp" name="coupons" rows={coupons} search={['code', 'name']} size={10}
         filters={[{ k: 'status', l: 'Status' }, { k: 'scope', l: 'Applies to' }]} add="New coupon" onAdd={() => openDraft(null)}
         cols={[
-          { k: 'code', l: 'Code', f: (r) => <><b className={cx('mono')}>{r.code}</b><small style={{ display: 'block', color: '#999' }}>{r.name}{r.personal ? ' · personal codes' : ''}</small></> },
-          { k: 'value', l: 'Discount', f: (r) => <>{couponWords(r)}<small style={{ display: 'block', color: '#999' }}>{r.scope}</small></> },
-          { k: 'end', l: 'Validity', v: (r) => r.end, f: (r) => <><span className={cx(`cptm ${r.status}`)} data-testid="icp-timer">{timer(r, now)}</span><small style={{ display: 'block', color: '#999' }}>{when(r.start)} to {when(r.end)}</small></> },
-          { k: 'given', l: 'Given to', v: (r) => r.people.length, f: (r) => (r.people.length > 0 ? <>{plural(r.people.length, 'influencer')}<small style={{ display: 'block', color: '#999' }}>{r.people.slice(0, 2).map((p) => p.name.split(' ')[0]).join(', ')}{r.people.length > 2 ? '…' : ''}</small></> : <small style={{ color: '#999' }}>Nobody yet</small>) },
+          { k: 'code', l: 'Code', f: (r) => <><b className={cx('mono')}>{r.code}</b><small style={{ display: 'block', color: 'var(--cms-faint)' }}>{r.name}{r.personal ? ' · personal codes' : ''}</small></> },
+          { k: 'value', l: 'Discount', f: (r) => <>{couponWords(r)}<small style={{ display: 'block', color: 'var(--cms-faint)' }}>{r.scope}</small></> },
+          { k: 'end', l: 'Validity', v: (r) => r.end, f: (r) => <><span className={cx(`cptm ${r.status}`)} data-testid="icp-timer">{timer(r, now)}</span><small style={{ display: 'block', color: 'var(--cms-faint)' }}>{when(r.start)} to {when(r.end)}</small></> },
+          { k: 'given', l: 'Given to', v: (r) => r.people.length, f: (r) => (r.people.length > 0 ? <>{plural(r.people.length, 'influencer')}<small style={{ display: 'block', color: 'var(--cms-faint)' }}>{r.people.slice(0, 2).map((p) => p.name.split(' ')[0]).join(', ')}{r.people.length > 2 ? '…' : ''}</small></> : <small style={{ color: 'var(--cms-faint)' }}>Nobody yet</small>) },
           { k: 'used', l: 'Used', a: 'right', f: (r) => `${fmt(r.used)}${r.limit > 0 ? ` / ${fmt(r.limit)}` : ''}` },
           { k: 'status', l: 'Status', f: (r) => <span className={cx(`cmp ${r.status === 'Active' ? 'g' : r.status === 'Scheduled' ? 'w' : 'h'}`)} data-testid="icp-status">{r.status}</span> },
         ]}
@@ -813,7 +813,7 @@ export function InfluencerConversionsPage(): React.ReactElement {
               {bars.map((b, i) => (
                 <rect key={`d${String(i)}`} x={i * bw + 1} y={130 - (b.net / mx) * 120} width={Math.max(2, bw - 2)} height={(b.net / mx) * 120} rx="2" fill="#6a4fd0" opacity=".85">
                   <title>{new Date(now - (days - 1 - i) * 864e5).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}: {plural(b.n, 'order')}, {inr(b.net)}</title></rect>))}
-              <text x="0" y="146" fontSize="10" fill="#999">{days} days ago</text><text x="640" y="146" fontSize="10" fill="#999" textAnchor="end">Today</text>
+              <text x="0" y="146" fontSize="10" style={{ fill: 'var(--cms-faint)' }}>{days} days ago</text><text x="640" y="146" fontSize="10" style={{ fill: 'var(--cms-faint)' }} textAnchor="end">Today</text>
             </svg></div>
           <div className={cx('mksec')}><h4>Top influencers</h4>
             {board.length === 0 ? <p className={cx('sub')}>No conversions in this period.</p> : board.map(([id, x]) => (
@@ -832,7 +832,7 @@ export function InfluencerConversionsPage(): React.ReactElement {
         {filters}
         <CmsTable<Conversion> id="icv" name="conversions" rows={rows} search={['ref', 'coupon', 'influencer', 'item']} size={12}
           cols={[{ k: 'at', l: 'When', f: (r) => when(r.at), v: (r) => r.at }, { k: 'ref', l: 'Order', f: (r) => <span className={cx('mono')}>{r.ref}</span> },
-            { k: 'influencer', l: 'Influencer', f: (r) => r.influencer ?? <small style={{ color: '#999' }}>Shared code: no one person</small> },
+            { k: 'influencer', l: 'Influencer', f: (r) => r.influencer ?? <small style={{ color: 'var(--cms-faint)' }}>Shared code: no one person</small> },
             { k: 'coupon', l: 'Coupon', f: (r) => <b className={cx('mono')}>{r.coupon}</b> }, { k: 'item', l: 'Bought' },
             { k: 'gross', l: 'List price', a: 'right', f: (r) => inr(r.gross) }, { k: 'disc', l: 'Discount', a: 'right', f: (r) => `−${inr(r.disc)}` },
             { k: 'net', l: 'Paid', a: 'right', f: (r) => inr(r.net) }, { k: 'comm', l: 'Commission', a: 'right', f: (r) => inr(r.comm) },
@@ -847,10 +847,10 @@ export function InfluencerConversionsPage(): React.ReactElement {
         <div className={cx('lst')}>
           {payouts.map((x) => (
             <div key={x.id} className={cx('li')} style={{ padding: '9px 12px', gap: 12 }} data-payout={x.id}>
-              <span style={{ minWidth: 0 }}><b>{x.name}</b><small style={{ display: 'block', color: '#999' }}>{x.payout ?? 'No payout method given'} · {x.email}</small></span><span className={cx('sp')} />
-              <span style={{ textAlign: 'right' }}><small style={{ color: '#999', display: 'block' }}>Earned</small>{inr(x.earned)}</span>
-              <span style={{ textAlign: 'right' }}><small style={{ color: '#999', display: 'block' }}>Paid</small>{inr(x.paid)}</span>
-              <span style={{ textAlign: 'right', minWidth: 90 }}><small style={{ color: '#999', display: 'block' }}>Due</small><b data-testid="icv-row-due">{inr(x.due)}</b></span>
+              <span style={{ minWidth: 0 }}><b>{x.name}</b><small style={{ display: 'block', color: 'var(--cms-faint)' }}>{x.payout ?? 'No payout method given'} · {x.email}</small></span><span className={cx('sp')} />
+              <span style={{ textAlign: 'right' }}><small style={{ color: 'var(--cms-faint)', display: 'block' }}>Earned</small>{inr(x.earned)}</span>
+              <span style={{ textAlign: 'right' }}><small style={{ color: 'var(--cms-faint)', display: 'block' }}>Paid</small>{inr(x.paid)}</span>
+              <span style={{ textAlign: 'right', minWidth: 90 }}><small style={{ color: 'var(--cms-faint)', display: 'block' }}>Due</small><b data-testid="icv-row-due">{inr(x.due)}</b></span>
               <Btn c={x.due > 0 ? 'vi sm' : 'g sm'} disabled={x.due <= 0} testId="icv-mark-paid"
                 onClick={() => open(<ConfirmBox msg={`Mark ${inr(x.due)} as paid to ${x.name}${x.payout === null ? '' : ` by ${x.payout}`}?`} label="Mark paid" onYes={async () => {
                   const r = await send(`/api/admin/cms/coupons/payouts/${x.id}`, 'POST');

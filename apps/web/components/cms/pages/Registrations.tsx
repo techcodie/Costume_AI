@@ -371,8 +371,8 @@ function RolePage({ k }: { k: keyof typeof ROLE_PAGES }): React.ReactElement {
     { k: 'uidText', l: 'Unique ID', f: (r) => <Uid v={r.uidText} /> },
     { k: 'plan', l: 'Plan' }, { k: 'kyc', l: 'KYC' },
     { k: 'regTxt', l: 'Registered by', f: (r) => (r.via === 'invitation' || r.via === 'admin'
-      ? <><b style={{ fontWeight: 600 }}>{r.regTxt}</b><small style={{ display: 'block', color: '#999' }}>{r.via === 'admin' ? 'Added from this panel' : r.regKind === 'PH' ? 'Production house' : r.regKind === 'CD' ? 'Costume designer' : r.regRole ?? 'Invitation'}</small></>
-      : <span style={{ color: '#999' }} title={r.via === null ? 'Signed up before we recorded who registered whom' : undefined}>{r.regTxt}</span>) },
+      ? <><b style={{ fontWeight: 600 }}>{r.regTxt}</b><small style={{ display: 'block', color: 'var(--cms-faint)' }}>{r.via === 'admin' ? 'Added from this panel' : r.regKind === 'PH' ? 'Production house' : r.regKind === 'CD' ? 'Costume designer' : r.regRole ?? 'Invitation'}</small></>
+      : <span style={{ color: 'var(--cms-faint)' }} title={r.via === null ? 'Signed up before we recorded who registered whom' : undefined}>{r.regTxt}</span>) },
     { k: 'joined', l: 'Joined', f: (r) => dS(r.joined), v: (r) => Date.parse(r.joined) },
     { k: '_', l: 'Contact', s: false, f: (r) => (
       <div className={cx('ctc')}>

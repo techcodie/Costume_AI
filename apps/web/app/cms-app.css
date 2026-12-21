@@ -104,6 +104,23 @@
    live-editing group heads (#999). His initials avatars print white letters, so their colours are drawn in a darker
    shade of his own hues where they are picked (components/cms/format.ts AV_COL). */
 .cms-root .cms-acs button:not(.cms-on) { color: #706b57; }
+/* His inline small print in #999 (Subscriptions, Influencers, Registrations, the marketing pages: 2.6-2.9:1 on his
+   white cards and cream rows) is drawn in this grey, the same neutral darkened only as far as 4.5:1 on white, on his
+   cream (#faf8f3) and on a row's violet hover (#f6f2ff). Declared on :root so a page drawn outside the panel's
+   frame still has it. */
+:root { --cms-faint: #6e6e6e; }
+/* His stylesheets' own small print in the same greys (#999, #888, #aaa, #777), on his white cards and their light
+   tints: the same grey. Each of these has no other colour in any state of his, so nothing else moves. */
+.cms-root .cms-gxr span, .cms-root .cms-ni.cms-rgi2 em, .cms-root .cms-cdc .cms-cdl, .cms-root .cms-cmo,
+.cms-root .cms-cmdn small, .cms-root .cms-mkcard small, .cms-root .cms-spg small, .cms-root .cms-mkcs small,
+.cms-root .cms-mks span, .cms-root .cms-mktpl button small, .cms-root .cms-mkbar, .cms-root .cms-mkwcc small,
+.cms-root .cms-edz-empty, .cms-root .cms-ifh small, .cms-root .cms-ifch em, .cms-root .cms-ifch small,
+.cms-root .cms-ifvn, .cms-root .cms-ifsi small, .cms-root .cms-ifpick small, .cms-root .cms-ipkr small,
+.cms-root .cms-cptm.cms-Expired, .cms-root .cms-cptm.cms-Paused, .cms-root .cms-cpbig small, .cms-root .cms-pdg,
+.cms-root .cms-pdly-b small, .cms-root .cms-pd-empty, .cms-root .cms-pd-mu, .cms-root .cms-pdhint,
+.cms-root .cms-pdrep > span, .cms-root .cms-pd-rec small, .cms-root .cms-pdtc small { color: var(--cms-faint); }
+/* His warm grey (#8a8576) on white and on his violet hover: his hue, darkened as far as 4.5:1 on both. */
+.cms-root .cms-cpv-r small, .cms-root .cms-se-add small { color: #726e62; }
 .cms-root .cms-acn small { color: #757575; }
 .cms-root .cms-cvb small { color: #747474; }
 .cms-root .cms-sm-h { color: #747474; }
