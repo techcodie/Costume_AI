@@ -555,8 +555,9 @@ export async function parseScreenplay(
       : {}),
   });
 
-  // A two-column audio/visual script or a stage play, read as a screenplay,
-  // invents cast. Refused by name — see not-a-screenplay.ts. Declared formats
+  // A two-column audio/visual script, a stage play, or a document with no
+  // scene heading whose speech is typed inline, read as a screenplay, invents
+  // cast. Refused by name — see not-a-screenplay.ts. Declared formats
   // state their own structure, and a chosen heading format skips recognition
   // as it skips style detection.
   const refusal = declared || options.forceHeaderStyle !== undefined
@@ -632,12 +633,13 @@ export async function parseScreenplay(
      * that is correct: the parser does not classify documents in general. The
      * user knows which they uploaded.
      *
-     * The ONE exception is narrow and named: a two-column audio/visual script
-     * and a stage play are recognised by a structural mark a screenplay does
-     * not print, and refused before this point (see not-a-screenplay.ts),
-     * because read as screenplays they invent cast. That is recognising two
-     * formats, not classifying documents; a treatment or a letter still gets
-     * the copy above.
+     * The ONE exception is narrow and named: a two-column audio/visual script,
+     * a stage play, and a document with no scene heading whose speech is
+     * typed inline are recognised by a structural mark a screenplay does not
+     * print, and refused before this point (see not-a-screenplay.ts), because
+     * read as screenplays they invent cast. That is recognising three layouts,
+     * not classifying documents; a treatment or a letter still gets the copy
+     * above.
      */
     const anyCandidate = Object.values(profiled.candidateCounts)
       .reduce((total, n) => total + n, 0);

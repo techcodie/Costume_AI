@@ -67,6 +67,10 @@ export const WARNING_COPY: Record<ParseWarningCode, WarningCopy> = {
   stage_play_script: () =>
     'This looks like a stage play — each speech follows the speaker’s name on the same line, ' +
     `and it is divided into acts or scenes with no INT./EXT. headings — ${NOT_A_SCREENPLAY}`,
+  inline_speech_no_headings: () =>
+    'This is not laid out as a screenplay — none of its lines is a scene heading, and most of its ' +
+    'speeches follow the speaker’s name on the same line, as a content plan, a transcript or notes ' +
+    `are typed — ${NOT_A_SCREENPLAY}`,
   mixed_header_styles: () =>
     'This script mixes heading conventions. Scenes in the minority style may be missed.',
   duplicate_scene_number: (n) =>

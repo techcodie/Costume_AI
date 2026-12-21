@@ -831,6 +831,14 @@ export type ParseWarningCode =
    */
   | 'stage_play_script'
   /**
+   * The document has neither of a screenplay's marks — no scene heading of
+   * any style, and its speech written inline after the speaker's name more
+   * often than under a cue — and was NOT read as a screenplay: zero scenes,
+   * no cast. A creator's content plan is the case that raised it. See
+   * not-a-screenplay.ts.
+   */
+  | 'inline_speech_no_headings'
+  /**
    * The file was read as Fountain or Final Draft, which mark their own scene
    * headings, and no line in it is one: zero scenes, nothing guessed. Said so,
    * because an empty result with no word reads as a confident empty

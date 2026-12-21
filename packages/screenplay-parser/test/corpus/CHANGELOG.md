@@ -14,6 +14,24 @@ Fixture *additions* are not listed — only changes to an existing expectation.
 
 ---
 
+## 2026-12-21 — one text fixture ADDED for a new recogniser
+
+Listed by the same decision as the 2026-12-19 entries: every fixture added
+gets an entry. The expectation was written by hand from the fixture's
+construction — a document the rule exists to refuse, so zero scenes and the
+warning — before the parser was run on it, and it passed as written. **No
+existing file under `expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `text-content-plan` | `refuse:inline-speech` | a creator's content plan: 4 `SHOT n (a-bs) — LABEL` shots and 3 `[mm:ss] LABEL` sections, no screenplay heading, no ACT/SCENE division; 13 speeches typed after the name on the same line by 4 speakers (VESNA, ALEXEI, SERGEI, `VO (VESNA)`). 0 scenes, warning `inline_speech_no_headings`. Unrefused it reads as 4 scenes with `00 00 INTRO`, `01 40 GUEST THE TAILOR` and `05 20 OUTRO` for a cast — the synthetic v-reel-and-youtube PDF's failure |
+
+**The pin.** `RECORDED` moved from `bd19ed6d…` to `58270803…` with NO version
+bump; the set without the fixture still hashes to `bd19ed6d…` in the same tree,
+rule included.
+
+---
+
 ## 2026-12-19 — four text fixtures ADDED after review, and a correction
 
 Added by the same decision as the entries below: every fixture added tonight

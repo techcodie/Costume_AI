@@ -3,9 +3,9 @@ import { isDisabled } from './mutation.js';
 import { collapseWhitespace } from './text-utils.js';
 
 /**
- * TWO LAYOUTS THAT ARE NOT SCREENPLAYS, RECOGNISED BY THEIR OWN STRUCTURE.
+ * THREE LAYOUTS THAT ARE NOT SCREENPLAYS, RECOGNISED BY THEIR OWN STRUCTURE.
  *
- * Scene Studio reads screenplays. Read as one, these two layouts do not merely
+ * Scene Studio reads screenplays. Read as one, these layouts do not merely
  * lose their scenes — they INVENT CAST: a column label, a title, a running
  * time and a line of narration all became people in a roster where not one
  * real speaker was found (synthetic scripts i-ad-av, l-documentary-av,
@@ -14,8 +14,9 @@ import { collapseWhitespace } from './text-utils.js';
  *
  * So these are refused BY NAME: zero scenes, no cast, one plain warning. This
  * is not a document classifier — the parser still has no notion of what a
- * treatment or a letter is, and gains none. It recognises exactly two formats,
- * each by a structural mark a screenplay does not print, and says which.
+ * treatment or a letter is, and gains none. It recognises exactly three
+ * layouts, each by a structural mark a screenplay does not print, and says
+ * which.
  * Whether to READ them is a product decision, not this function's.
  *
  * Each test is the format's own definition, not a proxy for it:
@@ -35,6 +36,19 @@ import { collapseWhitespace } from './text-utils.js';
  *     // inline more than once (a play is an exchange; a lone `NOTE:` is not),
  *     // and at least one ACT or SCENE division.
  *
+ *   INLINE SPEECH, NO SCENE HEADING. // The stage play's test without its
+ *     // divisions, under a name that does not claim to know what the document
+ *     // is. A screenplay has two structural marks: scene headings, and speech
+ *     // under a cue of its own. A document with NEITHER — no screenplay
+ *     // heading of any style, and more of its speech written after the
+ *     // speaker's name on the same line than under a cue — is not laid out as
+ *     // one, whatever it is (a creator's content plan, a transcript, notes).
+ *     // At least two speakers each speaking inline more than once, as above.
+    // A stage play meets this too; its own test runs first, so a play is
+    // still called one.
+ *     // "More than" is the definition — the document's usual way of writing
+ *     // speech — not a fitted number; the measured gap is wide either side.
+ *
  * MEASURED, over every readable file in the corpus and the synthetic set, each
  * format counted, on the merged parser (2026-12-19, re-measured after review —
  * the first table was taken on one branch and was wrong on the merged tree):
@@ -53,6 +67,16 @@ import { collapseWhitespace } from './text-utils.js';
  * and 27, and the division test is a second requirement rather than the only
  * separation. The AV documentary sits above it too, which is why the AV
  * recogniser runs first.
+ *
+ * INLINE SPEECH (2026-12-21, same population, recognisers above it run
+ * first): of the files with no screenplay heading of any style that are not
+ * Final Draft or Fountain (those declare their own structure and are never
+ * recognised), the 15 screenplays have at most ONE inline speaker and inline /
+ * cued speech of at most 0.15 (`SCENE NO. 1 - ...` read as a name, x8); the
+ * documents the README calls not screenplays have at most one inline speaker
+ * (g-music-video, 0.29), except v-reel-and-youtube's PDF: four speakers, 2.67.
+ * Read as a screenplay, that PDF made five scenes of its SHOT lines and five
+ * people of its `[00:00] INTRO` timestamps, and none of its four speakers.
  *
  * AV: every AV file has 0 screenplay headings standing alone on their row
  * above its header row (its shot headings sit beside the audio column); a
@@ -231,6 +255,25 @@ export function recogniseNonScreenplay(
         'This looks like a stage play — each speech follows the speaker\'s name on the same ' +
         `line (${e.inlineSpeech} such lines), and it is divided into acts or scenes, with no ` +
         `INT./EXT. scene headings. ${REFUSAL}`,
+      severity: 'warn',
+    };
+  }
+
+  // A screenplay's two marks, both absent: no heading of any style, and the
+  // speech written inline more often than under a cue. See INLINE SPEECH above.
+  if (
+    !isDisabled('refuse:inline-speech') &&
+    screenplayHeadings === 0 &&
+    e.inlineSpeakers >= 2 &&
+    e.inlineSpeech > e.cuedSpeech
+  ) {
+    return {
+      code: 'inline_speech_no_headings',
+      message:
+        'This is not laid out as a screenplay: no line is a scene heading (INT./EXT., SCENE n or a ' +
+        `numbered heading), and its speech follows the speaker's name on the same line (${e.inlineSpeech} ` +
+        `such lines, from ${e.inlineSpeakers} speakers) more often than it sits under a name of its own ` +
+        `(${e.cuedSpeech}). ${REFUSAL}`,
       severity: 'warn',
     };
   }

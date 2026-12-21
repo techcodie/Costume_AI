@@ -257,6 +257,7 @@ describe('sendRefusal — a parse that says it is not a breakdown is not sent as
   it('refuses a document read as not a screenplay, naming what it was read as', () => {
     expect(sendRefusal([{ code: 'two_column_av_script' }]) ?? '').toMatch(/audio\/visual/);
     expect(sendRefusal([{ code: 'stage_play_script' }]) ?? '').toMatch(/stage play/);
+    expect(sendRefusal([{ code: 'inline_speech_no_headings' }]) ?? '').toMatch(/no scene headings/);
   });
 
   it('lets every other warning through, and a missing or malformed list too', () => {

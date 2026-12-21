@@ -235,6 +235,16 @@ const DEC19_MUTATIONS: Mutation[] = [
   },
 ];
 
+// 2026-12-21. Each guarded by a corpus fixture added the same day; see
+// test/corpus/CHANGELOG.md.
+const DEC21_MUTATIONS: Mutation[] = [
+  {
+    id: 'refuse:inline-speech',
+    label: 'refuse a document with no screenplay heading whose speech is mostly inline after the name',
+    expectation: 'a content plan is read as a screenplay: its shot lines become scenes and its timestamps cast',
+  },
+];
+
 const GATE_MUTATIONS: Mutation[] = [
   {
     id: 'gate:relative',
@@ -262,6 +272,7 @@ export function allMutations(): Mutation[] {
     })),
     ...CLEANUP_MUTATIONS,
     ...DEC19_MUTATIONS,
+    ...DEC21_MUTATIONS,
     ...GATE_MUTATIONS,
   ];
 }

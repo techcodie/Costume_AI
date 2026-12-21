@@ -181,7 +181,12 @@ describe('the refusal is what empties the result (each source shows the failure 
     const [name, format] = key.split('/') as ['av' | 'play', 'text' | 'pdf'];
     const source = name === 'av' ? AV_AD : STAGE_PLAY;
     const input = format === 'text' ? source : new Uint8Array(await readFile(path.join(dir, `${name}.pdf`)));
-    const r = await withDisabled(name === 'av' ? 'refuse:av-script' : 'refuse:stage-play', () => parseScreenplay(input));
+    // A play also has no screenplay heading and mostly inline speech, so the
+    // inline-speech recogniser (which runs after the play's) is switched off
+    // with it: the premise is the play read as a screenplay.
+    const r = name === 'av'
+      ? await withDisabled('refuse:av-script', () => parseScreenplay(input))
+      : await withDisabled('refuse:stage-play', () => withDisabled('refuse:inline-speech', () => parseScreenplay(input)));
     expect(r.scenes.length + r.characters.length).toBeGreaterThan(0);
   });
 });

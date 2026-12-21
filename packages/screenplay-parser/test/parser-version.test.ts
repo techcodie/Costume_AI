@@ -222,8 +222,13 @@ describe('parser behaviour is pinned to its version', () => {
      * cb084e46…, the value this replaces, with the review fixes in the tree:
      * none of them changes the parse of a baseline fixture. They change other
      * inputs, and land in 0.7.0, which has not been released.
+     *
+     * UPDATED 2026-12-21, SAME REASON: text-content-plan joined the baseline
+     * for refuse:inline-speech (CHANGELOG.md, 2026-12-21). The set without it
+     * still hashed to bd19ed6d…, the value this replaces, with the rule in the
+     * tree. The rule changes other inputs and lands in 0.7.0, unreleased.
      */
-    const RECORDED = 'bd19ed6d0d7d08b3b5f054b3befa976d4673e832aee9804b615e16b1ce15f80c';
+    const RECORDED = '58270803621fdedca321ff2b30ba3c0c2ad3510b30ea146df553c4939765aaa8';
     expect(
       hash,
       `PARSER OUTPUT CHANGED.\n\n`
