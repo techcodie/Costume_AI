@@ -222,8 +222,45 @@ describe('parser behaviour is pinned to its version', () => {
      * cb084e46…, the value this replaces, with the review fixes in the tree:
      * none of them changes the parse of a baseline fixture. They change other
      * inputs, and land in 0.7.0, which has not been released.
+     *
+     * UPDATED A FOURTH TIME 2026-12-19, SAME REASON: one text fixture joined
+     * the baseline (text-scene-keyword-number-word, for `SCENE NO. n`). The
+     * set without it still hashed to bd19ed6d…, the value this replaces, with
+     * the number-word change in the tree.
+     *
+     * UPDATED A FIFTH TIME 2026-12-19, SAME REASON: one text fixture joined
+     * the baseline (text-scene-keyword-dotted-number, for `SCENE 5.1`). The
+     * set without it still hashed to 18a25860…, the value this replaces, with
+     * the dotted-number change in the tree.
+     *
+     * UPDATED A SIXTH TIME 2026-12-19, SAME REASON: one Final Draft fixture
+     * joined the baseline (fdx-headings-as-action, for a file that declares
+     * no Scene Heading). The set without it still hashed to 9b8db855…, the
+     * value this replaces, with the change in the tree.
+     *
+     * UPDATED A SEVENTH TIME 2026-12-19, SAME REASON: one text fixture joined
+     * the baseline (text-custom-timed-headings, for custom:timed-peer). The
+     * set without it still hashed to 437f7253…, the value this replaces, with
+     * the custom-style change in the tree: it changes no baseline fixture's
+     * parse.
+     *
+     * UPDATED 2026-12-21, SAME REASON: one text fixture joined the baseline
+     * (text-custom-timed-super, for custom:timed-label, a timed on-screen card
+     * inside a custom-style scene). The set without it still hashed to
+     * 05e56d98…, the value this replaces, with the label refusal in the tree.
+     *
+     * UPDATED AGAIN 2026-12-21, SAME REASON: one Final Draft fixture joined
+     * the baseline (fdx-undeclared-no-headings, for custom:needs-separation).
+     * The set without it still hashed to 994f6b20…, the value this replaces,
+     * with the change in the tree.
+     *
+     * UPDATED A THIRD TIME ON 2026-12-21, SAME REASON: two text fixtures join
+     * the baseline (text-sparse-intext-excerpt for gate:density-sparse-intext,
+     * text-custom-sparse-intext for gate:relative-timed-custom). The set
+     * without them still hashed to 13f9823f…, the value this replaces, with
+     * both gate changes in the tree.
      */
-    const RECORDED = 'bd19ed6d0d7d08b3b5f054b3befa976d4673e832aee9804b615e16b1ce15f80c';
+    const RECORDED = '5ef787b1f147d5ae328981ed034e5410cd4441338447901acb2570a50c05d422';
     expect(
       hash,
       `PARSER OUTPUT CHANGED.\n\n`

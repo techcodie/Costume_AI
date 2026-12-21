@@ -61,6 +61,10 @@ export const WARNING_COPY: Record<ParseWarningCode, WarningCopy> = {
   stage_play_script: () =>
     'This looks like a stage play — each speech follows the speaker’s name on the same line, ' +
     `and it is divided into acts or scenes with no INT./EXT. headings — ${NOT_A_SCREENPLAY}`,
+  sparse_intext_reading: () =>
+    'Only a few scene headings were found for a document this long, so each scene here runs ' +
+    'for pages. We kept them rather than show the whole document as one scene, but the count ' +
+    'could not confirm them — check that no heading was missed before you schedule from it.',
   mixed_header_styles: () =>
     'This script mixes heading conventions. Scenes in the minority style may be missed.',
   duplicate_scene_number: (n) =>

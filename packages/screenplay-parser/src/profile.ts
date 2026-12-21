@@ -1,6 +1,6 @@
 import type { ClassifiedLine, HeaderStyle, MarginProfile, ParseWarning } from './types.js';
 import { RULES, type RuleContext } from './rules/registry.js';
-import { lineShape, type MarginNumberInfo } from './rules/types.js';
+import { lineShape, timedLineShape, type MarginNumberInfo } from './rules/types.js';
 import { matchNonSplitter } from './rules/nonSplitters.js';
 import { isCustomHeaderShape } from './rules/slugCustom.js';
 import { slugUnnumberedV1 } from './rules/slugUnnumbered.js';
@@ -71,6 +71,12 @@ export interface StyleScore {
    * style is over-matching intext. See GATE 1.
    */
   carryingIntExt: number;
+  /**
+   * Candidates in the bare `PLACE - TIME` form (timedLineShape) — a heading by
+   * the format's own definition, so never evidence that the custom style is
+   * over-matching intext. See GATE 1.
+   */
+  timedForm: number;
   rejected: boolean;
   /** Which gate rejected it, if any. */
   rejectedBy: GateName | null;
@@ -104,6 +110,19 @@ export interface ProfileOptions {
   bodyRightEdge?: number;
   /** True when pageCount is a measurement, not an estimate. */
   pageCountMeasured?: boolean;
+  /**
+   * The input records the blank lines between its paragraphs. Default true.
+   *
+   * slug.custom.v1 has no keyword to read: it reads a bare location heading by
+   * the blank line above it (hasSeparationAbove) and by standing alone
+   * (lineShape). A Final Draft file records no blank lines — every paragraph
+   * is extracted with `blankBefore: 0` — so on one those signals are absent,
+   * and only the document's first line passes ("start of document counts as
+   * separated"). The custom style then read a title as the one heading of a
+   * one-scene document, with no warning. Where nothing is separated, the
+   * custom style's premise does not describe the input and it does not vote.
+   */
+  separationRecorded?: boolean;
 }
 
 /**
@@ -162,6 +181,10 @@ export function buildShapeCounts(lines: ClassifiedLine[]): Map<string, number> {
     if (!recurs) continue;
     const key = lineShape(line, lines[i + 1]);
     counts.set(key, (counts.get(key) ?? 0) + 1);
+    // A recurring `LOCATION - TIME` line also vouches for its form, whatever
+    // its length: see timedLineShape.
+    const timed = timedLineShape(line, lines[i + 1]);
+    if (timed !== null) counts.set(timed, (counts.get(timed) ?? 0) + 1);
   }
   return counts;
 }
@@ -198,9 +221,10 @@ function candidateIndices(
   shapeCounts: Map<string, number>,
   marginNumbers?: Map<number, MarginNumberInfo>,
   bodyRightEdge?: number,
-): { hits: number[]; carryingIntExt: number } {
+): { hits: number[]; carryingIntExt: number; timedForm: number } {
   const hits: number[] = [];
   let carryingIntExt = 0;
+  let timedForm = 0;
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     if (!line) continue;
@@ -211,8 +235,9 @@ function candidateIndices(
     if (match === null) continue;
     hits.push(i);
     if (match.intExt !== undefined && match.intExt !== null) carryingIntExt += 1;
+    if (timedLineShape(line, lines[i + 1]) !== null) timedForm += 1;
   }
-  return { hits, carryingIntExt };
+  return { hits, carryingIntExt, timedForm };
 }
 
 /**
@@ -237,6 +262,19 @@ function dialogueShare(boundaries: number[], lines: ClassifiedLine[]): number {
   return withCue / boundaries.length;
 }
 
+/**
+ * Did the density gate reject this reading for finding too FEW headings?
+ *
+ * The gate's plausibility is symmetric: it rejects a count far below the page
+ * count's expectation as surely as one far above it. The two are different
+ * findings — too many is a rule over-matching, too few is a reading that may
+ * still be right about every line it found — and the gates that act on a
+ * density rejection must know which one they hold.
+ */
+function rejectedAsSparse(score: StyleScore, pagesUsed: number): boolean {
+  return score.rejectedBy === 'density' && score.count < pagesUsed * EXPECTED_SCENES_PER_PAGE;
+}
+
 export function profileDocument(
   lines: ClassifiedLine[],
   margins: MarginProfile | null,
@@ -244,7 +282,7 @@ export function profileDocument(
   warn: (w: ParseWarning) => void,
   options: ProfileOptions = {},
 ): ProfileResult {
-  const { forceHeaderStyle, declared = false, pageCountMeasured = false, marginNumbers } = options;
+  const { forceHeaderStyle, declared = false, pageCountMeasured = false, marginNumbers, separationRecorded = true } = options;
   const bodyRightEdge = options.bodyRightEdge ?? computeBodyRightEdge(lines);
   const textCounts = buildTextCounts(lines);
   const shapeCounts = buildShapeCounts(lines);
@@ -257,6 +295,7 @@ export function profileDocument(
   };
   const boundariesByStyle = new Map<HeaderStyle, number[]>();
   const carryingIntExtByStyle = new Map<HeaderStyle, number>();
+  const timedFormByStyle = new Map<HeaderStyle, number>();
 
   const body = lines.filter((l) => l.type !== 'page_furniture' && l.type !== 'title_page');
   const countForPages = options.rawLineCount ?? body.length;
@@ -275,11 +314,15 @@ export function profileDocument(
     // must not run there, because voting on a file that already told us the
     // answer is wrong in principle and not merely inaccurate.
     if (declared && rule.style === 'custom') continue;
+    // Nor where the input records no separation between paragraphs: see
+    // ProfileOptions.separationRecorded.
+    if (!separationRecorded && rule.style === 'custom' && !isDisabled('custom:needs-separation')) continue;
     if (isDisabled(`rule:${rule.id}`)) continue;
-    const { hits, carryingIntExt } = candidateIndices(rule, lines, margins, textCounts, shapeCounts, marginNumbers, bodyRightEdge);
+    const { hits, carryingIntExt, timedForm } = candidateIndices(rule, lines, margins, textCounts, shapeCounts, marginNumbers, bodyRightEdge);
     candidateCounts[rule.style] += hits.length;
     boundariesByStyle.set(rule.style, hits);
     carryingIntExtByStyle.set(rule.style, carryingIntExt);
+    timedFormByStyle.set(rule.style, timedForm);
   }
 
   if (forceHeaderStyle !== undefined) {
@@ -346,6 +389,7 @@ export function profileDocument(
     return {
       style, count, dialogueShare: share, plausibility: p,
       carryingIntExt: carryingIntExtByStyle.get(style) ?? 0,
+      timedForm: timedFormByStyle.get(style) ?? 0,
       rejected: count === 0, rejectedBy: null,
     };
   });
@@ -378,14 +422,26 @@ export function profileDocument(
     // intext won with ONE boundary, and the ten scenes above the inserted
     // heading belonged to no scene at all. Those lines are evidence that the
     // wrapper's script gained a scene, not that the wrapper over-matches.
+    //
+    // AND A CUSTOM CANDIDATE IN THE `PLACE - TIME` FORM IS NOT COUNTED AGAINST
+    // INTEXT EITHER. Screenplay format ends a heading in its time of day after
+    // a dash, so `TRAM DEPOT - DAY` standing alone is a heading by the
+    // format's own definition, as an INT/EXT token is by intext's — never the
+    // list items or recurring action lines this gate exists to catch. Counted,
+    // a script typing INT. on two headings and dropping it on six lost its
+    // custom reading to those two lines (6 >= 2 x 3), and came back as one
+    // scene. Recurring action lines and other bare lines are still counted.
     const priority = STYLE_PRECEDENCE.indexOf(score.style);
     for (let i = 0; i < priority; i += 1) {
       const higher = scores.find((s) => s.style === STYLE_PRECEDENCE[i]);
       if (!higher || higher.count === 0) continue; // nothing to arbitrate against
       if (isDisabled('gate:relative')) break;
-      const competing = higher.style === 'intext' && !isDisabled('gate:relative-carrying-intext')
+      const timed = higher.style === 'intext' && score.style === 'custom' && !isDisabled('gate:relative-timed-custom')
+        ? score.timedForm
+        : 0;
+      const competing = (higher.style === 'intext' && !isDisabled('gate:relative-carrying-intext')
         ? score.count - score.carryingIntExt
-        : score.count;
+        : score.count) - timed;
       const against = higher.style === 'intext' && (score.style === 'scene_keyword' || score.style === 'numbered')
         && !isDisabled('gate:relative-inserted-intext')
         ? higher.count - insertedUnderWrapper()
@@ -428,6 +484,12 @@ export function profileDocument(
     // parse, and saying so is the difference between a user retrying as .fdx
     // and a user concluding the tool is broken.
     let customShaped = 0;
+    // Of those, the ones that STAND ALONE (a blank line after them, as a
+    // heading has and the wrapped first line of an action paragraph has not)
+    // and that slug.intext.v1 does not claim: heading-like lines no reading
+    // accounts for. See the sparse intext reading below.
+    let unclaimedAlone = 0;
+    const intextHits = new Set(boundariesByStyle.get('intext') ?? []);
     for (let i = 0; i < lines.length; i += 1) {
       const line = lines[i];
       if (!line) continue;
@@ -435,6 +497,9 @@ export function profileDocument(
       if (matchNonSplitter(line.text) !== null) continue;
       if (isCustomHeaderShape({ line, index: i, lines, margins, textCounts, shapeCounts })) {
         customShaped += 1;
+        const next = lines[i + 1];
+        const standsAlone = next === undefined || next.blankBefore >= 1;
+        if (standsAlone && !intextHits.has(i)) unclaimedAlone += 1;
       }
     }
     /**
@@ -459,6 +524,72 @@ export function profileDocument(
       .filter((b) => b.label === 'mixed' && b.share >= 0.02)
       .sort((a, b) => b.count - a.count);
     const largest = unassigned[0];
+
+    /**
+     * A SPARSE INTEXT READING IS NOT REJECTED IN FAVOUR OF NOTHING — when
+     * nothing else could have read the document.
+     *
+     * // Screenplay format: an INT./EXT. heading starts a scene however long
+     * // the scene runs. A long-take excerpt — two scenes over eight or nine
+     * // pages — is a real document with few headings.
+     *
+     * The density gate's premise is a rule that over-matches, and its
+     * plausibility is symmetric, so it also rejects a reading that found too
+     * FEW headings. With no other style surviving the outcome is the whole
+     * document as one scene, sparser still than the reading refused. So the
+     * sparse reading stands — but only where its premise holds: NO OTHER
+     * READING COULD TAKE THE DOCUMENT. "Every style was rejected" is not that
+     * claim. Two INT./EXT. headings among five bare ones that never recur:
+     * the custom style found nothing to vote with, every style was rejected,
+     * and the sparse reading took the document with two scenes of seven, at
+     * full confidence, in silence.
+     *
+     * Another reading is made of heading-like lines, so the premise is tested
+     * on them: at most one line shaped like a bare heading and standing alone
+     * that slug.intext.v1 does not claim, and no unassigned margin column.
+     * A style the RELATIVE gate rejected does not by itself block it: after
+     * GATE 1's carve-outs that gate rejects a reading of lines that are not
+     * headings by any format's definition — on a long-take excerpt, the
+     * custom style reading recurring first lines of action — and such a
+     * reading could not take the document. Were its lines bare headings, they
+     * would stand alone and be counted here.
+     *
+     * When it stands it SAYS SO: the density rejection stays in the gate
+     * record, the confidence is the reading's own plausibility (the count
+     * over what the page count expects), and sparse_intext_reading names the
+     * count and the pages. A silent partial reading is the worst outcome
+     * there is; this one is partial only by length, and says it.
+     */
+    const sparse = scores.find((sc) => sc.style === 'intext');
+    if (
+      sparse !== undefined
+      && !isDisabled('gate:density-sparse-intext')
+      && rejectedAsSparse(sparse, pagesUsed)
+      && largest === undefined
+      && unclaimedAlone < 2
+    ) {
+      const expected = Math.round(pagesUsed * EXPECTED_SCENES_PER_PAGE);
+      warn({
+        code: 'sparse_intext_reading',
+        message:
+          `Only ${sparse.count} INT./EXT. heading${sparse.count === 1 ? '' : 's'} over ` +
+          `${pagesUsed} measured pages, where a screenplay of that length usually has about ${expected}, ` +
+          'so the heading format could not be confirmed by its count. No other heading format fits ' +
+          `this document, so ${sparse.count === 1 ? 'it was' : 'they were'} read as the scene headings ` +
+          'and each scene runs for pages. Check that no heading was missed.',
+        severity: 'warn',
+      });
+      return {
+        style: 'intext',
+        confidence: sparse.plausibility,
+        candidateCounts,
+        scores,
+        gatesRun,
+        usedLineEstimate,
+        pagesUsed,
+        pageCountMeasured,
+      };
+    }
 
     if (largest !== undefined) {
       warn({

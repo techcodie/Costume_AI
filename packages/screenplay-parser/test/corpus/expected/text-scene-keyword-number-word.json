@@ -1,0 +1,62 @@
+{
+  "notes": "Three scenes, each heading typed with the scene keyword and the word NO. in front of it: `SCENE NO. 1 - INT. VESNA'S FLAT - NIGHT`, `SCENE NO. 2 - EXT. TRUCK DEPOT - DAY`, and `SCENE NO.3 - INT. TRAM DEPOT OFFICE - NIGHT` with no space after the dot. Written 2026-12-19 for scenekeyword:number-word, after the synthetic script x8-scene-no-scene-numbers came back with NO scenes in both its PDF and text forms. THE TRAP: slug.scenekeyword.v1 wanted a digit straight after the keyword, so `NO.` stopped every heading; slug.intext.v1 wants INT/EXT first on the line, so nothing took them and the style was none. NO. is part of the keyword: kept out of the slug with it, and the number is the one printed. By hand: 3 scenes numbered 1-3; casts VESNA, ALEXEI / DRAGUTIN, ALEXEI / VESNA, ALEXEI. Invented, in the corpus vocabulary. EIGHTHS: not covered - no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "scene_keyword",
+  "pageCount": 1,
+  "scenes": [
+    {
+      "displayNumber": "1",
+      "slug": "INT. VESNA'S FLAT - NIGHT",
+      "intExt": "INT",
+      "location": "VESNA'S FLAT",
+      "locationParts": [
+        "VESNA'S FLAT"
+      ],
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "timeOfDayRaw": "NIGHT",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "VESNA",
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": "2",
+      "slug": "EXT. TRUCK DEPOT - DAY",
+      "intExt": "EXT",
+      "location": "TRUCK DEPOT",
+      "locationParts": [
+        "TRUCK DEPOT"
+      ],
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "timeOfDayRaw": "DAY",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "DRAGUTIN",
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": "3",
+      "slug": "INT. TRAM DEPOT OFFICE - NIGHT",
+      "intExt": "INT",
+      "location": "TRAM DEPOT OFFICE",
+      "locationParts": [
+        "TRAM DEPOT OFFICE"
+      ],
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "timeOfDayRaw": "NIGHT",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "VESNA",
+        "ALEXEI"
+      ]
+    }
+  ]
+}

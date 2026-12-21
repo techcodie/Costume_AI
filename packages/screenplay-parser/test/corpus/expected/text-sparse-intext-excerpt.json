@@ -1,0 +1,11 @@
+{
+  "notes": "A long-take excerpt: eight pages separated by form feeds, so the page count is MEASURED, and two INT./EXT. scenes — one on page 1, one on page 5 — that run for four pages each. Written 2026-12-19 for gate:density-sparse-intext. THE TRAP: the density gate's plausibility is symmetric; 2 scenes over 8 measured pages scores below its floor, so it rejected intext for being SPARSE, no other style survived, and the document came back as one scene with no heading. A sparse intext reading now stands when NO OTHER READING COULD TAKE THE DOCUMENT: no style survives, no unassigned margin column, and at most one line shaped like a bare heading, standing alone, that slug.intext.v1 does not claim. Here every action line ends in a full stop and every cue and speech sits in the body block, so nothing else is heading-shaped. It stands SAYING SO: sparse_intext_reading, the density rejection kept in the gate record, and a low confidence. By hand: 2 scenes, no numbers; INT then EXT; each time of day the one printed; VESNA then ALEXEI speak in both scenes. Every action and dialogue line is different, so nothing recurs. Invented, in the corpus vocabulary. EIGHTHS: not covered.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 8,
+  "mustWarn": ["sparse_intext_reading"],
+  "scenes": [
+    { "displayNumber": null, "slug": "INT. CUSTOMS HOUSE - LONG CORRIDOR - NIGHT", "intExt": "INT", "location": "CUSTOMS HOUSE", "subLocation": "LONG CORRIDOR", "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["VESNA", "ALEXEI"] },
+    { "displayNumber": null, "slug": "EXT. TRAM DEPOT - DAWN", "intExt": "EXT", "location": "TRAM DEPOT", "subLocation": null, "timeOfDay": "DAWN", "timeOfDayRaw": "DAWN", "timeOfDayInherited": false, "omitted": false, "characters": ["VESNA", "ALEXEI"] }
+  ]
+}

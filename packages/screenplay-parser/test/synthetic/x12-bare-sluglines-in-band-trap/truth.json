@@ -1,0 +1,61 @@
+{
+  "id": "x12-bare-sluglines-in-band-trap",
+  "kind": "bare LOCATION - TIME headings, one recurring, with two short sentence-case action lines inside the recurring heading's length band",
+  "screenplay": true,
+  "formats": [
+    "txt"
+  ],
+  "notes": "A KNOWN GAP, MEASURED: this truth is expected to stay DIFF until the gap is fixed. The corpus fixture text-custom-timed-headings with its two all-caps traps replaced by sentence-case lines of 26 and 38 characters, each a one-line paragraph at the action margin with no terminal punctuation. They sit inside the length band of the recurring heading VESNA'S APARTMENT - KITCHEN - NIGHT (35 characters, band 21-40), and slug.custom.v1's older shape path reads such a line as a heading by its shape alone, all caps or not, inventing a scene that splits the real one. That fixture moved its traps out of the band so it guards custom:timed-peer; this one keeps them in, so the gap is counted rather than only described (review of parser/r3-bare-sluglines, finding 6). Truth by hand: 5 scenes, no numbers, every heading printed with no INT./EXT., the two trap lines are action. Invented, in the corpus vocabulary.",
+  "scenes": [
+    {
+      "heading": "VESNA'S APARTMENT - KITCHEN - NIGHT",
+      "number": null,
+      "speakers": [
+        "VESNA",
+        "ALEXEI"
+      ],
+      "omitted": false
+    },
+    {
+      "heading": "TRAM DEPOT - DAY",
+      "number": null,
+      "speakers": [
+        "ALEXEI",
+        "DRAGUTIN MILOSAVLJEVIC"
+      ],
+      "omitted": false
+    },
+    {
+      "heading": "CUSTOMS HOUSE - LONG CORRIDOR WITH THE CLOCK - EVENING",
+      "number": null,
+      "speakers": [
+        "DRAGUTIN MILOSAVLJEVIC",
+        "VESNA"
+      ],
+      "omitted": false
+    },
+    {
+      "heading": "VESNA'S APARTMENT - KITCHEN - NIGHT",
+      "number": null,
+      "speakers": [
+        "VESNA",
+        "ALEXEI"
+      ],
+      "omitted": false
+    },
+    {
+      "heading": "RIVER BRIDGE - DAWN",
+      "number": null,
+      "speakers": [
+        "ALEXEI",
+        "VESNA"
+      ],
+      "omitted": false
+    }
+  ],
+  "characters": [
+    "VESNA",
+    "ALEXEI",
+    "DRAGUTIN MILOSAVLJEVIC"
+  ]
+}

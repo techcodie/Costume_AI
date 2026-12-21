@@ -233,6 +233,46 @@ const DEC19_MUTATIONS: Mutation[] = [
     label: 'profiling gate: an intext heading the wrapper reads as an inserted scene is not counted against it',
     expectation: 'one unnumbered INT/EXT heading in a long numbered script wins the document with one boundary',
   },
+  {
+    id: 'scenekeyword:number-word',
+    label: 'scene keyword: SCENE NO. n, the word NO. between the keyword and the number',
+    expectation: 'every heading typed `SCENE NO. n - INT. ...` is refused, and the document has no scenes',
+  },
+  {
+    id: 'scenekeyword:dotted-number',
+    label: 'scene keyword: a number carrying a dot, SCENE 5.1, kept whole as printed',
+    expectation: 'every scene of `SCENE 5.n - INT. ...` is numbered 5 and its heading starts with the rest of the number',
+  },
+  {
+    id: 'fdx:undeclared-headings',
+    label: 'fdx: a file that declares no Scene Heading paragraph is read by the boundary rules',
+    expectation: 'a Final Draft file whose headings are typed as Action comes back with no scenes',
+  },
+  {
+    id: 'custom:needs-separation',
+    label: 'profiling: slug.custom.v1 does not vote where the input records no blank lines (a Final Draft file)',
+    expectation: 'an fdx with no Scene Heading reads its short first paragraph as the one heading of a one-scene document',
+  },
+  {
+    id: 'custom:timed-peer',
+    label: 'slug.custom.v1: a LOCATION - TIME line is a peer of a recurring one at its column, whatever its length',
+    expectation: 'custom-style places visited once, shorter or longer than the recurring heading, are read as action',
+  },
+  {
+    id: 'custom:timed-label',
+    label: 'slug.custom.v1 timed peer: a line carrying a label colon (SUPER: PLACE - NIGHT) is not a LOCATION - TIME heading',
+    expectation: 'an on-screen card ending in a time of day becomes a heading, inventing a scene that splits the real one',
+  },
+  {
+    id: 'gate:density-sparse-intext',
+    label: 'profiling gate: an intext reading rejected only for being sparse stands when no style can take the document',
+    expectation: 'a measured long-take excerpt with two INT./EXT. headings comes back as one scene with no heading',
+  },
+  {
+    id: 'gate:relative-timed-custom',
+    label: 'profiling gate: a custom candidate in the PLACE - TIME form is not counted against intext',
+    expectation: 'a custom-style script that types INT. on one recurring place loses its style to two INT. lines and becomes one scene',
+  },
 ];
 
 const GATE_MUTATIONS: Mutation[] = [

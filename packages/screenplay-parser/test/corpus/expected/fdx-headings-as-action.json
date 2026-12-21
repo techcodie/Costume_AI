@@ -1,0 +1,62 @@
+{
+  "notes": "A Final Draft file whose three scene headings are ACTION paragraphs, not Scene Heading paragraphs, as happens when a writer types the heading in the action element or pastes it in. Cues and dialogue keep their declared types. Written 2026-12-19 for fdx:undeclared-headings, after the synthetic script s13-fdx-headings-as-action came back with NO scenes and no warning. THE TRAP: a Final Draft file was read on its declared types alone, and a file that declares no heading declares no boundary. A file that declares no Scene Heading at all is read by the boundary rules instead. No scene numbers are printed, so every displayNumber is null. By hand: 3 scenes, INT. VESNA'S FLAT - NIGHT / EXT. TRUCK DEPOT - DAY / INT. TRAM DEPOT OFFICE - NIGHT; casts VESNA, ALEXEI / DRAGUTIN, ALEXEI / VESNA, ALEXEI. Invented, in the corpus vocabulary. EIGHTHS: not covered - no SceneProperties lengths in the source.",
+  "sourceFormat": "fdx",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    {
+      "displayNumber": null,
+      "slug": "INT. VESNA'S FLAT - NIGHT",
+      "intExt": "INT",
+      "location": "VESNA'S FLAT",
+      "locationParts": [
+        "VESNA'S FLAT"
+      ],
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "timeOfDayRaw": "NIGHT",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "VESNA",
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. TRUCK DEPOT - DAY",
+      "intExt": "EXT",
+      "location": "TRUCK DEPOT",
+      "locationParts": [
+        "TRUCK DEPOT"
+      ],
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "timeOfDayRaw": "DAY",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "DRAGUTIN",
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. TRAM DEPOT OFFICE - NIGHT",
+      "intExt": "INT",
+      "location": "TRAM DEPOT OFFICE",
+      "locationParts": [
+        "TRAM DEPOT OFFICE"
+      ],
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "timeOfDayRaw": "NIGHT",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "VESNA",
+        "ALEXEI"
+      ]
+    }
+  ]
+}

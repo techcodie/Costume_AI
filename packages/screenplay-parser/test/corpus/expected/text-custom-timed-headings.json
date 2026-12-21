@@ -1,0 +1,18 @@
+{
+  "notes": "The 'custom' header style with headings typed as LOCATION - TIME and no INT./EXT. Written 2026-12-19 for custom:timed-peer. One heading recurs (VESNA'S APARTMENT - KITCHEN - NIGHT, 35 characters), which is what makes the document custom-style. THE TRAP: the three places visited once are 16, 54 and 19 characters long, so none shares the recurring heading's length band (up to 20 / 21-40 / 41+), and slug.custom.v1 read each of them as action and folded its scene into the one before. They are headings by FORM: each ends in a time of day from the parser's closed set after a spaced dash, with a place in front, at the same column as the recurring heading and with a blank line after it. Three lines in the action must stay action: NOBODY MOVES (all caps, no time of day), BELLS AT MIDNIGHT (a time word with no dash before it), and a sentence-case line ending in '- later' (lowercase, so prose). KNOWN GAP, NOT GUARDED HERE: the three trap lines are deliberately OUTSIDE the recurring heading's length band (21-40). Inside it, the older shape path reads any one-line paragraph at the action margin with no terminal punctuation as a heading, all caps or not; a first draft of this fixture with 26- and 38-character trap lines got two extra scenes that way. That path is unchanged by custom:timed-peer and is reported, not fixed. By hand: 5 scenes, no numbers, intExt null throughout; each time of day is the one printed, none inherited. Speakers in order of speaking. Invented, in the corpus vocabulary. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "custom",
+  "pageCount": 1,
+  "mustNotSplitOn": [
+    "NOBODY MOVES",
+    "BELLS AT MIDNIGHT",
+    "She hangs the coat back on its hook - later"
+  ],
+  "scenes": [
+    { "displayNumber": null, "slug": "VESNA'S APARTMENT - KITCHEN - NIGHT", "intExt": null, "location": "VESNA'S APARTMENT", "subLocation": "KITCHEN", "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["VESNA", "ALEXEI"] },
+    { "displayNumber": null, "slug": "TRAM DEPOT - DAY", "intExt": null, "location": "TRAM DEPOT", "subLocation": null, "timeOfDay": "DAY", "timeOfDayRaw": "DAY", "timeOfDayInherited": false, "omitted": false, "characters": ["ALEXEI", "DRAGUTIN MILOSAVLJEVIC"] },
+    { "displayNumber": null, "slug": "CUSTOMS HOUSE - LONG CORRIDOR WITH THE CLOCK - EVENING", "intExt": null, "location": "CUSTOMS HOUSE", "subLocation": "LONG CORRIDOR WITH THE CLOCK", "timeOfDay": "EVENING", "timeOfDayRaw": "EVENING", "timeOfDayInherited": false, "omitted": false, "characters": ["DRAGUTIN MILOSAVLJEVIC", "VESNA"] },
+    { "displayNumber": null, "slug": "VESNA'S APARTMENT - KITCHEN - NIGHT", "intExt": null, "location": "VESNA'S APARTMENT", "subLocation": "KITCHEN", "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["VESNA", "ALEXEI"] },
+    { "displayNumber": null, "slug": "RIVER BRIDGE - DAWN", "intExt": null, "location": "RIVER BRIDGE", "subLocation": null, "timeOfDay": "DAWN", "timeOfDayRaw": "DAWN", "timeOfDayInherited": false, "omitted": false, "characters": ["ALEXEI", "VESNA"] }
+  ]
+}

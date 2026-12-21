@@ -1,4 +1,5 @@
 import { collapseWhitespace } from '../text-utils.js';
+import { isDisabled } from '../mutation.js';
 import {
   outsideBodyTextBlock,
   decline,
@@ -6,6 +7,7 @@ import {
   hasSeparationAbove,
   lineShape,
   nextBodyLine,
+  timedLineShape,
   type RuleContext,
   type RuleMatch,
   type SluglineRule,
@@ -76,13 +78,25 @@ export const slugCustomV1: SluglineRule = {
 
     const shape = lineShape(ctx.line, ctx.lines[ctx.index + 1]);
     const byShape = ctx.shapeCounts?.get(shape) ?? 0;
-    if (byShape < 2) {
-      return decline(
-        ctx,
-        `RECURRENCE is the signal and there is none: text appears ${byText}x, ` +
-          `shape "${shape}" appears ${byShape}x among text-recurring peers (need 2 of either)`,
-      );
-    }
-    return { slug: text, displayNumber: null, confidence: 0.6 };
+    if (byShape >= 2) return { slug: text, displayNumber: null, confidence: 0.6 };
+
+    // Recurrence by FORM. Screenplay format ends a heading in its time of day
+    // after a dash; a script typing `TRAM DEPOT - DAY` without INT./EXT. keeps
+    // that ending. A `LOCATION - TIME` line is a peer of a RECURRING
+    // `LOCATION - TIME` line at the same column, standing alone the same way,
+    // whatever the length of the place's name — the length band above was
+    // dropping every once-visited place shorter or longer than the one that
+    // recurs. Recurrence is still required: with no recurring peer the count
+    // is below 2 and the line stays action.
+    const timed = isDisabled('custom:timed-peer') ? null : timedLineShape(ctx.line, ctx.lines[ctx.index + 1]);
+    const byForm = timed === null ? 0 : (ctx.shapeCounts?.get(timed) ?? 0);
+    if (byForm >= 2) return { slug: text, displayNumber: null, confidence: 0.6 };
+
+    return decline(
+      ctx,
+      `RECURRENCE is the signal and there is none: text appears ${byText}x, ` +
+        `shape "${shape}" appears ${byShape}x among text-recurring peers` +
+        `${timed === null ? '' : `, form "${timed}" ${byForm}x`} (need 2 of any)`,
+    );
   },
 };

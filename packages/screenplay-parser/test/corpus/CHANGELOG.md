@@ -14,6 +14,167 @@ Fixture *additions* are not listed — only changes to an existing expectation.
 
 ---
 
+## 2026-12-21 — text-sparse-intext-excerpt and text-custom-sparse-intext ADDED
+
+NEW FIXTURES, not edits to an existing expectation. **No existing file under
+`expected/` changed.** Each expectation was written by hand from the fixture's
+construction before the parser was run on it.
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `text-sparse-intext-excerpt` | `gate:density-sparse-intext` | 8 measured pages, 2 scenes: `INT. CUSTOMS HOUSE - LONG CORRIDOR - NIGHT` on page 1 and `EXT. TRAM DEPOT - DAWN` on page 5. VESNA then ALEXEI speak in both. Nothing recurs. mustWarn `sparse_intext_reading` |
+| `text-custom-sparse-intext` | `gate:relative-timed-custom` | 8 measured pages, 8 scenes, custom style: `INT. CUSTOMS HOUSE - NIGHT` and `VESNA'S APARTMENT - KITCHEN - NIGHT` printed twice each, four places visited once as bare `LOCATION - TIME`. Casts in the expectation |
+
+The first fixture was written on 2026-12-19 with the sparse reading and never
+merged; review found that reading's guard tested "every style was rejected"
+where its premise is "no other reading could take the document", and that a
+seven-scene custom script with two INT./EXT. headings came back as two scenes
+at full confidence with no warning. It now also requires the new
+`sparse_intext_reading` warning, which says the count was not confirmed.
+
+The second pins the other half of that review: once custom:timed-peer read a
+custom-style script's once-visited `PLACE - TIME` headings, the relative gate
+compared that reading with the script's two INT. lines and rejected it as a
+rule over-matching (8 >= 2 x 3). The script came back as one scene. A custom
+candidate in the timed form is a heading by the format's own definition, and
+is no longer counted against intext.
+
+`gate:density` is GUARDED by both, so its allowlist entry is removed (the
+mutation run reported it stale). In `text-custom-sparse-intext` the gate
+rejects intext's two lines over eight measured pages and the custom style
+reads all eight headings; with the gate disabled, intext takes the document
+as 2 scenes at confidence 1.00. In `text-sparse-intext-excerpt`, disabled, the
+reading stands at full confidence with no `sparse_intext_reading`.
+
+**The pin.** `RECORDED` moved from `13f9823f…` to `5ef787b1…` with NO version
+bump; the set without the two new fixtures still hashes to `13f9823f…` with
+both gate changes in the tree.
+
+---
+
+## 2026-12-21 — fdx-undeclared-no-headings ADDED, for the review of fdx:undeclared-headings
+
+NEW FIXTURE, not an edit to an existing expectation. **No existing file under
+`expected/` changed.** The expectation was written by hand from the fixture's
+construction before the parser was run on it, and passed as written.
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `fdx-undeclared-no-headings` | `custom:needs-separation` | A Final Draft file with no Scene Heading paragraph and no heading of any kind: `ACT ONE` typed as Action, two action paragraphs, cues and dialogue declared (VESNA, ALEXEI, DRAGUTIN MILOSAVLJEVIC). No scenes, style none, mustWarn `no_header_style_detected` |
+
+Found by review: once a file that declares no heading fell through to the
+boundary rules, slug.custom.v1 ran on Final Draft files for the first time.
+They record no blank lines, so only the first paragraph passed its separation
+test, and `ACT ONE` became the one heading of a one-scene document with no
+warning, where the same words as text return no scenes and a warning. The
+custom style no longer votes where the input records no blank line.
+
+**The pin.** `RECORDED` moved from `994f6b20…` to `13f9823f…` with NO version
+bump; the set without the new fixture still hashes to `994f6b20…` with the
+change in the tree.
+
+---
+
+## 2026-12-21 — text-custom-timed-super ADDED, for the review of custom:timed-peer
+
+NEW FIXTURE, not an edit to an existing expectation. **No existing file under
+`expected/` changed.** The expectation was written by hand from the fixture's
+construction before the parser was run on it, and passed as written.
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `text-custom-timed-super` | `custom:timed-label` | 3 scenes, headings `LOCATION - TIME` with no INT/EXT; `VESNA'S APARTMENT - KITCHEN - NIGHT` printed twice, `HARBOUR WALL - NIGHT` once. Inside the harbour scene a standalone card `SUPER: QUAY - NIGHT`, which is mustNotSplitOn. Casts VESNA, ALEXEI / DRAGUTIN MILOSAVLJEVIC, VESNA / ALEXEI, VESNA |
+
+Found by review: the timed form read any all-caps `X - TIME` line as a
+heading's peer, so an on-screen card ending in a time of day became a scene
+boundary inside a custom-style scene. A line carrying a colon (a label:
+`SUPER:`, `TITLE:`, `INSERT:`) is now not of that form. The card is 19
+characters, outside the recurring heading's length band, so the older shape
+path cannot reach it and the fixture tests the timed form alone.
+
+**The pin.** `RECORDED` moved from `05e56d98…` to `994f6b20…` with NO version
+bump; the set without the new fixture still hashes to `05e56d98…` with the
+label refusal in the tree.
+
+---
+
+## 2026-12-19 — one text fixture ADDED for the custom style's timed headings
+
+Added under the same decision as the entries below: every fixture added
+tonight gets an entry. The expectation was written by hand from the fixture's
+construction before the parser was run on it. **No existing file under
+`expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `text-custom-timed-headings` | `custom:timed-peer` | 5 scenes, every heading `LOCATION - TIME` with no INT/EXT; one heading printed twice, three places visited once at 16, 54 and 19 characters. Casts VESNA, ALEXEI / ALEXEI, DRAGUTIN MILOSAVLJEVIC / DRAGUTIN MILOSAVLJEVIC, VESNA / VESNA, ALEXEI / ALEXEI, VESNA. Three action lines are mustNotSplitOn |
+
+**The trap lines were changed once, before this landed, and why.** The first
+draft's traps were 26 and 38 characters long, inside the recurring heading's
+length band, and the corpus read both as headings — through slug.custom.v1's
+older shape path, not the new one (the new one refuses a line with no
+`- TIME` ending or with a lowercase letter). They were moved outside the band
+so this fixture guards what it was written for. The older path's reach is a
+known gap, recorded in the fixture's notes; it is not fixed here.
+
+**The pin.** `RECORDED` moved from `437f7253…` to `05e56d98…` with NO version
+bump; the set without the new fixture still hashes to `437f7253…` in the same
+tree, custom-style change included.
+
+---
+
+## 2026-12-19 — fdx-headings-as-action ADDED
+
+NEW FIXTURE, not an edit to an existing expectation. **No existing file under
+`expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `fdx-headings-as-action` | `fdx:undeclared-headings` | 3 scenes whose headings are Action paragraphs (`INT. VESNA'S FLAT - NIGHT`, `EXT. TRUCK DEPOT - DAY`, `INT. TRAM DEPOT OFFICE - NIGHT`), no scene numbers; cues and dialogue declared. Casts VESNA, ALEXEI / DRAGUTIN, ALEXEI / VESNA, ALEXEI |
+
+Found by the synthetic script s13-fdx-headings-as-action, which came back with
+no scenes and no warning. The expectation was written by hand from the
+fixture's construction before the parser was run on it, and passed as written.
+
+**The pin.** `RECORDED` moved from `9b8db855…` to `437f7253…` with NO version
+bump; the set without the fixture still hashes to `9b8db855…` with the change
+in the tree.
+
+## 2026-12-19 — text-scene-keyword-dotted-number ADDED
+
+NEW FIXTURE, not an edit to an existing expectation. **No existing file under
+`expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `text-scene-keyword-dotted-number` | `scenekeyword:dotted-number` | 3 scenes, headings `SCENE 5.1 - INT. VESNA'S FLAT - NIGHT`, `SCENE 5.2 - EXT. TRUCK DEPOT - DAY`, `SCENE 5.3 - INT. TRAM DEPOT OFFICE - NIGHT`, numbered 5.1, 5.2, 5.3 as printed. Casts VESNA, ALEXEI / DRAGUTIN, ALEXEI / VESNA, ALEXEI |
+
+Found by the synthetic script x11-episode-dot-scene-numbers, whose eight
+scenes all came back numbered 5 with headings starting `1 - `, `2 - `. The
+expectation was written by hand from the fixture's construction before the
+parser was run on it, and passed as written.
+
+**The pin.** `RECORDED` moved from `18a25860…` to `9b8db855…` with NO version
+bump; the set without the fixture still hashes to `18a25860…` with the change
+in the tree.
+
+## 2026-12-19 — text-scene-keyword-number-word ADDED
+
+NEW FIXTURE, not an edit to an existing expectation. **No existing file under
+`expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `text-scene-keyword-number-word` | `scenekeyword:number-word` | 3 scenes, headings `SCENE NO. 1 - INT. VESNA'S FLAT - NIGHT`, `SCENE NO. 2 - EXT. TRUCK DEPOT - DAY`, `SCENE NO.3 - INT. TRAM DEPOT OFFICE - NIGHT`. Casts VESNA, ALEXEI / DRAGUTIN, ALEXEI / VESNA, ALEXEI |
+
+Found by the synthetic script x8-scene-no-scene-numbers, which came back with
+no scenes at all. The expectation was written by hand from the fixture's
+construction before the parser was run on it, and passed as written.
+
+**The pin.** `RECORDED` moved from `bd19ed6d…` to `18a25860…` with NO version
+bump; the set without the fixture still hashes to `bd19ed6d…` with the change
+in the tree.
+
 ## 2026-12-19 — four text fixtures ADDED after review, and a correction
 
 Added by the same decision as the entries below: every fixture added tonight

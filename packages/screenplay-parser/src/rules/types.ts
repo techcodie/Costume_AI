@@ -1,4 +1,7 @@
 import type { ClassifiedLine, HeaderStyle, MarginProfile, Scene } from '../types.js';
+import { parseHeading } from '../heading.js';
+import { collapseWhitespace } from '../text-utils.js';
+import { isDisabled } from '../mutation.js';
 
 /** What a rule gets to look at. Deliberately the whole document, not one line. */
 export interface RuleContext {
@@ -81,6 +84,40 @@ export function lineShape(line: ClassifiedLine, next: ClassifiedLine | undefined
   const band = line.text.length <= 20 ? 0 : line.text.length <= 40 ? 1 : 2;
   const standsAlone = next === undefined || next.blankBefore >= 1;
   return `${column}|${band}|${standsAlone ? 'alone' : 'run'}`;
+}
+
+/**
+ * The shape of a bare `LOCATION - TIME` line, or null when the line is not one.
+ *
+ * Screenplay format: a scene heading ends in its time of day, after a dash —
+ * `KITCHEN - NIGHT`. A script that drops INT./EXT. keeps that ending, so the
+ * time of day is the part of the heading the custom style can still read.
+ * The time must be one heading.ts's closed set classifies (DAY, NIGHT,
+ * CONTINUOUS, LATE AFTERNOON …), with a place in front of it; no INT/EXT token
+ * (that line is slug.intext.v1's), and no lowercase letter (a sentence of
+ * action ending `- later` is prose).
+ *
+ * Column and standing are lineShape's. The length band is NOT part of it:
+ * place names differ in length, and the band was a proxy for "the same kind
+ * of line" that a `LOCATION - TIME` line answers directly.
+ *
+ * // Screenplay format separates a heading's parts with dashes and never
+ * // prints a label in one. A colon marks a label: `SUPER:`, `TITLE:`,
+ * // `CARD:`, `INSERT:` announce text printed on the picture (ON_SCREEN_TEXT
+ * // in nonSplitters.ts), `CUT TO:` is a transition. So a line carrying a
+ * // colon is not this form, whatever it ends in: `SUPER: HARBOUR - NIGHT` is
+ * // a card inside a scene, and read as a heading it invented a scene and
+ * // split the real one in two.
+ */
+export function timedLineShape(line: ClassifiedLine, next: ClassifiedLine | undefined): string | null {
+  const text = collapseWhitespace(line.text);
+  if (text !== text.toUpperCase()) return null;
+  if (text.includes(':') && !isDisabled('custom:timed-label')) return null;
+  const heading = parseHeading(text);
+  if (heading.intExt !== null || heading.time === null || heading.locationParts.length === 0) return null;
+  const column = line.x === null ? 'x?' : String(Math.round(line.x / 7.2));
+  const standsAlone = next === undefined || next.blankBefore >= 1;
+  return `timed|${column}|${standsAlone ? 'alone' : 'run'}`;
 }
 
 export interface RuleMatch {
