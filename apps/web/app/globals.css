@@ -1137,6 +1137,8 @@ a.button {
 .stale-banner__body { flex: 1; min-width: 0; }
 .stale-banner__line { margin: 0; font-size: var(--size-body-lg); line-height: 1.6; color: var(--good-ink); max-width: 80ch; }
 .stale-banner__line b { font-family: var(--font-mono); font-size: var(--size-meta); }
+/* What happened, then what the person can do about it: the second sentence sits a step under the first. */
+.stale-banner__next { margin-top: var(--space-xs); }
 .stale-banner__error { margin: var(--space-md) 0 0; font-size: var(--size-meta); color: var(--warn-ink); }
 .stale-banner .button { white-space: nowrap; }
 
