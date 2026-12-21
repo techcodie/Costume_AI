@@ -46,7 +46,6 @@ export function MarketingAudiences(): React.ReactElement {
   return (
     <div className={cx('card')} data-card data-testid="mk-aud">
       <div className={cx('row')} style={{ marginBottom: 12, gap: 8 }}>
-        <h3 style={{ margin: 0, font: '700 17px var(--cms-fb)' }}>Audiences and lists</h3>
         <span className={cx('sp')} />
         <Btn c="vi" onClick={() => open(<ImportCsv onDone={() => reload()} />)} testId="mk-aud-import">Import a CSV list</Btn>
       </div>

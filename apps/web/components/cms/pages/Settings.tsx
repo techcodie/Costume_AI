@@ -25,6 +25,7 @@
  * Two tabs beyond his: the company and policy texts and the care details,
  * which the console kept and the site reads.
  */
+import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 
 import { AdminHealth } from '../../admin/AdminConsole';
@@ -94,7 +95,7 @@ function TeamTab(): React.ReactElement {
     { k: 'lastSeenAt', l: 'Last seen', f: (r) => (r.status === 'Invited' ? '-' : ago(r.lastSeenAt, now)) }, { k: 'status', l: 'Status', f: (r) => <Chip t={r.status} /> },
   ];
   return (
-    <CmsTable<Admin> id="ad" name="admin-team" rows={rows} cols={cols} search={['name', 'email']} filters={[{ k: 'role', l: 'Role' }]}
+    <CmsTable<Admin> id="ad" name="admin team" rows={rows} cols={cols} search={['name', 'email']} filters={[{ k: 'role', l: 'Role' }]}
       add="Invite admin"
       onAdd={() => open(<FormModal title="Invite admin" sub="They get an email invite" fields={[{ k: 'name', l: 'Name', half: true }, { k: 'email', l: 'Email', t: 'email', half: true }, { k: 'role', l: 'Role', t: 'select', o: ROLES }]} vals={{ role: 'Support' }}
         save={async (o) => { if (String(o['email'] ?? '').trim() === '') return 'Email is needed'; const r = await send<{ result: string }>('/api/admin/cms/admins', 'POST', o); if (r.error !== null) return r.error; toast(r.value?.result === 'granted' ? 'Added to the team' : 'Invite sent'); reload(); return null; }} />)}
@@ -125,9 +126,13 @@ const INTEGRATIONS: { name: string; kind: string; on: (p: Presence) => boolean |
   { name: 'Background jobs', kind: 'System', on: (p) => p.redis, check: 'redis' },
 ];
 
+const SETTINGS_TABS: readonly string[] = ['roles', 'flags', 'plans', 'integ', 'bk', 'team', 'company'];
+
 export function SettingsPage(): React.ReactElement {
   const { open, toast } = useLayer();
-  const [tab, setTab] = useState('roles');
+  /* `?tab=` opens one tab (the old /admin/backups and /admin/features addresses mean Backups and Feature flags). */
+  const asked = useSearchParams()?.get('tab') ?? null;
+  const [tab, setTab] = useState(() => (asked !== null && SETTINGS_TABS.includes(asked) ? asked : 'roles'));
   const [load, reload] = useRead<SettingsData>('/api/admin/cms/settings');
   const s = load.state === 'ok' ? load.value : null;
   const checks: HealthCheck[] = s?.health?.latest ?? [];

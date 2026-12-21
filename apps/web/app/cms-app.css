@@ -107,3 +107,152 @@
 .cms-root .cms-acn small { color: #757575; }
 .cms-root .cms-cvb small { color: #747474; }
 .cms-root .cms-sm-h { color: #747474; }
+
+/* ───── The picture tour of 21 December, layout pass. Each rule keeps his colours, faces and corners. ───── */
+
+/* HIS FRAME IS ONE ROW, ALL THE WAY DOWN. The dialog layer (#cms-ly) is a third child of his two-column grid, so it
+   opened a second row; the free height was shared with it, and the sidebar and the main column stopped 30-170px
+   above the window's foot over a strip of page colour. The first row now takes all of it. */
+.cms-root.cms-app { grid-template-rows: minmax(0, 1fr); }
+
+/* A LONG CONTACT EMAIL STAYS IN ITS CELL. His contact grid sized its one column to the address, so a long one ran
+   over the Active/Hold/Suspend pills and pushed the mail and WhatsApp buttons past the table's edge. The column may
+   shrink now; the address ends in "…" (his own rule) and its title holds the rest. */
+.cms-root .cms-ctc, .cms-root .cms-cdc { grid-template-columns: minmax(0, 1fr); }
+.cms-root .cms-cdr { min-width: 0; }
+
+/* A NAME CELL HAS A FLOOR AND A CEILING. One unbroken word, or a title the length of a paragraph, set the width of
+   his name column: the Projects titles ran past the card cut mid-word, and on Users the name column took half the
+   table and pushed KYC off the edge. The block is 120-340px, a name breaks where it must and stops at three lines
+   (the full name is its title), and the line under it at four. */
+.cms-root .cms-tw td .cms-nm { max-width: 340px; }
+.cms-root .cms-tw td .cms-nm > div { min-width: 120px; }
+.cms-root .cms-tw td .cms-nm b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.cms-root .cms-tw td .cms-nm small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; overflow-wrap: break-word; }
+
+/* A long plain-text cell that may wrap (Scripts' production house), so it does not squeeze the name column. */
+.cms-root .cms-tw td .cms-tdw { display: block; min-width: 140px; white-space: normal; overflow-wrap: anywhere; }
+
+/* A TABLE OR BOARD THAT SCROLLS SIDEWAYS SAYS SO. With a system's hidden scrollbars a column cut at the edge looked
+   broken rather than further along; the bar now always shows when there is more, in his switch's grey. */
+.cms-root .cms-tw::-webkit-scrollbar, .cms-root .cms-kb::-webkit-scrollbar { width: 8px; height: 8px; }
+.cms-root .cms-tw::-webkit-scrollbar-thumb, .cms-root .cms-kb::-webkit-scrollbar-thumb { background: #d8d3c3; border-radius: 8px; border: 2px solid #fff; }
+.cms-root .cms-tw::-webkit-scrollbar-track, .cms-root .cms-tw::-webkit-scrollbar-corner,
+.cms-root .cms-kb::-webkit-scrollbar-track { background: transparent; }
+
+/* AN EMPTY TABLE'S SENTENCE STAYS IN SIGHT. It is centred across every column, so in a table wider than its
+   scroller it sat off to the right ("Nothing he", or nothing at all on a phone). It keeps inside the visible width,
+   wraps there, and on a phone starts at the left. */
+.cms-root td.cms-empty > .cms-empty-t { position: sticky; left: 12px; right: 12px; display: inline-block; max-width: min(100%, calc(100vw - 180px)); white-space: normal; }
+@media (max-width: 700px) {
+  .cms-root td.cms-empty { text-align: left; }
+}
+
+/* HIS CARD INPUT, FOR EVERY KIND OF TEXT FIELD. His rule names text, number and date only, so a work email or a
+   phone field drew as the browser's bare box beside his styled ones (Team member ▸ Work email). Same specificity
+   as his, so his focus rule behaves the same on these. */
+.cms-card input[type=email], .cms-card input[type=tel], .cms-card input[type=url], .cms-card input[type=password],
+.cms-card input[type=search], .cms-card input[type=time], .cms-card input[type=datetime-local] {
+  width: 100%; border: 1px solid #e6e0d0; background: #faf8f3; border-radius: 7px; padding: 8px 10px; font: 500 12.5px var(--cms-fb); outline: 0;
+}
+
+/* HIS COUNT CHIPS AS LINKS. Costume designers and Production houses draw his category chips as links (each is an
+   address), and his rules are for buttons, so they read "All people0 Production houses0". The same chip, on a link. */
+.cms-root .cms-acchips a { border: 0; background: #f4f1e8; border-radius: 99px; padding: 6px 12px; font: 600 12px var(--cms-fb); color: inherit; text-decoration: none; cursor: pointer; display: inline-flex; gap: 7px; align-items: center; }
+.cms-root .cms-acchips a em { font: 700 10px var(--cms-fm); font-style: normal; background: #fff; border-radius: 99px; padding: 1px 7px; color: #6e6e6e; }
+.cms-root .cms-acchips a.cms-on { background: #111; color: #fff; }
+.cms-root .cms-acchips a.cms-on em { background: #333; color: #ddd; }
+
+/* THE PAGE'S TITLE STAYS ON ONE LINE. Beside a long caption it shrank and broke in two with its dotted underline
+   ("PAYOUTS AND / PRICES"). The title keeps its width; the caption wraps beside it, or drops under it when the
+   room beside is narrow. Phones keep the rule above. */
+@media (min-width: 701px) {
+  .cms-root .cms-tp-t { flex-wrap: wrap; row-gap: 2px; }
+  .cms-root .cms-tp h1 { flex-shrink: 0; max-width: 100%; }
+  .cms-root .cms-tp-c { flex: 1 1 240px; }
+}
+
+/* THE PIPELINE'S SIX COLUMNS FIT A LAPTOP. His 190px minimum made six columns 1190px, so at 1440 the last (Lost)
+   was cut at the card's edge. Above the rail's width a column may go to 150px; below that the board scrolls. */
+@media (min-width: 1101px) {
+  .cms-root .cms-kb { grid-template-columns: repeat(6, minmax(clamp(150px, calc((100% - 50px) / 6), 190px), 1fr)); }
+}
+
+/* THE TRAINING VIDEOS TAB, IN HIS FORM'S CLOTHES. The form (components/AdminTraining.tsx) is the app's own and drew
+   in the app's look inside his panel: serif headings, a grey glossy serif button, a bare "Choose File". Inside the
+   panel it takes his card, label, input and button. */
+.cms-root .care-admin { font: 500 13px/1.45 var(--cms-fb); color: var(--cms-ink); }
+.cms-root .care-admin .care__panel { gap: 0; margin-top: 12px; padding: 16px; border: 0; border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 1px var(--cms-ln); }
+.cms-root .care-admin .iws__title { margin: 0 0 8px; font: 700 17px/1 var(--cms-fh); letter-spacing: .05em; text-transform: uppercase; color: var(--cms-ink); }
+.cms-root .care-admin .know__hint, .cms-root .care-admin .care-admin__hint { margin: 0; font: 500 11px var(--cms-fm); color: var(--cms-mu); }
+.cms-root .care-admin .gig__field { display: block; margin: 0; font: inherit; color: inherit; }
+.cms-root .care-admin .gig__field > span, .cms-root .care-admin .ops__reason {
+  display: block; margin: 11px 0 5px; font: 700 10.5px var(--cms-fm); letter-spacing: .07em; text-transform: uppercase; color: #6b6652;
+}
+.cms-root .care-admin .ops__reason { max-width: 520px; margin: 0 0 4px; }
+.cms-root .care-admin .ops__reason .phx__input { margin-top: 5px; }
+.cms-root .care-admin .phx__input {
+  display: block; width: 100%; min-height: 0; border: 1px solid #e6e0d0; background: #faf8f3; border-radius: 7px; padding: 8px 10px;
+  font: 500 12.5px var(--cms-fb); letter-spacing: normal; text-transform: none; color: var(--cms-ink); box-shadow: none; outline: 0;
+}
+.cms-root .care-admin .phx__input:focus, .cms-root .care-admin .phx__input:focus-visible { border-color: #a78bfa; box-shadow: 0 0 0 3px rgba(139,108,240,.12); background: #fff; }
+.cms-root .care-admin input[type=file] { display: block; max-width: 100%; font: 500 11px var(--cms-fm); color: var(--cms-mu); }
+.cms-root .care-admin input[type=file]::file-selector-button { margin-right: 10px; border: 0; border-radius: 6px; padding: 7px 12px; font: 700 11.5px var(--cms-fb); background: #f1eee4; color: #3a362d; cursor: pointer; }
+.cms-root .care-admin input[type=file]::file-selector-button:hover { background: linear-gradient(135deg,#ece4ff,#f6e6ff); color: #4b3fb5; }
+.cms-root .care-admin .care-admin__actions { margin-top: 12px; }
+.cms-root .care-admin .button {
+  height: auto; min-height: 0; border: 0; border-radius: 6px; padding: 7px 12px; font: 700 11.5px var(--cms-fb); letter-spacing: normal;
+  background: #f1eee4; color: #3a362d; box-shadow: none; filter: none;
+}
+.cms-root .care-admin .button:hover:not(:disabled) { background: linear-gradient(135deg,#ece4ff,#f6e6ff); color: #4b3fb5; box-shadow: none; }
+.cms-root .care-admin .button--primary { background: #26231d; color: #fff; }
+.cms-root .care-admin .button--primary:hover:not(:disabled) { background: #3d382c; color: #fff; }
+.cms-root .care-admin .button:disabled { opacity: .5; cursor: default; }
+.cms-root .care-admin .care-admin__video { padding: 9px 11px; border: 0; border-radius: 10px; background: #faf8f3; }
+.cms-root .care-admin .care-admin__video-head b { font: 700 12.5px var(--cms-fb); color: var(--cms-ink); }
+.cms-root .care-admin .care-admin__badge { border: 0; border-radius: 5px; padding: 2px 8px; font: 600 10.5px var(--cms-fm); background: #eee; color: #555; }
+.cms-root .care-admin .care-admin__badge.is-published { background: #dcf5e6; color: #0b6b3a; }
+.cms-root .care-admin .care-train__about { font: 500 12.5px var(--cms-fb); color: #4a463d; }
+
+/* ON A PHONE, SIDE BY SIDE ONLY WHERE IT FITS. */
+@media (max-width: 700px) {
+  /* His segmented tabs ran past the card and pushed the page wider than the screen (Subscriptions, Influencer
+     conversions); they scroll inside it instead. */
+  .cms-root .cms-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .cms-root .cms-seg button { flex: none; white-space: nowrap; }
+
+  /* His two-up sections and bar rows clipped "Who is on which plan": one section a row, and the bar row's
+     150px label column gives way. */
+  .cms-root .cms-card > .cms-g2 { grid-template-columns: minmax(0, 1fr); }
+  .cms-root .cms-cvb { grid-template-columns: minmax(0, 1fr) minmax(48px, .8fr) auto; }
+  .cms-root .cms-cvb > span { min-width: 0; overflow-wrap: anywhere; }
+
+  /* A registration row's name had no width of its own, so it was squeezed to a sliver and the "0 registered" pill
+     sat on its id chip. The name takes the line beside the avatar; the count and the buttons go under it. */
+  .cms-root .cms-acp .cms-acn { flex: 1 1 calc(100% - 46px); }
+
+  /* A figure card's label flows round the icon: a word too long for the room beside it starts under the icon
+     instead of running beneath it ("COLLECTE", "FREELANCERS"). The sparkline sits under the caption rather than
+     across it. */
+  .cms-root .cms-kpi small { padding-right: 0; display: flow-root; }
+  .cms-root .cms-kpi small::before { content: ""; float: right; width: 36px; height: 30px; }
+  .cms-root .cms-kpi svg.cms-sp { position: static; display: block; margin: 6px 0 0 auto; }
+
+  /* The email designer's three panes went side by side, leaving the canvas a 45px sliver; they stack. */
+  .cms-root .cms-edz-g { grid-template-columns: minmax(0, 1fr); }
+  .cms-root .cms-edz-l, .cms-root .cms-edz-r { position: static; max-height: none; }
+}
+
+/* ON A PHONE THE HEADER'S SEARCH TAKES ITS OWN ROW and ends in "…" rather than cutting its placeholder. */
+@media (max-width: 600px) {
+  .cms-root .cms-tp-r { flex: 1 1 100%; min-width: 0; justify-content: flex-end; }
+  .cms-root .cms-gs { flex: 1 1 auto; min-width: 0; }
+  .cms-root .cms-gs input { width: 100%; text-overflow: ellipsis; }
+  .cms-root .cms-gs input::placeholder { text-overflow: ellipsis; }
+}
+
+/* THE ICON RAIL FADES AT ITS FOOT, so the icon at its edge reads as more below rather than cut in half; at the end
+   of the list the last icon clears the fade. */
+@media (max-width: 1100px) {
+  .cms-root .cms-sb-n { padding-bottom: 28px; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
+}

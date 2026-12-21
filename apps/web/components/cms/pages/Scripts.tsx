@@ -147,7 +147,7 @@ function Scripts({ d, reload }: { d: ScriptsData; reload: () => void }): React.R
   const open = (s: Script): void => layer.open(<ScriptDrawer s={s} all={A} changed={changed} />);
   const cols: Col<Script>[] = [
     { k: 'file', l: 'Script', f: (s) => <Nm n={s.file} s={`${short(s.id)} · ${s.project}`} /> },
-    { k: 'house', l: 'Production house' },
+    { k: 'house', l: 'Production house', f: (s) => <span className={cx('tdw')}>{s.house}</span> },
     { k: 'fmt', l: 'Format' },
     { k: 'pages', l: 'Pages', a: 'right', f: (s) => (s.pages === null ? '-' : fmt(s.pages)), v: (s) => s.pages ?? -1 },
     { k: 'ver', l: 'Version', f: (s) => `v${s.ver}${s.latest ? '' : ' (old)'}` },
@@ -158,7 +158,7 @@ function Scripts({ d, reload }: { d: ScriptsData; reload: () => void }): React.R
     <>
       <Note>Scripts are confidential. Only the admin team can open them here, and outside the studio that uploaded a script nobody else sees it. Versions are numbered in the order they were uploaded to each production.</Note>
       <div className={cx('bento')} style={{ marginBottom: 14 }}>
-        <div className={cx('c3')}><Kpi l="Scripts uploaded" v={fmt(A.length)} d={`${fmt(L.length)} projects with a script`} k="#8b6cf0" ico="note" testId="kpi-scripts" /></div>
+        <div className={cx('c3')}><Kpi l="Scripts uploaded" v={fmt(A.length)} d={`${fmt(L.length)} ${L.length === 1 ? 'project' : 'projects'} with a script`} k="#8b6cf0" ico="note" testId="kpi-scripts" /></div>
         <div className={cx('c3')}><Kpi l="Breakdown ready" v={fmt(count('Breakdown ready'))} d="latest versions" k="#1f9a7b" ico="check" testId="kpi-ready" /></div>
         <div className={cx('c3')}><Kpi l="Need attention" v={fmt(count('Needs review') + count('Processing'))} d="review or processing" k="#d98a1b" ico="alert" testId="kpi-attention" /></div>
         <div className={cx('c3')}><Kpi l="Projects without a script" v={fmt(Math.max(0, d.projects - withScript))} d="nothing uploaded yet" k="#c33" ico="film" testId="kpi-without" /></div>
