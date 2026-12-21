@@ -210,6 +210,45 @@ describe('every view that names a scene by its heading carries the correction on
     expect(label.get(otherKey) ?? '').not.toContain('corrected');
   });
 
+  it('a correction on a MERGED scene reaches the row whose heading it is, in appearances and search — and no other row', async () => {
+    const post = async (payload: Record<string, unknown>): Promise<number> => {
+      const response = await app.inject({ method: 'POST', url: `/v1/scripts/${scriptId}/operations?projectId=${projectId}`, headers: auth(), payload });
+      expect(response.statusCode, response.body).toBe(201);
+      return (response.json() as { operation: { seq: number } }).operation.seq;
+    };
+    const [first, second] = await parsedScenes();
+    const firstKey = `p:${first?.fingerprint ?? ''}`;
+    const secondKey = `p:${second?.fingerprint ?? ''}`;
+    expect(secondKey, 'the second WAR ROOM scene is the one corrected above').toBe(correctedKey);
+    // Merged, the scene's heading is the FIRST one's; then a person corrects the merged scene (an m: key).
+    const merged = await post({ kind: 'merge', sceneIds: [first?.id, second?.id] });
+    const mergedScene = (await parsedScenes()).find((s) => s.id.startsWith('m:'));
+    expect(mergedScene, 'the breakdown holds the merged scene').toBeDefined();
+    const fixed = await post({ kind: 'correct_heading', sceneId: mergedScene?.id, intExt: 'INT', location: 'signal room', timeOfDay: 'DUSK' });
+    try {
+      const roster = await get<{ characters: { id: string; canonicalName: string }[] }>(`/v1/projects/${projectId}/characters`);
+      const alexei = roster.characters.find((c) => c.canonicalName === 'ALEXEI');
+      const detail = await get<{ appearances: { sceneKey: string; headingCorrection?: Correction | null }[] }>(
+        `/v1/characters/${alexei?.id ?? ''}?projectId=${projectId}`);
+      const rows = byKey(detail.appearances, (a) => a.sceneKey);
+      expect(rows.get(firstKey)?.heading, 'the row whose heading the merged scene carries shows its correction').toBe('INT. SIGNAL ROOM - DUSK');
+      expect(rows.get(firstKey)?.scriptHeading, 'and the script heading beside it is that row\'s own').toBe('INT. WAR ROOM - NIGHT');
+      expect(rows.has(secondKey), 'the later part is still listed').toBe(true);
+      expect(rows.get(secondKey) ?? null, 'the later part\'s heading is text inside the merged scene: unmarked').toBeNull();
+
+      const found = await get<{ groups: { kind: string; items: { id: string; label: string }[] }[] }>(
+        `/v1/search?q=WAR%20ROOM&kinds=scene&projectId=${projectId}`);
+      const label = new Map((found.groups.find((g) => g.kind === 'scene')?.items ?? []).map((i) => [i.id, i.label]));
+      expect(label.get(firstKey) ?? '').toContain('INT. SIGNAL ROOM - DUSK (corrected)');
+      expect(label.get(secondKey) ?? '').toContain('INT. WAR ROOM - NIGHT');
+      expect(label.get(secondKey) ?? '').not.toContain('corrected');
+    } finally {
+      // Taken back in reverse, so the tests below see the one correction they were written for.
+      await post({ kind: 'undo', undoes: fixed });
+      await post({ kind: 'undo', undoes: merged });
+    }
+  });
+
   it('ORPHANED by a revision: on no scene of any view — never moved to the scene beside it', async () => {
     const { storageKey } = await store(REVISED);
     await owner`update scripts set storage_key = ${storageKey} where id = ${scriptId}::uuid`;

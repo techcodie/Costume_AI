@@ -260,6 +260,21 @@ describe('a view that reads scene ROWS finds a correction by the key each row de
     expect(correctionsByKey(result.scenes).size).toBe(0);
   });
 
+  it('a MERGED scene\'s correction is found by the row whose heading it is — the first constituent — and by no other row', () => {
+    const merge = op(1, { kind: 'merge', targets: [ref(parse[1] as MergeableScene), ref(parse[2] as MergeableScene)] });
+    const mergedKey = breakdownKeyOf(applyOperations(parse, [merge]).scenes[1] ?? { id: '' });
+    expect(mergedKey).toMatch(/^m:/);
+    const map = correctionsByKey(applyOperations(parse, [merge, fix(2, mergedKey)]).scenes);
+    const first = `p:${parse[1]?.fingerprint ?? ''}`;
+    const later = `p:${parse[2]?.fingerprint ?? ''}`;
+    expect([...map.keys()].sort()).toEqual([mergedKey, first].sort());
+    expect(map.get(first)?.heading).toBe('INT. RADIO ROOM - DAY');
+    // The mark on that row says what the script prints THERE: the merged scene's heading is this row's own slug.
+    expect(map.get(first)?.scriptHeading).toBe(parse[1]?.slug);
+    expect(map.get(later), 'a later constituent\'s slug is text inside the merged scene, not its heading').toBeUndefined();
+    expect(map.get(`p:${parse[0]?.fingerprint ?? ''}`), 'the scene outside the merge carries none').toBeUndefined();
+  });
+
   it('says whether a log holds a correction at all, so a view replays only when one does', () => {
     expect(logCorrectsHeadings([])).toBe(false);
     expect(logCorrectsHeadings([op(1, { kind: 'undo', undoes: 9 })])).toBe(false);
