@@ -84,8 +84,11 @@ describe('checkVideoScript', () => {
 describe('what the model reads', () => {
   it('cuts a transcript at his 24,000 characters and says that it did', () => {
     const long = 'x'.repeat(VIDEO_TRANSCRIPT_CHARS + 10);
-    expect(transcriptForModel(long)).toEqual({ text: 'x'.repeat(VIDEO_TRANSCRIPT_CHARS), trimmed: true });
-    expect(transcriptForModel(TRANSCRIPT)).toEqual({ text: TRANSCRIPT, trimmed: false });
+    const cut = transcriptForModel(long);
+    expect(cut.text === 'x'.repeat(VIDEO_TRANSCRIPT_CHARS)).toBe(true);
+    expect({ trimmed: cut.trimmed, readChars: cut.readChars, totalChars: cut.totalChars })
+      .toEqual({ trimmed: true, readChars: VIDEO_TRANSCRIPT_CHARS, totalChars: VIDEO_TRANSCRIPT_CHARS + 10 });
+    expect(transcriptForModel(TRANSCRIPT)).toEqual({ text: TRANSCRIPT, trimmed: false, readChars: TRANSCRIPT.length, totalChars: TRANSCRIPT.length });
   });
 
   it('sends the transcript as fenced material, and only the inputs chosen', () => {

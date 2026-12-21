@@ -6,8 +6,8 @@ import { compatProvider } from './compat.js';
 
 export { anthropicProvider, openaiProvider, compatProvider, makeFakeProvider };
 export {
-  COMPAT_ENV, VisionUnavailableError, compatCostUsd, compatSummary, completeJsonCompat, readCompatConfig,
-  type CompatConfig, type CompatSummary,
+  BATCH_PATIENCE, COMPAT_ENV, INTERACTIVE_PATIENCE, VisionUnavailableError, compatCostUsd, compatSummary, completeJsonCompat,
+  readCompatConfig, reasoningEffortFor, sceneRequestTokens, type CompatConfig, type CompatSummary, type Patience,
 } from './compat.js';
 export { completeJson, completeJsonCostUsd, costOf, PRICES, SUPPORTED_MODELS, type OpenAiModel } from './openai.js';
 export {

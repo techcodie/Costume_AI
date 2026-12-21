@@ -270,9 +270,21 @@ export interface AnalysisEstimate {
   model: string;
   missingScenes: number;
   totalScenes: number;
+  /** The run's own size when one was asked for (the next 10, 25); null for the whole scope. */
+  limit?: number | null;
   scenes: number;
+  /** AI requests the run makes: one a scene, a floor (an answer that fails its checks is asked once more). */
+  requests?: number;
+  /** Scenes too long for one request to the AI service: not sent, and not counted in `requests`. */
+  tooLong?: number;
+  /** What the AI service last said is left today for this model, with when; null until it has answered once. */
+  allowance?: {
+    model: string; requestsLimit: number | null; requestsRemaining: number | null;
+    tokensLimit: number | null; tokensRemaining: number | null; readAt: string;
+  } | null;
   inputTokens: number;
   outputTokens: number;
+  /** 0 is a declared price of 0 (a free plan); null is no price set — "not known", never zero. */
   costUsd: number | null;
   isFake: boolean;
 }
@@ -522,8 +534,10 @@ export type BudgetResponse = {
 export interface LookEstimate {
   scriptId: string; provider: string; model: string;
   costumes: number;
-  /** Each costume is asked this many times. The projection already includes it. */
+  /** Each costume is asked this many times. The projection already includes it. One on the compatible service. */
   draws: number;
+  /** AI requests the run makes: one a draw of each costume asked. */
+  requests?: number;
   inputTokens: number; outputTokens: number;
   costUsd: number | null; isFake: boolean;
 }

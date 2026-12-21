@@ -15,26 +15,30 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 
 import { checkJsonSchema, UncheckableSchema } from '../src/json-schema-check.js';
 import {
-  COMPAT_ENV, VisionUnavailableError, compatProvider, compatSummary, completeJsonCompat, readCompatConfig,
+  COMPAT_ENV, VisionUnavailableError, compatProvider, compatSummary, completeJsonCompat, readCompatConfig, retryAfterSeconds,
 } from '../src/providers/compat.js';
 import { completeJson } from '../src/providers/openai.js';
 import { ProviderUnavailableError, defaultProviderName } from '../src/provider.js';
 import { throttlesSoFar } from '../src/pacing.js';
-import { askReplySchema, researchAnswerSchema, runAskReply, runResearchAnswer, type AskGuide } from '../src/capabilities.js';
-import { runVideoAnalysis, runVideoGarments, videoGarmentsSchema } from '../src/video-analysis.js';
+import { ASK_REPLY, askReplySchema, researchAnswerSchema, runAskReply, runResearchAnswer, type AskGuide } from '../src/capabilities.js';
+import { framesPerRequest, runVideoAnalysis, runVideoGarments, videoGarmentsSchema } from '../src/video-analysis.js';
 import { structuredModelFor, structuredProviderFor } from '../src/structured.js';
 import { RESEARCH_ANSWER } from '../src/capabilities.js';
+import { resetServiceLimits, type ServiceLimit } from '../src/service-limits.js';
 
 /** Synthetic, and long enough for `redactSecrets` to treat it as a secret. */
 const KEY = 'compat-test-key-NOT-REAL-7f3a9c2e5b81';
 
 interface Seen { path: string; headers: IncomingMessage['headers']; body: Record<string, unknown> }
-type Reply = { status: number; body: unknown; headers?: Record<string, string> };
+type Reply = { status: number; body: unknown; headers?: Record<string, string>; delayMs?: number };
 
 let server: Server;
 let base = '';
 let seen: Seen[] = [];
 let replies: Reply[] = [];
+/** How many requests the stand-in held at once, at most: the breakdown must send one at a time. */
+let inFlight = 0;
+let mostInFlight = 0;
 
 const chat = (content: unknown, extra: Record<string, unknown> = {}): Reply => ({
   status: 200,
@@ -53,8 +57,13 @@ beforeAll(async () => {
     req.on('end', () => {
       seen.push({ path: req.url ?? '', headers: req.headers, body: raw === '' ? {} : JSON.parse(raw) as Record<string, unknown> });
       const next = replies.shift() ?? { status: 500, body: { error: { message: 'the stand-in has no reply queued' } } };
-      res.writeHead(next.status, { 'content-type': 'application/json', ...(next.headers ?? {}) });
-      res.end(JSON.stringify(next.body));
+      inFlight += 1;
+      mostInFlight = Math.max(mostInFlight, inFlight);
+      setTimeout(() => {
+        inFlight -= 1;
+        res.writeHead(next.status, { 'content-type': 'application/json', ...(next.headers ?? {}) });
+        res.end(JSON.stringify(next.body));
+      }, next.delayMs ?? 0);
     });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -69,6 +78,7 @@ const ENV = { ...process.env };
 beforeEach(() => {
   seen = [];
   replies = [];
+  mostInFlight = 0;
   process.env['LLM_PROVIDER'] = 'compat';
   process.env['LLM_BASE_URL'] = base;
   process.env['LLM_MODEL'] = 'llama-3.3-70b-versatile';
@@ -78,7 +88,7 @@ beforeEach(() => {
   delete process.env['LLM_PRICE_INPUT_PER_MTOK'];
   delete process.env['LLM_PRICE_OUTPUT_PER_MTOK'];
 });
-afterEach(() => { process.env = { ...ENV }; });
+afterEach(() => { process.env = { ...ENV }; resetServiceLimits(); });
 
 const ASK_ANSWER = { answer: 'Open Video transcription.', covered: true, goTo: '/transcription' };
 const ask = () => completeJsonCompat({ system: 'sys', user: 'u', schemaName: 'ask_reply', schema: askReplySchema(), maxOutputTokens: 500 });
@@ -201,6 +211,62 @@ describe('one structured call on the wire', () => {
     expect(throttlesSoFar('compat')).toBe(before + 1);
     expect(r.json).toEqual(ASK_ANSWER);
   }, 10_000);
+
+  /*
+   * The service's own limits (Groq's free plan, 22 December 2026): a request
+   * over the minute's tokens is a 413, and a minute or a day used up is a 429.
+   * Neither is an answer, so each is said as a limit (`limit`, service-limits.ts),
+   * which the helper turns into words about waiting rather than "that answer
+   * could not be used".
+   */
+  /** Ask's patience: ten seconds of waiting in all, and no one wait longer. */
+  const TEN_SECONDS = { waits: 4, maxWaitSeconds: 10, totalWaitSeconds: 10 };
+
+  it('a 413 — one request over what the service takes — is a size limit, and is not asked again', async () => {
+    replies.push({ status: 413, body: { error: { message: 'Request too large for model on tokens per minute (TPM): Limit 8000, Requested 11692', type: 'tokens', code: 'rate_limit_exceeded' } } });
+    const r = await ask();
+    expect(seen).toHaveLength(1);
+    expect(r.json).toBeNull();
+    expect(r.providerError).toBe('This is too long for the AI service to read in one request (it takes about 8,000 tokens a request; this was about 11,692). Nothing was spent. Make it shorter and try again.');
+    expect(r.limit).toEqual({ kind: 'too_large', retryAfterSeconds: null, limitTokens: 8_000, requestedTokens: 11_692, notSent: false, free: false });
+    expect(r.inputTokens + r.outputTokens).toBe(0);
+  });
+
+  it('a 429 whose wait is past the call\'s patience gives up at once, as a rate limit with the service\'s wait', async () => {
+    replies.push({ status: 429, body: { error: { message: 'Rate limit reached on requests per day (RPD)' } }, headers: { 'retry-after': '863' } });
+    const started = Date.now();
+    const r = await completeJsonCompat({ system: 'sys', user: 'u', schemaName: 'ask_reply', schema: askReplySchema(), maxOutputTokens: 500, patience: TEN_SECONDS });
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(seen).toHaveLength(1);
+    expect(r.limit).toEqual({ kind: 'per_day', retryAfterSeconds: 863, limitTokens: null, requestedTokens: null, notSent: false, free: false });
+    expect(r.providerError).toBe("The AI service's daily allowance is used up, so this was not answered and nothing was spent. Try again in about 15 minutes.");
+  });
+
+  it('a 5xx past the patience gives up too, and is NOT called a limit', async () => {
+    replies.push({ status: 503, body: { error: { message: 'over capacity' } }, headers: { 'retry-after': '60' } });
+    const r = await completeJsonCompat({ system: 'sys', user: 'u', schemaName: 'ask_reply', schema: askReplySchema(), maxOutputTokens: 500, patience: TEN_SECONDS });
+    expect(seen).toHaveLength(1);
+    expect(r.limit).toBeUndefined();
+    expect(r.providerError).toMatch(/^service error, gave up after 1 attempt: 503: /);
+  });
+
+  it('the helper is patient for ten seconds at most, so a person is told rather than kept waiting', async () => {
+    expect(ASK_REPLY.patience).toEqual(TEN_SECONDS);
+    replies.push({ status: 429, body: { error: { message: 'Rate limit reached on tokens per minute (TPM)' } }, headers: { 'retry-after': '42' } });
+    const outcome = await runAskReply('Where are transcripts?', [], { page: null, pages: [{ name: 'Video transcription', href: '/transcription', purpose: 'Transcripts.' }], whatsNew: '' });
+    expect(seen).toHaveLength(1);
+    expect(outcome.kind).toBe('refused');
+    expect(outcome.call.limit).toEqual({ kind: 'per_minute', retryAfterSeconds: 42, limitTokens: null, requestedTokens: null, notSent: false, free: false });
+  });
+
+  it('Retry-After is read as seconds or as a date, and nothing else', () => {
+    expect(retryAfterSeconds('2.4')).toBe(3);
+    expect(retryAfterSeconds('0')).toBe(0);
+    expect(retryAfterSeconds(new Date(90_000).toUTCString(), 30_000)).toBe(60);
+    expect(retryAfterSeconds('soon')).toBeNull();
+    expect(retryAfterSeconds(null)).toBeNull();
+    expect(retryAfterSeconds('-5')).toBeNull();
+  });
 
   it('the key never appears in an error, even when the service echoes it', async () => {
     replies.push({ status: 401, body: { error: { message: `Invalid API Key: ${KEY}` } } });
@@ -334,6 +400,152 @@ describe('the breakdown (Scene Studio) on the compatible service', () => {
     delete process.env['LLM_API_KEY'];
     await expect(compatProvider.extract([SCENE], { promptVersion: 'v6' })).rejects.toBeInstanceOf(ProviderUnavailableError);
     expect(seen).toHaveLength(0);
+  });
+});
+
+describe("the service's own limits (a free plan: 8,000 tokens a minute, 100 requests a day per model)", () => {
+  const ORG = 'org_TESTONLY0000000000000000';
+  const limited = (status: 413 | 429, message: string, retryAfter?: string): Reply => ({
+    status, body: { error: { message, type: 'tokens', code: 'rate_limit_exceeded' } }, ...(retryAfter === undefined ? {} : { headers: { 'retry-after': retryAfter } }),
+  });
+  const PER_DAY = (model: string) => limited(429, `Rate limit reached for model \`${model}\` in organization \`${ORG}\` service tier \`on_demand\` on requests per day (RPD): Limit 100, Used 100, Requested 1. Please try again in 14m24s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing`, '864');
+  const PER_MINUTE = limited(429, `Rate limit reached for model \`llama-3.3-70b-versatile\` in organization \`${ORG}\` service tier \`on_demand\` on tokens per minute (TPM): Limit 8000, Used 7508, Requested 7472. Please try again in 52.35s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing`, '53');
+  const TOO_LARGE = limited(413, `Request too large for model \`llama-3.3-70b-versatile\` in organization \`${ORG}\` service tier \`on_demand\` on tokens per minute (TPM): Limit 8000, Requested 9134, please reduce your message size and try again.`);
+  const free = () => { process.env['LLM_PRICE_INPUT_PER_MTOK'] = '0'; process.env['LLM_PRICE_OUTPUT_PER_MTOK'] = '0'; };
+
+  it('a 413 is returned at once, never retried, as a limit with nothing spent and words that name no account', async () => {
+    free();
+    replies.push(TOO_LARGE, chat(ASK_ANSWER));
+    const r = await ask();
+    expect(seen).toHaveLength(1);
+    expect(r.limit).toMatchObject({ kind: 'too_large', limitTokens: 8_000, requestedTokens: 9_134, free: true });
+    expect(r.costUsd).toBe(0);
+    expect(r.providerError).toBe('This is too long for the free AI service to read in one request (it takes about 8,000 tokens a request; this was about 9,134). Nothing was spent. Make it shorter and try again.');
+  });
+
+  it("a minute's limit longer than a person should wait is said at once, not waited out", async () => {
+    replies.push(PER_MINUTE, chat(ASK_ANSWER));
+    const started = Date.now();
+    const r = await ask();
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(seen).toHaveLength(1);
+    expect(r.limit?.kind).toBe('per_minute');
+    expect(r.providerError).toBe("The AI service's allowance for this minute is used up, so this was not answered and nothing was spent. Try again in 53 seconds.");
+    expect(r.providerError).not.toContain('org_');
+  });
+
+  it("a person's request waits out the service's short minutes, more than once, within half a minute in all", async () => {
+    const short = (s: string) => limited(429, `Rate limit reached for model \`llama-3.3-70b-versatile\` in organization \`${ORG}\` service tier \`on_demand\` on tokens per minute (TPM): Limit 8000, Used 7900, Requested 3000. Please try again in ${s}.`, '1');
+    replies.push(short('1s'), short('1.2s'), chat(ASK_ANSWER));
+    const r = await ask();
+    expect(seen).toHaveLength(3);
+    expect(r.json).toEqual(ASK_ANSWER);
+    expect(r.limit).toBeUndefined();
+  }, 15_000);
+
+  it("a day's limit is said at once, and the next request to that model is not sent until the service's time", async () => {
+    replies.push(PER_DAY('llama-3.3-70b-versatile'));
+    const first = await ask();
+    expect(first.limit).toMatchObject({ kind: 'per_day', retryAfterSeconds: 864, notSent: false });
+    expect(first.providerError).toMatch(/daily allowance is used up.*Try again in about 15 minutes\.$/);
+    replies.push(chat(ASK_ANSWER));
+    const second = await ask();
+    expect(seen).toHaveLength(1);
+    expect(second.limit).toMatchObject({ kind: 'per_day', notSent: true });
+    expect(second.costUsd).toBe(0);
+  });
+
+  it('reasoning effort is sent as low to gpt-oss — which otherwise spends a small budget thinking — and to nothing else', async () => {
+    replies.push(chat(ASK_ANSWER));
+    await ask();
+    expect(seen[0]?.body['reasoning_effort']).toBeUndefined();
+    process.env['LLM_MODEL'] = 'openai/gpt-oss-120b';
+    replies.push(chat(ASK_ANSWER), chat(ASK_ANSWER));
+    await ask();
+    expect(seen[1]?.body['reasoning_effort']).toBe('low');
+    process.env['LLM_REASONING_EFFORT'] = 'medium';
+    await ask();
+    expect(seen[2]?.body['reasoning_effort']).toBe('medium');
+  });
+
+  describe('the breakdown', () => {
+    const scene = (i: number, body = 'VESNA studies the map.') => ({ slug: `INT. WAR ROOM - NIGHT ${i}`, body, speakingCharacters: [], timeOfDay: 'NIGHT', pageCount: 1 });
+    const valid = {
+      present_characters: [], background_count: 0, setting_type: 'Indoor Briefing Room', weather: '', continuity_notes: [],
+      costume_brief: 'VESNA in a pressed field uniform, sleeves rolled.', mood_tag: 'tense', mood_label: 'Tense', mood_confidence: 0.7, garments: [],
+    };
+    /** The compatible adapter returns the batch runner's result, which carries the limits by scene. */
+    const limitsOf = (r: object): Map<number, ServiceLimit> | undefined =>
+      'serviceLimits' in r && r.serviceLimits instanceof Map ? r.serviceLimits as Map<number, ServiceLimit> : undefined;
+
+    it('sends scenes ONE AT A TIME, never all at once', async () => {
+      for (let i = 0; i < 4; i += 1) replies.push({ ...chat(valid), delayMs: 40 });
+      const result = await compatProvider.extract([0, 1, 2, 3].map((i) => scene(i)), { promptVersion: 'v6', batchSize: 1 });
+      expect(seen).toHaveLength(4);
+      expect(mostInFlight).toBe(1);
+      expect(result.data.every((d) => d?.ok === true)).toBe(true);
+    });
+
+    it("a day's limit part-way stops the run: what was answered is kept, the rest is counted and not sent", async () => {
+      free();
+      replies.push(chat(valid), PER_DAY('llama-3.3-70b-versatile'), chat(valid), chat(valid));
+      const result = await compatProvider.extract([0, 1, 2, 3].map((i) => scene(i)), { promptVersion: 'v6', batchSize: 1 });
+      expect(seen).toHaveLength(2);
+      expect(result.data.filter((d) => d?.ok === true)).toHaveLength(1);
+      const limits = [...(limitsOf(result)?.values() ?? [])];
+      expect(limits).toHaveLength(3);
+      expect(limits.every((l) => l.kind === 'per_day')).toBe(true);
+      expect(limits.filter((l) => l.notSent)).toHaveLength(2);
+    });
+
+    it('a scene too long for one request is not sent, and comes back as a limit the run can count', async () => {
+      const long = 'VESNA crosses the yard in the rain, coat open, and stops at the gate. '.repeat(430);
+      const result = await compatProvider.extract([scene(0, long)], { promptVersion: 'v6', batchSize: 1 });
+      expect(seen).toHaveLength(0);
+      const limit = limitsOf(result)?.get(0);
+      expect(limit).toMatchObject({ kind: 'too_large', notSent: true, limitTokens: 7_000 });
+      expect(result.data[0]?.ok).toBe(false);
+      expect(result.data[0]?.ok === false ? result.data[0].errors[0] : '').toMatch(/^This is too long for the AI service to read in one request \(it takes about 7,000 tokens a request; this was about [\d,]+\)\. Nothing was spent\./);
+    });
+  });
+
+  it('video garments: eight frames go in groups that fit, three pictures at most, and come back as one answer in the order given', async () => {
+    process.env['LLM_VISION_MODEL'] = 'gemini-2.5-flash';
+    const frames = Array.from({ length: 8 }, (_, i) => ({ label: `F${i + 1}`, atMs: i * 10_000, mediaType: 'image/jpeg' as const, base64: 'AAAA' }));
+    // The token budget alone would put five in a request; the vision model refused more than three.
+    const per = 3;
+    const groups = Math.ceil(8 / per);
+    for (let g = 0; g < groups; g += 1) {
+      const labels = frames.slice(g * per, (g + 1) * per).map((f) => f.label).reverse();
+      replies.push(chat({ frames: labels.map((label) => ({ label, garments: [] })) }, { model: 'gemini-2.5-flash' }));
+    }
+    const outcome = await runVideoGarments(frames);
+    expect(groups).toBeGreaterThanOrEqual(2);
+    expect(seen).toHaveLength(groups);
+    expect(outcome.requests).toBe(groups);
+    expect(outcome.kind).toBe('answered');
+    if (outcome.kind !== 'answered') return;
+    expect(outcome.value.frames.map((f) => f.label)).toEqual(frames.map((f) => f.label));
+    expect(outcome.call.inputTokens).toBe(1_000 * groups);
+    const pictures = seen.map((s) => ((s.body as { messages: { content: { type: string }[] }[] }).messages[1]?.content ?? []).filter((p) => p.type === 'image_url').length);
+    expect(pictures).toEqual([3, 3, 2]);
+  });
+
+  it('video garments: LLM_VISION_MAX_IMAGES lets a model that takes more have more, and `none` leaves only the token budget', async () => {
+    process.env['LLM_VISION_MODEL'] = 'gemini-2.5-flash';
+    process.env['LLM_VISION_MAX_IMAGES'] = 'none';
+    const frames = Array.from({ length: 8 }, (_, i) => ({ label: `F${i + 1}`, atMs: i * 10_000, mediaType: 'image/jpeg' as const, base64: 'AAAA' }));
+    const per = framesPerRequest(7_000);
+    const groups = Math.ceil(8 / per);
+    for (let g = 0; g < groups; g += 1) {
+      const labels = frames.slice(g * per, (g + 1) * per).map((f) => f.label);
+      replies.push(chat({ frames: labels.map((label) => ({ label, garments: [] })) }, { model: 'gemini-2.5-flash' }));
+    }
+    const outcome = await runVideoGarments(frames);
+    expect(per).toBeGreaterThan(3);
+    expect(outcome.kind).toBe('answered');
+    expect(outcome.requests).toBe(groups);
+    expect(seen).toHaveLength(groups);
   });
 });
 

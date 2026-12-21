@@ -49,6 +49,7 @@ import { ProviderUnavailableError, defaultProviderName, modelLabel, runResearchA
 
 import { isUuid, type DeferredReply, type OrgRouteWrapper } from '../app.js';
 import { budgetFor, renewalWords } from '../ai-budget.js';
+import { limitReply } from '../ai-limits.js';
 import { limitRefusal } from '../billing/state.js';
 import {
   CHAPTER_CODE, bookOf, chapterOf, libraryAnswer, libraryIndex, relatedTo, sourcesFor, type Located,
@@ -78,6 +79,8 @@ export const LAW_NOTES = {
   refused: 'The AI answer could not be completed, so this shows the library text.',
   unanswerable: 'The chapters found do not answer this directly, so this shows what the library says in them.',
   budget: (renewsOn: string): string => `This month’s AI budget is used, so this shows the library text. It renews on ${renewalWords(renewsOn)}.`,
+  /** The AI service's own limit (service-limits.ts): its sentence, then what is shown instead. */
+  limit: (said: string): string => `${said} Meanwhile, this shows the library text.`,
 } as const;
 
 /**
@@ -387,7 +390,10 @@ export function registerFashionLaw(app: FastifyInstance, orgRoute: OrgRouteWrapp
     if (call.inputTokens + call.outputTokens > 0) {
       await recordUsage({ kind: 'research', inputTokens: call.inputTokens, outputTokens: call.outputTokens, costUsd: call.costUsd });
     }
-    if (outcome.kind === 'refused') return fromLibrary(LAW_NOTES.refused);
+    if (outcome.kind === 'refused') {
+      const limited = limitReply(call);
+      return fromLibrary(limited === null ? LAW_NOTES.refused : LAW_NOTES.limit(limited.body.message));
+    }
     const { paragraphs, unanswerable } = outcome.value;
     if (unanswerable || paragraphs.length === 0) return fromLibrary(LAW_NOTES.unanswerable);
     // Each paragraph, then the chapters it rests on, by the library's own codes.

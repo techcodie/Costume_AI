@@ -248,6 +248,16 @@ export function CostumeWorkspace({ scriptId, production, sizes }: {
         return;
       }
       setLookQuote(null);
+      /*
+       * A RUN THE AI SERVICE'S LIMITS STOPPED SHORT says so, with how many it
+       * left: those costumes keep the outfit they had, and asking again later
+       * picks them up. Without this a run that stopped at the day's allowance
+       * read as one that described every costume.
+       */
+      const run = (out as { run?: { limited?: number; limitMessage?: string | null } }).run;
+      if (typeof run?.limited === 'number' && run.limited > 0) {
+        setNotice(`${run.limited} costume${run.limited === 1 ? ' was' : 's were'} not described: ${run.limitMessage ?? 'the AI service refused.'}`);
+      }
       await loadBudget(scriptId);
       await loadContinuity(scriptId);
       // Describing a wardrobe is exactly the "N of M costumes described" the

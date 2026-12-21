@@ -55,6 +55,7 @@ import {
 
 import type { DeferredReply, OrgRouteWrapper } from '../app.js';
 import { aiBudgetUsed, budgetFor } from '../ai-budget.js';
+import { limitReply } from '../ai-limits.js';
 import type { Membership, OrgTx } from '../org-context.js';
 import type { Storage } from '../storage.js';
 import { FAVOURITES, dropFramePictures } from './video-analysis-curation.js';
@@ -82,6 +83,12 @@ export interface RunBy {
   transcriptSha256: string;
   /** True when the transcript was longer than the model reads, and it read the start. */
   trimmed: boolean;
+  /**
+   * How many characters of the transcript the model read, when the run said:
+   * a request to a free AI service holds less than the 24,000 a run otherwise
+   * reads. Null on an answer written before runs recorded it.
+   */
+  readChars: number | null;
   /** True when the transcript has changed since: the answer is about an earlier version. */
   stale: boolean;
 }
@@ -212,6 +219,7 @@ function runByOf(stored: Record<string, unknown> | undefined, transcript: string
   return {
     model, modelLabel: modelLabel(model), provider: providerOf(b['provider']),
     at: typeof b['at'] === 'string' ? b['at'] : '', transcriptSha256: shaWas, trimmed: b['trimmed'] === true,
+    readChars: typeof b['readChars'] === 'number' ? b['readChars'] : null,
     stale: shaWas !== sha256(transcript),
   };
 }
@@ -354,7 +362,7 @@ function readPatch(body: unknown): Patch | { error: string } {
 
 /* ── the model's runs ────────────────────────────────────────────────────── */
 
-type Run<T> = CapabilityOutcome<T> & { trimmed: boolean };
+type Run<T> = CapabilityOutcome<T> & { trimmed: boolean; readChars?: number; totalChars?: number };
 
 /**
  * Check the budget, run, record what was spent, and hand back the answer — or
@@ -364,7 +372,7 @@ type Run<T> = CapabilityOutcome<T> & { trimmed: boolean };
 async function runModel<T>(
   args: { tx: OrgTx; reply: DeferredReply; recordUsage: (r: { kind: 'video_analysis'; inputTokens: number; outputTokens: number; costUsd: number | null }) => Promise<void> },
   run: () => Promise<Run<T>>,
-): Promise<{ value: T; call: StructuredCallResult; trimmed: boolean } | DeferredReply> {
+): Promise<{ value: T; call: StructuredCallResult; trimmed: boolean; readChars?: number; totalChars?: number } | DeferredReply> {
   const { tx, reply, recordUsage } = args;
   const budget = await budgetFor(tx);
   if (budget.used) return reply.code(429).send({ error: 'ai_budget_used', message: aiBudgetUsed(budget), renewsOn: budget.renewsOn });
@@ -393,9 +401,16 @@ async function runModel<T>(
     await recordUsage({ kind: 'video_analysis', inputTokens: call.inputTokens, outputTokens: call.outputTokens, costUsd: call.costUsd });
   }
   if (outcome.kind === 'refused') {
+    // The service's own limit is not a bad answer: there was none. Said as itself, with what to do.
+    const limited = limitReply(call);
+    if (limited !== null) return reply.code(limited.status).send(limited.body);
     return reply.code(502).send({ error: 'answer_refused', message: 'That answer could not be used. Try again.', problems: outcome.problems });
   }
-  return { value: outcome.value, call, trimmed: outcome.trimmed };
+  return {
+    value: outcome.value, call, trimmed: outcome.trimmed,
+    ...(outcome.readChars === undefined ? {} : { readChars: outcome.readChars }),
+    ...(outcome.totalChars === undefined ? {} : { totalChars: outcome.totalChars }),
+  };
 }
 
 /** Said when the studio's text model reads no pictures. Nothing was sent and nothing spent. */
@@ -408,8 +423,17 @@ const READABLE: Readonly<Record<string, VideoFrameInput['mediaType']>> = {
 /** A frame larger than this is not sent: the services cap a picture in a request near 4 MB once encoded. */
 const MAX_FRAME_BYTES = 3_000_000;
 
-const byOf = (call: StructuredCallResult, transcript: string, trimmed: boolean): Record<string, unknown> => ({
+/**
+ * Who wrote an answer, from what. `readChars` of `totalChars` is how much of
+ * the transcript the model read — all of it, or as much as one request to the
+ * service could hold — so the page says the true figure rather than a fixed one.
+ */
+const byOf = (
+  call: StructuredCallResult, transcript: string, trimmed: boolean, read?: { readChars?: number; totalChars?: number },
+): Record<string, unknown> => ({
   model: call.model, provider: call.provider, at: new Date().toISOString(), transcriptSha256: sha256(transcript), trimmed,
+  ...(read?.readChars === undefined ? {} : { readChars: read.readChars }),
+  ...(read?.totalChars === undefined ? {} : { totalChars: read.totalChars }),
 });
 
 export function registerVideoAnalyses(app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage): void {
@@ -535,7 +559,7 @@ export function registerVideoAnalyses(app: FastifyInstance, orgRoute: OrgRouteWr
     if (row.transcript.trim() === '') return reply.code(400).send({ error: 'Add a transcript first (step 2), and save it.' });
     const done = await runModel({ tx, reply, recordUsage }, () => runVideoAnalysis(row.transcript));
     if (isReply(done)) return done;
-    const answer = { result: done.value, by: byOf(done.call, row.transcript, done.trimmed) };
+    const answer = { result: done.value, by: byOf(done.call, row.transcript, done.trimmed, done) };
     await tx`update video_analyses set analysis = ${tx.json(answer as never)}, updated_by = ${membership.userId}::uuid, updated_at = now() where id = ${row.id}::uuid`;
     const after = await readOne(tx, row.id);
     return { analysis: after === undefined ? null : toDto(after) };
@@ -547,7 +571,7 @@ export function registerVideoAnalyses(app: FastifyInstance, orgRoute: OrgRouteWr
     if (row.transcript.trim() === '') return reply.code(400).send({ error: 'Add a transcript first (step 2), and save it.' });
     const done = await runModel({ tx, reply, recordUsage }, () => runVideoSpeakers(row.transcript));
     if (isReply(done)) return done;
-    const answer = { result: done.value, by: byOf(done.call, row.transcript, done.trimmed) };
+    const answer = { result: done.value, by: byOf(done.call, row.transcript, done.trimmed, done) };
     await tx`update video_analyses set speakers = ${tx.json(answer as never)}, updated_by = ${membership.userId}::uuid, updated_at = now() where id = ${row.id}::uuid`;
     const after = await readOne(tx, row.id);
     return { analysis: after === undefined ? null : toDto(after) };

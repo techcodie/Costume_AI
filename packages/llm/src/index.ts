@@ -28,6 +28,8 @@ export * from './capabilities.js';
 export * from './video-analysis.js';
 /* One dispatch for the structured calls: fake, Anthropic, or the OpenAI-compatible service. */
 export * from './structured.js';
+/* The AI service's own limits (a free plan's minute and day), read and said in words. */
+export * from './service-limits.js';
 export { checkJsonSchema, UncheckableSchema } from './json-schema-check.js';
 export {
   completeJsonAnthropic, anthropicCostUsd, STRUCTURED_API_VERSION, type Effort,
