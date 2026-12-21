@@ -65,8 +65,8 @@
 /* His consult step numbers (#b9b3a1). The chosen and the done steps keep their own colours. */
 :root .cu-tabs button:not(.on):not(.dn) i { color: #787469; }
 
-/* His forum switch's small print (#7d7a6e). */
-:root .sv-gf-sg button small { color: #78756a; }
+/* His forum switch's small print (#7d7a6e), on the white button only: the chosen one is navy and keeps his own. */
+:root .sv-gf-sg button:not(.sv-on) small { color: #78756a; }
 
 /* His Scene Research tab numbers, in his ochre (#b9822a). */
 :root .sr-tab small { color: #9a6c23; }
