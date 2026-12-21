@@ -110,7 +110,10 @@ export interface NavItem {
 export interface NavCounts {
   projects: number;
   scripts: number;
+  /** Every character row of the production, an earlier reading's names included. */
   characters: number;
+  /** Every one but a name only an earlier reading printed: the count of people (apps/api/src/cast/in-script.ts). */
+  charactersCurrent: number;
   houses: number;
   vendors: number;
   moodboards: number;
@@ -171,7 +174,7 @@ export const GROUPS: NavGroup[] = [
       { key: 'projects', icon: '▣', name: 'Projects', href: '/projects', count: 'projects', also: ['project', 'project-setup'] },
       { key: 'scene', icon: '▧', name: 'Scene Studio', href: '/scene', also: ['costume'] },
       { key: 'characters', icon: '♙', name: 'Characters', href: '/characters', also: ['cast'] },
-      { key: 'sizes', icon: '◹', name: 'Sizes & Measurements', href: '/measurements', count: 'characters' },
+      { key: 'sizes', icon: '◹', name: 'Sizes & Measurements', href: '/measurements', count: 'charactersCurrent' },
       /* preview36's Size Universe, right after Sizes & Measurements for every role (D21; Update 5, Prompt 13f). */
       { key: 'size-universe', icon: '◎', name: 'Size Universe', href: '/size-universe' },
       /* preview36 layer 29: groups, messages and picture approvals — on the server, reaching people (Update 5, Prompt 7). */

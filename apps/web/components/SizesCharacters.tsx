@@ -21,7 +21,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 
-import type { CharacterMeasurements } from '../lib/api';
+import { EARLIER_ONLY, type CharacterMeasurements, type Standing } from '../lib/api';
 import type { FigureBuild } from '../lib/body-figure';
 import { recordsMeasurement } from '../lib/measured';
 import { numbersOf, type RecordedGender } from '../lib/body-view';
@@ -31,6 +31,7 @@ import {
   bandLabel, downloadCsv, formatLength, inBand, initials, readDisplayUnit, saveDisplayUnit, toCsv,
   type DisplayUnit, type HeightBand,
 } from '../lib/sizes';
+import { EarlierReading } from './EarlierReading';
 import { SizesHeader, type SizesCounts } from './SizesTabs';
 import { hrefFor } from '../lib/entities';
 
@@ -48,9 +49,16 @@ export interface SizesRow {
    * stand-in is not measuring.
    */
   build: FigureBuild | null;
+  /**
+   * Where the row stands against the script as it reads now (lib/api.ts `standingOf`). LEFT BEHIND is a name only an
+   * earlier reading put in the cast: kept and listed — a person may have measured it — marked so on its card, and not
+   * counted among the characters.
+   */
+  standing: Standing;
 }
 
-type Filter = 'all' | 'unmeasured' | 'measured';
+/** `earlier`: only the names an earlier reading of the script put in the cast; every other filter is the script's characters. */
+type Filter = 'all' | 'unmeasured' | 'measured' | 'earlier';
 type View = 'cards' | 'table';
 
 const VIEW_KEY = 'costume.sizes.view';
@@ -144,13 +152,20 @@ export function SizesCharacters({ rows, castingKnown, projectTitle, counts, save
   const [unit, setUnit] = useState<DisplayUnit>('recorded');
   useEffect(() => { setUnit(readDisplayUnit()); setView(readView()); }, []);
 
-  const total = rows.length;
-  const measured = rows.filter((r) => recordsMeasurement(r.measurements)).length;
-  const linked = rows.filter((r) => r.actor !== null).length;
+  /* THE COUNT OF PEOPLE IS THE SCRIPT'S, as Scene Studio's. The names only an earlier reading printed are counted
+     apart, said beside it, and one click from their cards. A production with no reading has nothing to count
+     against, and says so instead. A body chosen for someone is not a measurement (lib/measured.ts). */
+  const cast = rows.filter((r) => r.standing !== 'left-behind');
+  const earlier = rows.length - cast.length;
+  const unread = cast.some((r) => r.standing === 'unread');
+  const total = cast.length;
+  const measured = cast.filter((r) => recordsMeasurement(r.measurements)).length;
+  const linked = cast.filter((r) => r.actor !== null).length;
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return rows.filter((r) => {
+      if ((filter === 'earlier') !== (r.standing === 'left-behind')) return false;
       if (filter === 'unmeasured' && recordsMeasurement(r.measurements)) return false;
       if (filter === 'measured' && !recordsMeasurement(r.measurements)) return false;
       if (band !== null) {
@@ -179,7 +194,7 @@ export function SizesCharacters({ rows, castingKnown, projectTitle, counts, save
       const u = unitFor(r, unit);
       return [
         r.name,
-        String(r.sceneCount),
+        r.standing === 'left-behind' ? EARLIER_ONLY : String(r.sceneCount),
         r.actor?.name ?? '',
         ...SUMMARY.map((f) => formatLength(valueOf(r.measurements, f.key), u)),
         r.measurements === null ? '' : u,
@@ -218,7 +233,14 @@ export function SizesCharacters({ rows, castingKnown, projectTitle, counts, save
           <dt>Total characters</dt>
           <dd>
             <span className="sizes-tiles__figure" data-testid="cast-count">{total}</span>
-            <span className="sizes-tiles__sub">speaking parts in the script</span>
+            <span className="sizes-tiles__sub">{unread ? 'on this production’s roster' : 'in the script as it reads now'}</span>
+            {earlier > 0 ? (
+              <span className="sizes-tiles__sub" data-testid="cast-earlier">
+                + <span data-testid="cast-earlier-count">{earlier}</span> {EARLIER_ONLY} ·{' '}
+                <button type="button" className="sizes-tiles__action" onClick={() => setFilter('earlier')}
+                  data-testid="show-earlier">show {earlier === 1 ? 'it' : 'them'}</button>
+              </span>
+            ) : null}
           </dd>
         </div>
         <div className="sizes-tiles__tile sizes-tiles__tile--good">
@@ -267,9 +289,10 @@ export function SizesCharacters({ rows, castingKnown, projectTitle, counts, save
           <span className="sizes-toolbar__label">Show</span>
           <select className="sizes-toolbar__select" value={filter}
             onChange={(e) => setFilter(e.target.value as Filter)} data-testid="sizes-filter">
-            <option value="all">Everyone</option>
+            <option value="all">Every character</option>
             <option value="unmeasured">Not measured yet</option>
             <option value="measured">Measured</option>
+            {earlier > 0 || filter === 'earlier' ? <option value="earlier">Only in an earlier reading ({earlier})</option> : null}
           </select>
         </label>
         {band !== null ? (
@@ -327,7 +350,7 @@ export function SizesCharacters({ rows, castingKnown, projectTitle, counts, save
                 return (
                   <tr key={row.id} data-testid="sizes-row" data-character={row.id}>
                     <th scope="row" className="sizes__name">{row.name}</th>
-                    <td className="sizes__num">{row.sceneCount}</td>
+                    <td className="sizes__num">{row.standing === 'left-behind' ? <EarlierReading /> : row.sceneCount}</td>
                     <td className="sizes__actor">{row.actor?.name ?? <span className="sizes__unset">—</span>}</td>
                     {SUMMARY.map((field) => {
                       const value = valueOf(row.measurements, field.key);
@@ -373,7 +396,9 @@ export function SizesCharacters({ rows, castingKnown, projectTitle, counts, save
                   <div className="sizes-card__who">
                     <h3 className="sizes-card__name" title={row.name}>{row.name}</h3>
                     <p className="sizes-card__meta">
-                      {row.sceneCount} {row.sceneCount === 1 ? 'scene' : 'scenes'}
+                      {row.standing === 'left-behind'
+                        ? <EarlierReading />
+                        : <>{row.sceneCount} {row.sceneCount === 1 ? 'scene' : 'scenes'}</>}
                       {' · '}
                       {row.actor !== null ? <>played by <b>{row.actor.name}</b></> : 'no actor linked'}
                     </p>

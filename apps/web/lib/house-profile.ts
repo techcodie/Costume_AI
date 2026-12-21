@@ -83,7 +83,8 @@ export async function loadHouseProfile(session: Session, houseId: string): Promi
     return {
       row: {
         project: p,
-        characters: characters.ok ? characters.value.length : null,
+        // The production's people: a name only an earlier reading printed is not one (apps/api/src/cast/in-script.ts).
+        characters: characters.ok ? characters.value.filter((c) => !c.leftBehind).length : null,
         scenes: !scripts.ok ? { state: 'unread' }
           : script === undefined || script.sceneCount === null ? { state: 'none' }
             : { state: 'ok', count: script.sceneCount },

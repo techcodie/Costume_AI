@@ -27,6 +27,8 @@ import { Arr, MixPanel, RegisterPanel } from './StudioMenuPanel';
 import { ResearchIcon, StudioIcon } from './StudioIcon';
 import { STUDIO_CHAT_EVENT } from '../../lib/studio-chat-event';
 import { LazyStudioChat } from './LazyStudioChat';
+import { ChatCornerAside } from './ChatCornerAside';
+import { MenuRowMore } from './MenuRowMore';
 import { afterLoadWhenIdle } from '../../lib/when-idle';
 
 export interface StudioMe { name: string; roleLabel: string; plan: { name: string } | null }
@@ -569,6 +571,7 @@ export function StudioShell({
                   ) : <div className="sv-cg sv-L">{bar.map(roleBtn)}</div>}
                 </div>
               </div>
+              <MenuRowMore />
             </nav>
             {children}
           </div>
@@ -592,6 +595,7 @@ export function StudioShell({
                     : null}
         </div>
         {chat === null ? null : <LazyStudioChat page={chat.page} pageName={chat.pageName} me={chat.me} care={care} />}
+        {chat === null ? null : <ChatCornerAside />}
       </div>
       <div className={`sv-toast${toast === null ? '' : ' sv-on'}`} role="status" aria-live="polite" data-testid="studio-toast">{toast}</div>
     </div>

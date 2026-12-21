@@ -25,6 +25,7 @@ import type { RequestCard } from '../lib/tailor-requests';
 import { KeptFees, SwitchAndOpen } from './ProjectBannerDetails';
 import { hrefFor } from '../lib/entities';
 import { HeadingWithMark } from './CorrectedMark';
+import { EarlierReading } from './EarlierReading';
 import { correctionOf } from '../lib/heading-correction';
 
 function Unreadable({ what }: { what: string }): React.ReactElement {
@@ -73,8 +74,9 @@ export async function ProjectCast({ projectId }: { projectId: string }): Promise
             <h3 className="prj__card-title">{actor?.name ?? (actors.ok ? 'No actor linked' : 'Actor could not be read')}</h3>
             <p className="prj__card-sub">as {c.canonicalName}</p>
             <dl className="prj__mini">
-              <div><dt>Scenes</dt><dd>{c.sceneCount}</dd></div>
-              <div><dt>Speaks in</dt><dd>{c.speakingSceneCount}</dd></div>
+              {/* A name only an earlier reading printed: its counts are that reading's, so it says so instead. */}
+              <div><dt>Scenes</dt><dd>{c.leftBehind ? <EarlierReading /> : c.sceneCount}</dd></div>
+              {c.leftBehind ? null : <div><dt>Speaks in</dt><dd>{c.speakingSceneCount}</dd></div>}
               <div><dt>Costumes</dt><dd>{c.costumeCount}</dd></div>
               <div><dt>Measured</dt><dd>{c.hasMeasurements ? 'Yes' : 'Not yet'}</dd></div>
             </dl>

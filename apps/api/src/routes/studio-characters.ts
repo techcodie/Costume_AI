@@ -26,6 +26,7 @@ import type { FastifyInstance } from 'fastify';
 import type { OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
 import type { Storage } from '../storage.js';
+import { inScriptsColumns, inScriptsOf } from '../cast/in-script.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -41,7 +42,7 @@ interface Row {
   id: string; canonical_name: string; normalized: string; project_id: string; project_title: string; content_label: string | null;
   scene_count: number; speaking_scene_count: number; costume_count: number; measured: number | null;
   actors: string[] | null; photo_storage_key: string | null; role_note: string | null; archived: boolean;
-  phone: string | null; whatsapp: string | null;
+  phone: string | null; whatsapp: string | null; in_scripts: unknown; left_behind: unknown;
 }
 
 export function registerStudioCharacters(app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage): void {
@@ -71,7 +72,8 @@ export function registerStudioCharacters(app: FastifyInstance, orgRoute: OrgRout
              (select array_agg(pf.name order by pf.name) from character_performers cp join performers pf on pf.id = cp.performer_id
                where cp.character_id = c.id) as actors,
              cp2.photo_storage_key, cp2.role_note, p.archived_at is not null as archived,
-             ci.phone, ci.whatsapp
+             ci.phone, ci.whatsapp,
+             ${inScriptsColumns(tx)}
       from characters c
       join projects p on p.id = c.project_id
       left join content_types ct on ct.key = p.content_type
@@ -86,6 +88,8 @@ export function registerStudioCharacters(app: FastifyInstance, orgRoute: OrgRout
         measured: r.measured ?? 0, actors: r.actors ?? [], roleNote: r.role_note,
         photoUrl: r.photo_storage_key === null ? null : storage.presignDownload(r.photo_storage_key).url,
         archived: r.archived, phone: r.phone, whatsapp: r.whatsapp,
+        /* Where the script, as it reads now, names them, and whether only an earlier reading did (cast/in-script.ts). */
+        ...inScriptsOf(r.in_scripts, r.left_behind),
       }));
   }
 }

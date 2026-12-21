@@ -299,6 +299,9 @@ test.describe('warnings reach the screen', () => {
 
     const strip = page.getByTestId('warning-strip');
     await expect(strip).toBeVisible();
+    // One line first; the warning itself one click away (the next test asserts the fold).
+    await page.getByTestId('warning-toggle').click();
+    await expect(page.getByTestId('warning-list')).toBeVisible();
 
     // Plain English, never the code. A costume director is not debugging a parser.
     await expect(strip).not.toContainText('low_margin_confidence');
@@ -379,6 +382,8 @@ test.describe('warnings reach the screen', () => {
 
     const strip = page.getByTestId('warning-strip');
     await expect(strip).toBeVisible();
+    await page.getByTestId('warning-toggle').click();
+    await expect(page.getByTestId('warning-list')).toBeVisible();
 
     // ONE entry for the code, not ten.
     const group = strip.locator('[data-warning-code="unresolved_relative_time"]');
@@ -403,6 +408,49 @@ test.describe('warnings reach the screen', () => {
     // ...and a code with ONE occurrence gets no count badge and no disclosure.
     await expect(page.getByTestId('warning-count-low_margin_confidence')).toHaveCount(0);
     await expect(page.getByTestId('warning-expand-low_margin_confidence')).toHaveCount(0);
+  });
+
+  test('the warnings open on ONE line with their count, and every one is a click away', async ({ page, context }) => {
+    // The block used to open with every warning's paragraph in the warning ink, above the work. It is now one line —
+    // how many things to check — with the warning mark and edge kept, and a real button that opens the rest.
+    const org = await seedOrg('warn-summary');
+    const LATER = ['INT. WAR ROOM - LATER', 'EXT. QUAY - LATER', 'INT. TRAM - LATER'];
+    await seedWarnedScript(org, LATER.map((slug, i) => ({
+      code: 'unresolved_relative_time', severity: 'warn', message: `Scene "${slug}" is marked LATER.`, page: i + 1,
+    })));
+    await useSession(context, org);
+    await page.goto('/scene?view=script');
+
+    const strip = page.getByTestId('warning-strip');
+    await expect(strip).toBeVisible();
+    // Two codes were seeded (low margin confidence, and three LATERs): the line counts them, by code.
+    await expect(page.getByTestId('warning-things')).toHaveText('2');
+    await expect(page.getByTestId('warning-summary')).toBeVisible();
+    // Folded: the list is in the page, hidden, and the button says so to a screen reader.
+    const toggle = page.getByTestId('warning-toggle');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    const list = page.getByTestId('warning-list');
+    await expect(list).toBeHidden();
+    await expect(toggle).toHaveAttribute('aria-controls', (await list.getAttribute('id')) ?? 'no list id');
+    // Every warning is still there, by code, none dropped by the fold.
+    await expect(strip.locator('[data-warning-code]')).toHaveCount(2);
+
+    // The fold is short: one line of a page, not a block of paragraphs. 120px holds the line and the button even
+    // where they wrap onto two rows on a phone; the open strip is several times that.
+    const folded = await strip.boundingBox();
+    expect(folded?.height ?? 999).toBeLessThan(120);
+
+    // Opened by keyboard as by pointer: a real button.
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(list).toBeVisible();
+    await expect(page.getByTestId('warning-count-unresolved_relative_time')).toHaveText('3');
+    await expect(strip.locator('[data-warning-code="low_margin_confidence"]')).toBeVisible();
+    // And closed again.
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(list).toBeHidden();
   });
 
   test('an INFO-severity note does not raise a warning banner', async ({ page, context }) => {

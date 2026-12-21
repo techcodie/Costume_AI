@@ -24,6 +24,7 @@
 import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
+import { leftBehind } from '../cast/in-script.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -32,8 +33,13 @@ export interface NavCounts {
   projects: number;
   /** Scripts uploaded to this production. */
   scripts: number;
-  /** Characters the parser found in this production. */
+  /** Characters the parser found in this production: every row, an earlier reading's names included. */
   characters: number;
+  /**
+   * Of those, every one but a name only an earlier reading printed (LEFT BEHIND, cast/in-script.ts) — the count of
+   * people Scene Studio and Sizes & Measurements give. Additive; `characters` is unchanged.
+   */
+  charactersCurrent: number;
   /** Production houses that are not retired. */
   houses: number;
   /** Workshops and suppliers that are not retired. */
@@ -91,6 +97,7 @@ export function registerNav(app: FastifyInstance, orgRoute: OrgRouteWrapper): vo
         (select count(*) from projects where archived_at is null) as projects,
         (select count(*) from scripts where project_id = ${projectId}::uuid) as scripts,
         (select count(*) from characters where project_id = ${projectId}::uuid) as characters,
+        (select count(*) from characters c where c.project_id = ${projectId}::uuid and not ${leftBehind(tx)}) as "charactersCurrent",
         (select count(*) from production_houses where retired_at is null) as houses,
         (select count(*) from vendors where retired_at is null) as vendors,
         (select count(*) from moodboards where project_id = ${projectId}::uuid) as moodboards,
@@ -102,6 +109,7 @@ export function registerNav(app: FastifyInstance, orgRoute: OrgRouteWrapper): vo
       projects: Number(row.projects),
       scripts: Number(row.scripts),
       characters: Number(row.characters),
+      charactersCurrent: Number(row.charactersCurrent),
       houses: Number(row.houses),
       vendors: Number(row.vendors),
       moodboards: Number(row.moodboards),

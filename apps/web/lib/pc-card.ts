@@ -3,6 +3,7 @@
  * functions (unit/pc-card.test.ts). The card renders what these return and
  * nothing else, so what a card can say is decided here and tested here.
  */
+import { EARLIER_ONLY } from './api';
 
 /**
  * The budget's tier for a character, in the words the cards print it in: the
@@ -48,9 +49,28 @@ export function whatsappHref(whatsapp: string | null | undefined, phone: string 
   return `https://wa.me/${digits}`;
 }
 
-/** The figures under the bar: who plays them, then scenes, costumes and measurements, each a count of rows. */
-export function cardFigures(c: { actors: readonly string[]; sceneCount: number; costumeCount: number; measured: number }, measureTotal: number): string {
+/**
+ * The figures under the bar: who plays them, then scenes, costumes and measurements, each a count of rows. A name only
+ * an earlier reading printed says so in place of its scenes: the count it kept is that reading's, not the script's.
+ */
+export function cardFigures(
+  c: { actors: readonly string[]; sceneCount: number; costumeCount: number; measured: number; leftBehind: boolean },
+  measureTotal: number,
+): string {
   const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
   const who = c.actors.length > 0 ? `${c.actors.join(', ')} · ` : '';
-  return `${who}${count(c.sceneCount, 'scene')} · ${count(c.costumeCount, 'costume')} · ${c.measured}/${measureTotal} measured`;
+  const scenes = c.leftBehind ? EARLIER_ONLY : count(c.sceneCount, 'scene');
+  return `${who}${scenes} · ${count(c.costumeCount, 'costume')} · ${c.measured}/${measureTotal} measured`;
+}
+
+/**
+ * The list's count line: the characters shown, and apart from them the names only an earlier reading printed, so a
+ * production's figure here is the one Sizes & Measurements and Scene Studio give.
+ */
+export function listCount(shown: readonly { projectId: string; leftBehind: boolean }[]): string {
+  const people = shown.filter((c) => !c.leftBehind).length;
+  const earlier = shown.length - people;
+  const across = new Set(shown.map((c) => c.projectId)).size;
+  return `${people} character${people === 1 ? '' : 's'} · ${across} production${across === 1 ? '' : 's'}`
+    + (earlier === 0 ? '' : ` · ${earlier} ${EARLIER_ONLY}`);
 }

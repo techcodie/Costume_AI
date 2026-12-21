@@ -25,6 +25,7 @@ import {
 } from '../body/measurement-columns.js';
 import { recordActivity } from '../activity.js';
 import { breakdownKeyOf } from '../breakdown/keys.js';
+import { inScriptsColumns, inScriptsOf } from '../cast/in-script.js';
 import type { HeadingCorrection } from '../breakdown/types.js';
 import { headingCorrectionsOf } from '../scene-dto.js';
 
@@ -71,7 +72,8 @@ function rosterColumns(tx: OrgTx) {
     (select count(*)::int from costumes co where co.character_id = c.id) as costume_count,
     (select count(*)::int from character_measurements m
      where m.character_id = c.id and ${tx.unsafe(recordedSql('m'))}) as has_measurements,
-    (select m.build from character_measurements m where m.character_id = c.id) as body_build`;
+    (select m.build from character_measurements m where m.character_id = c.id) as body_build,
+    ${inScriptsColumns(tx)}`;
 }
 
 interface RosterRow {
@@ -84,6 +86,8 @@ interface RosterRow {
   costume_count: number;
   has_measurements: number;
   body_build: string | null;
+  in_scripts: unknown;
+  left_behind: unknown;
 }
 
 function toRosterEntry(row: RosterRow) {
@@ -108,6 +112,12 @@ function toRosterEntry(row: RosterRow) {
      * has measured can still have been given a stand-in.
      */
     bodyBuild: (BUILDS as readonly string[]).includes(row.body_build ?? '') ? row.body_build as Build : null,
+    /**
+     * Where the script, as it reads now, names this character, and whether it is LEFT BEHIND — a name only an
+     * earlier reading put in the cast (cast/in-script.ts). Such a row is kept, with whatever a person recorded
+     * on it, and the count of people leaves it out.
+     */
+    ...inScriptsOf(row.in_scripts, row.left_behind),
   };
 }
 

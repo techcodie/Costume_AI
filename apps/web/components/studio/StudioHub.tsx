@@ -27,7 +27,7 @@ import { Arr } from './StudioMenuPanel';
 import { StudioIcon } from './StudioIcon';
 
 const COUNT_WORD: Readonly<Record<keyof NavCounts, string>> = {
-  projects: 'projects', scripts: 'scripts', characters: 'characters', houses: 'houses',
+  projects: 'projects', scripts: 'scripts', characters: 'characters', charactersCurrent: 'characters', houses: 'houses',
   vendors: 'tailors', moodboards: 'boards', members: 'members', tailorRequestsOpen: 'open',
 };
 
