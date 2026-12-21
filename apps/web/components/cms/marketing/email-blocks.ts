@@ -12,6 +12,11 @@
  *   - His links point at a domain that is not this site's; a new block links
  *     to the site the panel is open on.
  *   - {uid} is not offered: nobody here has such an ID.
+ *   - His faint greys (the footer and its Unsubscribe link #999, a product's
+ *     price and a quote's name #888) and the canvas's violet hints (#8a7fc0)
+ *     were under the 4.5:1 text needs on their grounds; each is his hue,
+ *     darkened only as far as it passes (the picture tour, 21 December). A
+ *     colour somebody picks for a block is theirs and is kept.
  * Every value is escaped into the HTML; a link that is not http(s), mailto or
  * a fill-in is dropped.
  */
@@ -68,7 +73,7 @@ function defaults(t: BlockType, site: string): Record<string, string | number> {
     case 'products': return { title: 'Handpicked for you', n1: '', p1: '', i1: '', n2: '', p2: '', i2: '', n3: '', p3: '', i3: '', btn: 'Shop now', link: site, color: '#222222', bg: '', pt: 14, pb: 14 };
     case 'quote': return { text: '', by: '', color: '#333333', acc: '#6a4fd0', bg: '#f8f6ff', pt: 18, pb: 18 };
     case 'social': return { ig: '', yt: '', wa: '', web: site, color: '#6a4fd0', align: 'center', bg: '', pt: 14, pb: 14 };
-    case 'footer': return { text: 'Costume AI Studio', color: '#999999', bg: '#faf8f3', pt: 18, pb: 18 };
+    case 'footer': return { text: 'Costume AI Studio', color: '#717171', bg: '#faf8f3', pt: 18, pb: 18 };
     default: return {};
   }
 }
@@ -118,7 +123,7 @@ export function safeLink(v: unknown): string {
 const font = (d: Design): string => esc(FONTS.some(([f]) => f === d.font) ? d.font : FONTS[0]?.[0] ?? 'Arial');
 
 /** The hint the canvas shows where a block is still empty; never part of the email. */
-const hint = (canvas: boolean, text: string): string => (canvas ? `<div style="border:1px dashed #c9bdf3;border-radius:10px;padding:14px;text-align:center;color:#8a7fc0;font:12px Arial">${esc(text)}</div>` : '');
+const hint = (canvas: boolean, text: string): string => (canvas ? `<div style="border:1px dashed #c9bdf3;border-radius:10px;padding:14px;text-align:center;color:#776ab6;font:12px Arial">${esc(text)}</div>` : '');
 
 function td(b: Block, inner: string, pad = 28): string {
   return `<td style="background:${col(b['bg'], 'transparent')};padding:${num(b['pt'], 0)}px ${pad}px ${num(b['pb'], 0)}px;">${inner}</td>`;
@@ -176,19 +181,19 @@ export function renderBlock(b: Block, d: Design, canvas: boolean): string {
       const items = [1, 2, 3].filter((i) => String(b[`n${i}`] ?? '').trim() !== '');
       if (items.length === 0) return td(b, hint(canvas, 'Add up to three products: a name, a price and a photo each'));
       return td(b, `${b['title'] ? `<div style="font:800 20px ${f};color:${c};margin-bottom:12px">${esc(b['title'])}</div>` : ''}<table width="100%" cellpadding="0" cellspacing="0"><tr>`
-        + items.map((i) => `<td width="33%" valign="top" style="padding:0 5px;text-align:center">${picture(b[`i${i}`], '', 160, 10, canvas, 'a photo')}<div style="font:700 13px ${f};color:${c};margin-top:8px">${esc(b[`n${i}`])}</div><div style="font:13px ${f};color:#888888">${esc(b[`p${i}`])}</div></td>`).join('')
+        + items.map((i) => `<td width="33%" valign="top" style="padding:0 5px;text-align:center">${picture(b[`i${i}`], '', 160, 10, canvas, 'a photo')}<div style="font:700 13px ${f};color:${c};margin-top:8px">${esc(b[`n${i}`])}</div><div style="font:13px ${f};color:#707070">${esc(b[`p${i}`])}</div></td>`).join('')
         + `</tr></table>${b['btn'] ? `<div style="text-align:center;margin-top:16px"><a href="${esc(link || '#')}" style="background:#111111;color:#ffffff;text-decoration:none;padding:11px 24px;border-radius:99px;font:700 13px ${f};display:inline-block">${esc(b['btn'])}</a></div>` : ''}`);
     }
     case 'quote':
       if (String(b['text'] ?? '').trim() === '') return td(b, hint(canvas, 'Write the quote and who said it'));
-      return td(b, `<div style="border-left:4px solid ${col(b['acc'], '#6a4fd0')};padding:4px 0 4px 16px"><div style="font:italic 17px/1.55 ${f};color:${col(b['color'], '#333333')}">“${esc(b['text'])}”</div>${b['by'] ? `<div style="font:600 12px ${f};color:#888888;margin-top:8px">${esc(b['by'])}</div>` : ''}</div>`);
+      return td(b, `<div style="border-left:4px solid ${col(b['acc'], '#6a4fd0')};padding:4px 0 4px 16px"><div style="font:italic 17px/1.55 ${f};color:${col(b['color'], '#333333')}">“${esc(b['text'])}”</div>${b['by'] ? `<div style="font:600 12px ${f};color:#707070;margin-top:8px">${esc(b['by'])}</div>` : ''}</div>`);
     case 'social': {
       const links = ([['ig', 'Instagram'], ['yt', 'YouTube'], ['wa', 'WhatsApp'], ['web', 'Website']] as const).filter(([k]) => safeLink(b[k]) !== '');
       if (links.length === 0) return td(b, hint(canvas, 'Add at least one link'));
       return td(b, `<div style="text-align:${align};font:600 13px ${f}">${links.map(([k, l]) => `<a href="${esc(safeLink(b[k]))}" style="color:${col(b['color'], '#6a4fd0')};margin:0 9px;text-decoration:none">${l}</a>`).join('')}</div>`);
     }
     case 'footer': {
-      const c = col(b['color'], '#999999');
+      const c = col(b['color'], '#717171');
       return td(b, `<div style="text-align:center;font:12px/1.6 ${f};color:${c}">${nl(b['text'])}<br><a href="{unsubscribe}" style="color:${c}">Unsubscribe</a></div>`);
     }
     default:
