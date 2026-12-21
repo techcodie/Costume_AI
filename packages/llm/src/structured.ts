@@ -25,9 +25,9 @@ import type { Capability } from './capabilities.js';
 import { completeJsonAnthropic } from './providers/anthropic.js';
 import { COMPAT_ENV, completeJsonCompat } from './providers/compat.js';
 import { fakeCompleteJson } from './providers/fake-json.js';
-import type { InputImage, StructuredCallResult, StructuredProvider } from './structured-types.js';
+import type { InputImage, ServiceLimit, StructuredCallResult, StructuredProvider } from './structured-types.js';
 
-export type { InputImage, StructuredCallResult, StructuredProvider };
+export type { InputImage, ServiceLimit, StructuredCallResult, StructuredProvider };
 
 /** Which service answers a structured call under this provider setting. */
 export function structuredProviderFor(name: ProviderName): StructuredProvider {
@@ -62,7 +62,7 @@ export function structuredModelFor(capability: Pick<Capability, 'model'>, env: N
 }
 
 export async function completeStructured(input: {
-  capability: Pick<Capability, 'model' | 'effort' | 'maxOutputTokens' | 'schemaName'>;
+  capability: Pick<Capability, 'model' | 'effort' | 'maxOutputTokens' | 'schemaName' | 'patienceMs'>;
   system: string;
   user: string;
   schema: Record<string, unknown>;
@@ -84,7 +84,8 @@ export async function completeStructured(input: {
     case 'compat':
       return completeJsonCompat({
         system: input.system, user: input.user, schemaName: capability.schemaName, schema: input.schema,
-        maxOutputTokens: capability.maxOutputTokens, ...extra,
+        maxOutputTokens: capability.maxOutputTokens,
+        ...(capability.patienceMs === undefined ? {} : { patienceMs: capability.patienceMs }), ...extra,
       });
     case 'anthropic':
       return completeJsonAnthropic({

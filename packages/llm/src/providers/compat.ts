@@ -52,7 +52,7 @@ import { openAiStrictJsonSchema } from '../schema.js';
 import { systemPrompt, renderBatch, renderRepair, type PromptVersion } from '../prompt.js';
 import { checkJsonSchema } from '../json-schema-check.js';
 import type { EvalSceneInput } from '../eval-types.js';
-import type { InputImage, StructuredCallResult } from '../structured-types.js';
+import type { InputImage, ServiceLimit, StructuredCallResult } from '../structured-types.js';
 import { ProviderUnavailableError, type LlmProvider } from '../provider.js';
 
 /** The environment names this adapter reads. Names only: no value is ever printed. */
@@ -182,7 +182,16 @@ export function compatCostUsd(price: TokenPrice | null, inputTokens: number, out
 
 /* ── the wire ────────────────────────────────────────────────────────────── */
 
-type Sent = { kind: 'answered'; status: number; text: string } | { kind: 'failed'; providerError: string };
+type Sent = { kind: 'answered'; status: number; text: string } | { kind: 'failed'; providerError: string; limited?: ServiceLimit };
+
+/** A Retry-After header in whole seconds: a number of seconds, or an HTTP date. Null when absent or unreadable. */
+export function retryAfterSeconds(header: string | null, now: number = Date.now()): number | null {
+  if (header === null || header.trim() === '') return null;
+  const seconds = Number(header.trim());
+  if (Number.isFinite(seconds)) return seconds < 0 ? null : Math.ceil(seconds);
+  const at = Date.parse(header);
+  return Number.isFinite(at) ? Math.max(0, Math.ceil((at - now) / 1000)) : null;
+}
 
 /**
  * POST one chat completion, backing off on 429 and 5xx on the shared ladder.
@@ -190,9 +199,17 @@ type Sent = { kind: 'answered'; status: number; text: string } | { kind: 'failed
  * A throttle is a PROVIDER failure and never reaches a schema check: a
  * throttled call has no answer, and counting it as a bad one is how 49 rate
  * limits once rendered as "schema validity 0.125" (pacing.ts).
+ *
+ * `patienceMs` caps the total waited. A wait that would pass it is not
+ * taken: the call gives up at once, and a 429 says so as `limited`, with the
+ * service's own Retry-After, so a person is told when to try again instead
+ * of watching a reply that never comes. The last attempt is never followed by
+ * a wait: nothing is asked after it.
  */
-async function send(config: CompatConfig, body: Record<string, unknown>, signal: AbortSignal | undefined): Promise<Sent> {
-  for (let throttled = 0; throttled <= 4; throttled += 1) {
+async function send(config: CompatConfig, body: Record<string, unknown>, signal: AbortSignal | undefined, patienceMs = Number.POSITIVE_INFINITY): Promise<Sent> {
+  const ATTEMPTS = 5;
+  let waited = 0;
+  for (let throttled = 0; throttled < ATTEMPTS; throttled += 1) {
     let response: Response;
     try {
       response = await fetch(`${config.baseUrl}/chat/completions`, {
@@ -209,13 +226,22 @@ async function send(config: CompatConfig, body: Record<string, unknown>, signal:
     }
     if (response.status === 429 || response.status >= 500) {
       if (response.status === 429) recordThrottle('compat');
-      await response.text().catch(() => '');
-      await sleep(backoffFor(throttled, response.headers.get('retry-after')));
+      const retryAfter = response.headers.get('retry-after');
+      const text = await response.text().catch(() => '');
+      const wait = backoffFor(throttled, retryAfter);
+      if (throttled + 1 >= ATTEMPTS || waited + wait > patienceMs) {
+        const said = redactSecrets(`${response.status}: ${text.slice(0, 400)}`, [config.key]);
+        return response.status === 429
+          ? { kind: 'failed', providerError: `throttled, gave up after ${throttled + 1} attempt${throttled === 0 ? '' : 's'}: ${said}`, limited: { kind: 'rate', retryAfterSeconds: retryAfterSeconds(retryAfter) } }
+          : { kind: 'failed', providerError: `service error, gave up after ${throttled + 1} attempt${throttled === 0 ? '' : 's'}: ${said}` };
+      }
+      await sleep(wait);
+      waited += wait;
       continue;
     }
     return { kind: 'answered', status: response.status, text: await response.text().catch(() => '') };
   }
-  return { kind: 'failed', providerError: 'throttled: gave up after 5 attempts' };
+  return { kind: 'failed', providerError: 'throttled: gave up' };
 }
 
 /**
@@ -254,18 +280,19 @@ async function askStructured(
   schemaName: string,
   schema: Record<string, unknown>,
   signal: AbortSignal | undefined,
+  patienceMs?: number,
 ): Promise<Sent> {
   const first = await send(config, {
     ...base,
     messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
     response_format: jsonSchemaFormat(schemaName, schema),
-  }, signal);
+  }, signal, patienceMs);
   if (first.kind === 'failed' || first.status !== 400 || !STRUCTURED_REFUSED.test(first.text)) return first;
   return send(config, {
     ...base,
     messages: [{ role: 'system', content: jsonObjectSystem(system, schema) }, { role: 'user', content: user }],
     response_format: { type: 'json_object' },
-  }, signal);
+  }, signal, patienceMs);
 }
 
 interface ChatPayload {
@@ -332,6 +359,8 @@ export async function completeJsonCompat(input: {
   maxOutputTokens: number;
   images?: readonly InputImage[];
   signal?: AbortSignal;
+  /** The most, in all, to wait on throttles before giving up with `limited` (see `send`). Unset: the whole ladder. */
+  patienceMs?: number;
   env?: NodeJS.ProcessEnv;
 }): Promise<StructuredCallResult> {
   const config = readCompatConfig(input.env ?? process.env);
@@ -346,8 +375,9 @@ export async function completeJsonCompat(input: {
     }
     model = config.visionModel;
   }
-  const failed = (providerError: string): StructuredCallResult => ({
+  const failed = (providerError: string, limited?: ServiceLimit): StructuredCallResult => ({
     json: null, inputTokens: 0, outputTokens: 0, costUsd: null, model, provider: 'compat', providerError,
+    ...(limited === undefined ? {} : { limited }),
   });
 
   const sent = await askStructured(
@@ -358,10 +388,16 @@ export async function completeJsonCompat(input: {
     input.schemaName,
     input.schema,
     input.signal,
+    input.patienceMs,
   );
-  if (sent.kind === 'failed') return failed(sent.providerError);
+  if (sent.kind === 'failed') return failed(sent.providerError, sent.limited);
   if (sent.status < 200 || sent.status >= 300) {
-    return failed(redactSecrets(`${sent.status}: ${sent.text.slice(0, 400)}`, [config.key]));
+    // 413: the request is over what the service takes at once. Groq's free plan says so for a request over the
+    // minute's tokens ("Request too large ... Limit 8000, Requested 11692"), counting the answer allowance in.
+    return failed(
+      redactSecrets(`${sent.status}: ${sent.text.slice(0, 400)}`, [config.key]),
+      sent.status === 413 ? { kind: 'size', retryAfterSeconds: null } : undefined,
+    );
   }
   let payload: ChatPayload;
   try {

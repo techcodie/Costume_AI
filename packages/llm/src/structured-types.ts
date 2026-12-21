@@ -19,6 +19,26 @@ export interface StructuredCallResult {
   provider: StructuredProvider;
   /** Set when there is no usable answer. `refusal` and `max_tokens` were billed. */
   providerError?: string;
+  /**
+   * Set, with `providerError`, when the SERVICE refused for a limit of its own
+   * before any model read the request: nothing was produced and nothing
+   * billed. Kept apart from an unusable answer because the remedy is
+   * different: waiting, not asking again at once.
+   */
+  limited?: ServiceLimit;
+}
+
+/** A service's refusal on a limit of its own. */
+export interface ServiceLimit {
+  /**
+   * `rate`: too many tokens or requests for now (HTTP 429), so it can pass.
+   * `size`: this one request is more than the service takes (HTTP 413) — on
+   * Groq's free plan, more than a minute's 8,000 tokens with the answer
+   * allowance counted in — so asking again unchanged is refused again.
+   */
+  kind: 'rate' | 'size';
+  /** The service's own Retry-After, in whole seconds, when it sent one. */
+  retryAfterSeconds: number | null;
 }
 
 /**

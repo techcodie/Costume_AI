@@ -14,9 +14,14 @@
  *
  * Nothing asked here is kept. Every call is recorded in the spend ledger and
  * counts against the month's AI budget.
+ *
+ * A refusal by the AI SERVICE on a limit of its own (HTTP 413 or 429 there:
+ * Groq's free plan caps a minute at 8,000 tokens) is a 503 `ai_service_limit`
+ * whose message says so and when to try again; a 502 `reply_refused` is kept
+ * for an answer that came back and could not be used.
  */
 import type { FastifyInstance } from 'fastify';
-import { ProviderUnavailableError, modelLabel, runAskReply, type AskGuide, type AskTurn } from '@costume/llm';
+import { ProviderUnavailableError, modelLabel, runAskReply, type AskGuide, type AskTurn, type ServiceLimit } from '@costume/llm';
 
 import type { OrgRouteWrapper } from '../app.js';
 import { aiBudgetUsed, budgetFor } from '../ai-budget.js';
@@ -36,6 +41,26 @@ export function guideFor(page: string | null): AskGuide {
     pages,
     whatsNew: WHATS_NEW,
   };
+}
+
+/**
+ * What a person reads when the AI service refused on a limit of its own, before
+ * any model read the question. Not "that answer could not be used": there was
+ * no answer, and asking again at once would be refused the same way.
+ *
+ * Only what is known is said. The service's Retry-After, when it sent one, is
+ * the wait; without one, no wait is promised.
+ */
+export function serviceLimitMessage(limit: ServiceLimit): string {
+  if (limit.kind === 'size') {
+    return 'This question, with the conversation before it, is more than the AI service takes in one go, so it was not answered. Ask it more briefly, or email our team.';
+  }
+  const s = limit.retryAfterSeconds;
+  const when = s === null ? 'Try again later'
+    : s <= 60 ? 'Try again in a minute'
+      : s < 90 * 60 ? `Try again in about ${Math.ceil(s / 60)} minutes`
+        : `Try again in about ${Math.round(s / 3600)} hours`;
+  return `The AI service has reached its usage limit for now, so this was not answered. ${when}, or email our team.`;
 }
 
 function readHistory(raw: unknown): AskTurn[] | null {
@@ -84,6 +109,11 @@ export function registerAsk(app: FastifyInstance, orgRoute: OrgRouteWrapper): vo
     const { call } = outcome;
     if (call.inputTokens + call.outputTokens > 0) {
       await recordUsage({ kind: 'ask', inputTokens: call.inputTokens, outputTokens: call.outputTokens, costUsd: call.costUsd });
+    }
+    if (outcome.kind === 'refused' && call.limited !== undefined) {
+      const { kind, retryAfterSeconds } = call.limited;
+      if (retryAfterSeconds !== null) reply.header('retry-after', String(retryAfterSeconds));
+      return reply.code(503).send({ error: 'ai_service_limit', limit: kind, retryAfterSeconds, message: serviceLimitMessage(call.limited) });
     }
     if (outcome.kind === 'refused') {
       return reply.code(502).send({

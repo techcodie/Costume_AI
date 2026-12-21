@@ -12,8 +12,13 @@
  *   - a page the guide does not list is never offered as "Take me there";
  *   - every reply is recorded as spend, and the month's budget stops the helper
  *     with the renewal date;
+ *   - the AI service's own limit (a 413 or a 429 there) is said as a limit,
+ *     with when to try again, and never as "that answer could not be used";
  *   - a malformed request is refused by its sentence.
  */
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import postgres from 'postgres';
@@ -23,6 +28,7 @@ import { setFakeJsonPlan } from '@costume/llm';
 
 import { buildServer } from '../src/app.js';
 import { GUIDES, PAGES, WHATS_NEW } from '../src/help/guides.generated.js';
+import { serviceLimitMessage } from '../src/routes/ask.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import { TEST_STORAGE } from './s3-url.js';
 
@@ -119,6 +125,93 @@ describe('the helper answers from the guides', () => {
   });
 });
 
+/*
+ * THE SERVICE'S OWN LIMIT, end to end: LLM_PROVIDER=compat against a local
+ * stand-in that answers as Groq's free plan did on 22 December 2026.
+ */
+describe('when the AI service refuses on a limit of its own', () => {
+  let service: Server;
+  let queued: { status: number; body: unknown; headers?: Record<string, string> }[] = [];
+  let asked = 0;
+  const saved = { ...process.env };
+
+  beforeAll(async () => {
+    service = createServer((req, res) => {
+      req.resume();
+      req.on('end', () => {
+        asked += 1;
+        const next = queued.shift() ?? { status: 500, body: { error: { message: 'the stand-in has no reply queued' } } };
+        res.writeHead(next.status, { 'content-type': 'application/json', ...(next.headers ?? {}) });
+        res.end(JSON.stringify(next.body));
+      });
+    });
+    await new Promise<void>((resolve) => service.listen(0, '127.0.0.1', resolve));
+  });
+  afterAll(async () => { await new Promise<void>((resolve) => service.close(() => resolve())); });
+  afterEach(() => { process.env = { ...saved }; queued = []; asked = 0; });
+
+  const useStandIn = (): void => {
+    Object.assign(process.env, {
+      LLM_PROVIDER: 'compat',
+      LLM_BASE_URL: `http://127.0.0.1:${(service.address() as AddressInfo).port}/openai/v1`,
+      LLM_MODEL: 'openai/gpt-oss-120b',
+      LLM_API_KEY: 'ask-test-key-NOT-REAL-0c1d2e3f4a5b',
+      LLM_PRICE_INPUT_PER_MTOK: '0',
+      LLM_PRICE_OUTPUT_PER_MTOK: '0',
+    });
+  };
+
+  it('a minute used up (429) is a 503 that says so, and when to try again, from the service’s own wait', async () => {
+    useStandIn();
+    queued.push({ status: 429, body: { error: { message: 'Rate limit reached on tokens per minute (TPM)', code: 'rate_limit_exceeded' } }, headers: { 'retry-after': '42' } });
+    const before = await askSpend();
+    const r = await ask({ message: 'Where do I keep measurements?' });
+    expect(r.statusCode, r.body).toBe(503);
+    expect(r.headers['retry-after']).toBe('42');
+    const body = r.json() as { error: string; limit: string; retryAfterSeconds: number | null; message: string };
+    expect(body).toEqual({
+      error: 'ai_service_limit', limit: 'rate', retryAfterSeconds: 42,
+      message: 'The AI service has reached its usage limit for now, so this was not answered. Try again in a minute, or email our team.',
+    });
+    expect(asked).toBe(1);
+    expect(await askSpend()).toBe(before);
+  });
+
+  it('one request over what the service takes (413) is a 503 that says so — not "that answer could not be used"', async () => {
+    useStandIn();
+    queued.push({ status: 413, body: { error: { message: 'Request too large for model on tokens per minute (TPM): Limit 8000, Requested 11692', code: 'rate_limit_exceeded' } } });
+    const r = await ask({ message: 'What does a costume supervisor do on a film?' });
+    expect(r.statusCode, r.body).toBe(503);
+    expect(r.headers['retry-after']).toBeUndefined();
+    const body = r.json() as { error: string; limit: string; message: string };
+    expect(body.error).toBe('ai_service_limit');
+    expect(body.limit).toBe('size');
+    expect(body.message).toBe(serviceLimitMessage({ kind: 'size', retryAfterSeconds: null }));
+    expect(body.message).not.toContain('could not be used');
+    expect(asked).toBe(1);
+  });
+
+  it('an answer that came back and cannot be used is still the 502 it was', async () => {
+    useStandIn();
+    queued.push({ status: 200, body: { model: 'openai/gpt-oss-120b', choices: [{ message: { content: 'not json' }, finish_reason: 'stop' }], usage: { prompt_tokens: 1_650, completion_tokens: 20 } } });
+    const r = await ask({ message: 'Where do I keep measurements?' });
+    expect(r.statusCode, r.body).toBe(502);
+    expect((r.json() as { error: string }).error).toBe('reply_refused');
+  });
+
+  it('says only the wait it was told: a minute, minutes, hours, or no promise at all', () => {
+    const rate = (retryAfterSeconds: number | null): string => serviceLimitMessage({ kind: 'rate', retryAfterSeconds });
+    expect(rate(0)).toContain('Try again in a minute, or email our team.');
+    expect(rate(60)).toContain('Try again in a minute,');
+    expect(rate(61)).toContain('Try again in about 2 minutes,');
+    expect(rate(863)).toContain('Try again in about 15 minutes,');
+    expect(rate(4 * 3600)).toContain('Try again in about 4 hours,');
+    expect(rate(null)).toContain('Try again later, or email our team.');
+    for (const s of [null, 0, 863]) expect(rate(s)).not.toMatch(/instant|could not be used/i);
+  });
+});
+
+// Last: it caps the month's budget at nothing, which stops every ask after it.
 describe('what the helper refuses', () => {
   it('an empty message, a page that is not a key, and a long history, each by its sentence', async () => {
     expect((await ask({ message: ' ' })).json()).toEqual({ error: 'Ask in 1 to 1000 characters.' });

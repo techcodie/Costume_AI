@@ -32,6 +32,12 @@ export interface Capability {
   effort: Effort;
   /** A hard limit on thinking plus the answer (thinking counts toward it). */
   maxOutputTokens: number;
+  /**
+   * The longest, in all, a call waits on a service that is throttling it
+   * before it gives up and says so (`limited` on the result). Unset: the whole
+   * backoff ladder, which suits a batch and not a person waiting on a reply.
+   */
+  patienceMs?: number;
   schemaName: string;
   promptVersion: string;
 }
@@ -52,7 +58,7 @@ export const RESEARCH_ANSWER: Capability = {
  */
 export const ASK_REPLY: Capability = {
   name: 'ask.reply', model: 'claude-haiku-5-5', effort: 'low', maxOutputTokens: 2_000,
-  schemaName: 'ask_reply', promptVersion: 'ask-reply-v2',
+  schemaName: 'ask_reply', promptVersion: 'ask-reply-v2', patienceMs: 10_000,
 };
 
 /**
