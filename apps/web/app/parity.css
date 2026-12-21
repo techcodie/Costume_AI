@@ -2329,9 +2329,10 @@ a.sidebar__new-project { text-decoration: none; }
 .ask__mic.is-listening { color: var(--accent); border-color: var(--accent); }
 /* Speak and Ask are as tall as the question box beside them. The app's button is 27-29px and the box ~40px, so the
    two sat against the box's top edge like a misplaced strip. On a phone the box takes the whole row and the two
-   buttons share the row under it, rather than Speak squeezing in beside the box and Ask left alone on a line. */
+   buttons share the row under it, rather than Speak squeezing in beside the box and Ask left alone on a line. 700 is
+   the app's phone breakpoint (breakpoints-are-the-chosen-four.spec.ts). */
 .ask__box > .button { height: auto; min-height: 36px; padding-inline: 16px; }
-@media (max-width: 600px) {
+@media (max-width: 700px) {
   .ask__box > .ask__input { flex-basis: 100%; }
   .ask__box > .button { flex: 1 1 0; }
 }
