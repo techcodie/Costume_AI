@@ -23,6 +23,7 @@
     "seed:demo": "tsx scripts/seed-demo.mts",
     "demo:login": "tsx scripts/demo-login.mts",
     "demo:roles": "tsx scripts/demo-roles.mts",
+    "demo:sample-fitting": "tsx scripts/seed-sample-fitting.mts",
     "demo:catalogue": "tsx scripts/sample-catalogue.mts",
     "seed": "tsx -e \"import('./scripts/seed.mts').then(m=>m.seed(process.env.DATABASE_URL??'postgres://costume:costume@localhost:'+(process.env.POSTGRES_PORT??'5432')+'/costume')).then(r=>console.log(r))\"",
     "moods": "tsx scripts/moods.mts",
