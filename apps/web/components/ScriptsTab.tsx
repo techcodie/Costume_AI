@@ -40,7 +40,6 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { Scene } from '../lib/api';
 import { FluentIcon } from './FluentIcon';
-import { ScriptBook } from './ScriptBook';
 import { hrefFor } from '../lib/entities';
 import { scriptFormatLabel } from '../lib/script-format';
 
@@ -64,7 +63,9 @@ const PARSED = new Set(['ready', 'analyzing']);
 const day = (iso: string): string => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 type Shelf = { state: 'loading' } | { state: 'failed' } | { state: 'ok'; productions: ShelfProduction[] };
-type Book = { state: 'loading' } | { state: 'failed'; why: string } | { state: 'ok'; scenes: Scene[] };
+/* The book's code comes with the script: fetched beside the scenes when one is opened, never with every page. */
+type BookComponent = typeof import('./ScriptBook')['ScriptBook'];
+type Book = { state: 'loading' } | { state: 'failed'; why: string } | { state: 'ok'; scenes: Scene[]; ScriptBook: BookComponent };
 
 function Viewer({ production, script, onClose }: { production: ShelfProduction; script: ShelfScript; onClose: () => void }): React.ReactElement {
   const [book, setBook] = useState<Book>({ state: 'loading' });
@@ -72,10 +73,13 @@ function Viewer({ production, script, onClose }: { production: ShelfProduction; 
     let live = true;
     void (async () => {
       try {
-        const r = await fetch(`/api/script-book/${encodeURIComponent(script.id)}?projectId=${encodeURIComponent(production.id)}`, { cache: 'no-store' });
+        const [r, code] = await Promise.all([
+          fetch(`/api/script-book/${encodeURIComponent(script.id)}?projectId=${encodeURIComponent(production.id)}`, { cache: 'no-store' }),
+          import('./ScriptBook'),
+        ]);
         const body = await r.json().catch(() => null) as { scenes?: Scene[]; error?: string } | null;
         if (!live) return;
-        setBook(r.ok && Array.isArray(body?.scenes) ? { state: 'ok', scenes: body.scenes } : { state: 'failed', why: body?.error ?? 'The script could not be read.' });
+        setBook(r.ok && Array.isArray(body?.scenes) ? { state: 'ok', scenes: body.scenes, ScriptBook: code.ScriptBook } : { state: 'failed', why: body?.error ?? 'The script could not be read.' });
       } catch {
         if (live) setBook({ state: 'failed', why: 'The script could not be read.' });
       }
@@ -94,7 +98,7 @@ function Viewer({ production, script, onClose }: { production: ShelfProduction; 
       <div className="ebk__body">
         {book.state === 'loading' ? <p className="know__hint" aria-live="polite">Reading the script…</p>
           : book.state === 'failed' ? <p className="tprof__error" role="alert" data-testid="script-viewer-failed">{book.why} Nothing here is guessed.</p>
-            : <ScriptBook scenes={book.scenes} />}
+            : <book.ScriptBook scenes={book.scenes} />}
       </div>
     </div>
   );
