@@ -14,6 +14,29 @@ Fixture *additions* are not listed — only changes to an existing expectation.
 
 ---
 
+## 2026-12-21 — text-custom-timed-super ADDED, for the review of custom:timed-peer
+
+NEW FIXTURE, not an edit to an existing expectation. **No existing file under
+`expected/` changed.** The expectation was written by hand from the fixture's
+construction before the parser was run on it, and passed as written.
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `text-custom-timed-super` | `custom:timed-label` | 3 scenes, headings `LOCATION - TIME` with no INT/EXT; `VESNA'S APARTMENT - KITCHEN - NIGHT` printed twice, `HARBOUR WALL - NIGHT` once. Inside the harbour scene a standalone card `SUPER: QUAY - NIGHT`, which is mustNotSplitOn. Casts VESNA, ALEXEI / DRAGUTIN MILOSAVLJEVIC, VESNA / ALEXEI, VESNA |
+
+Found by review: the timed form read any all-caps `X - TIME` line as a
+heading's peer, so an on-screen card ending in a time of day became a scene
+boundary inside a custom-style scene. A line carrying a colon (a label:
+`SUPER:`, `TITLE:`, `INSERT:`) is now not of that form. The card is 19
+characters, outside the recurring heading's length band, so the older shape
+path cannot reach it and the fixture tests the timed form alone.
+
+**The pin.** `RECORDED` moved from `05e56d98…` to `994f6b20…` with NO version
+bump; the set without the new fixture still hashes to `05e56d98…` with the
+label refusal in the tree.
+
+---
+
 ## 2026-12-19 — one text fixture ADDED for the custom style's timed headings
 
 Added under the same decision as the entries below: every fixture added

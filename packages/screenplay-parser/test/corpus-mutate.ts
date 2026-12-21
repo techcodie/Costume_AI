@@ -253,6 +253,11 @@ const DEC19_MUTATIONS: Mutation[] = [
     label: 'slug.custom.v1: a LOCATION - TIME line is a peer of a recurring one at its column, whatever its length',
     expectation: 'custom-style places visited once, shorter or longer than the recurring heading, are read as action',
   },
+  {
+    id: 'custom:timed-label',
+    label: 'slug.custom.v1 timed peer: a line carrying a label colon (SUPER: PLACE - NIGHT) is not a LOCATION - TIME heading',
+    expectation: 'an on-screen card ending in a time of day becomes a heading, inventing a scene that splits the real one',
+  },
 ];
 
 const GATE_MUTATIONS: Mutation[] = [

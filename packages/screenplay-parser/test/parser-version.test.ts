@@ -243,8 +243,13 @@ describe('parser behaviour is pinned to its version', () => {
      * set without it still hashed to 437f7253…, the value this replaces, with
      * the custom-style change in the tree: it changes no baseline fixture's
      * parse.
+     *
+     * UPDATED 2026-12-21, SAME REASON: one text fixture joined the baseline
+     * (text-custom-timed-super, for custom:timed-label, a timed on-screen card
+     * inside a custom-style scene). The set without it still hashed to
+     * 05e56d98…, the value this replaces, with the label refusal in the tree.
      */
-    const RECORDED = '05e56d98e5218e699dd629b8269aa11d7838cb3a2b8b87840a55539fab5855d6';
+    const RECORDED = '994f6b20f8c804be577b4c34f09189ee66d6bacb72d503fd341764fd41133aad';
     expect(
       hash,
       `PARSER OUTPUT CHANGED.\n\n`

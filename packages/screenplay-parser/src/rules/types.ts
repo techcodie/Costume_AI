@@ -1,6 +1,7 @@
 import type { ClassifiedLine, HeaderStyle, MarginProfile, Scene } from '../types.js';
 import { parseHeading } from '../heading.js';
 import { collapseWhitespace } from '../text-utils.js';
+import { isDisabled } from '../mutation.js';
 
 /** What a rule gets to look at. Deliberately the whole document, not one line. */
 export interface RuleContext {
@@ -99,10 +100,19 @@ export function lineShape(line: ClassifiedLine, next: ClassifiedLine | undefined
  * Column and standing are lineShape's. The length band is NOT part of it:
  * place names differ in length, and the band was a proxy for "the same kind
  * of line" that a `LOCATION - TIME` line answers directly.
+ *
+ * // Screenplay format separates a heading's parts with dashes and never
+ * // prints a label in one. A colon marks a label: `SUPER:`, `TITLE:`,
+ * // `CARD:`, `INSERT:` announce text printed on the picture (ON_SCREEN_TEXT
+ * // in nonSplitters.ts), `CUT TO:` is a transition. So a line carrying a
+ * // colon is not this form, whatever it ends in: `SUPER: HARBOUR - NIGHT` is
+ * // a card inside a scene, and read as a heading it invented a scene and
+ * // split the real one in two.
  */
 export function timedLineShape(line: ClassifiedLine, next: ClassifiedLine | undefined): string | null {
   const text = collapseWhitespace(line.text);
   if (text !== text.toUpperCase()) return null;
+  if (text.includes(':') && !isDisabled('custom:timed-label')) return null;
   const heading = parseHeading(text);
   if (heading.intExt !== null || heading.time === null || heading.locationParts.length === 0) return null;
   const column = line.x === null ? 'x?' : String(Math.round(line.x / 7.2));

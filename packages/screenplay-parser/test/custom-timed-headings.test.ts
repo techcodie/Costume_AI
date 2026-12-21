@@ -22,10 +22,15 @@
  * Names are the corpus's own vocabulary or invented; nothing here comes from
  * any script.
  */
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { parseScreenplay } from '../src/index.js';
 import { withDisabled } from '../src/mutation.js';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 function scene(heading: string, cast: [string, string], beat: string): string {
   const [a, b] = cast;
@@ -107,5 +112,60 @@ describe('bare LOCATION - TIME headings beside a recurring one', () => {
     );
     expect(r.profile.style).not.toBe('custom');
     expect(r.warnings.map((w) => w.code)).toContain('custom_style_no_recurrence');
+  });
+});
+
+/**
+ * A TIMED ON-SCREEN CARD INSIDE A CUSTOM-STYLE SCENE IS NOT A HEADING.
+ *
+ * `SUPER: HARBOUR - NIGHT` ends in a time of day after a spaced dash, so the
+ * form above took it for a heading: an invented scene that split a real one.
+ * A colon marks a label, and a heading prints none.
+ *
+ * The source is the committed synthetic script x3-bare-sluglines-recurring
+ * (invented, custom style), with one standalone card inserted under the
+ * heading of its second scene, found by that heading's text in truth.json.
+ * Asserted on COUNTS and on the card's own line, never on script text: a
+ * heading in this script recurs.
+ */
+describe('a timed on-screen card inside a custom-style scene', () => {
+  const X3 = path.join(HERE, 'synthetic', 'x3-bare-sluglines-recurring');
+  const CARD = 'SUPER: HARBOUR - NIGHT';
+
+  async function withCard(): Promise<{ plain: string; carded: string }> {
+    const plain = await readFile(path.join(X3, 'script.txt'), 'utf8');
+    const truth = JSON.parse(await readFile(path.join(X3, 'truth.json'), 'utf8')) as { scenes: { heading: string }[] };
+    const second = truth.scenes[1]?.heading ?? '';
+    const lines = plain.split('\n');
+    const at = lines.findIndex((l) => l.trim() === second);
+    // The heading must be found exactly once, or the card lands somewhere unknown.
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(lines.filter((l) => l.trim() === second)).toHaveLength(1);
+    // Heading, blank, card, blank, then the scene's action as before.
+    lines.splice(at + 2, 0, CARD, '');
+    return { plain, carded: lines.join('\n') };
+  }
+
+  it('stays inside its scene: the scene count is the count without it', async () => {
+    const { plain, carded } = await withCard();
+    const before = await parseScreenplay(plain);
+    const after = await parseScreenplay(carded);
+    expect(before.profile.style).toBe('custom');
+    expect(after.profile.style).toBe('custom');
+    expect(after.scenes.length).toBeGreaterThan(1);
+    expect(after.scenes).toHaveLength(before.scenes.length);
+    const card = after.lines.findIndex((l) => l.text.trim() === CARD);
+    expect(card).toBeGreaterThanOrEqual(0);
+    expect(after.scenes.filter((s) => s.lineStart === card)).toHaveLength(0);
+  });
+
+  it('is the label refusal that keeps it there: disabled, the card starts a scene', async () => {
+    const { plain, carded } = await withCard();
+    const before = await parseScreenplay(plain);
+    const after = await withDisabled('custom:timed-label', () => parseScreenplay(carded));
+    const card = after.lines.findIndex((l) => l.text.trim() === CARD);
+    expect(card).toBeGreaterThanOrEqual(0);
+    expect(after.scenes.filter((s) => s.lineStart === card)).toHaveLength(1);
+    expect(after.scenes).toHaveLength(before.scenes.length + 1);
   });
 });
