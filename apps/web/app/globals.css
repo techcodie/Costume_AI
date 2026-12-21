@@ -77,6 +77,7 @@
  * @prefix canvas       cast         cfg          chip         continuity
  * @prefix control      costars      costume      dash         demo         design       dev
  * @prefix drafts
+ * @prefix earlier
  * @prefix editor       emb          factblock    factrow      field        flag
  * @prefix garment      generator    glossary     grid         guide        history
  * @prefix link
@@ -1699,6 +1700,12 @@ a.button {
 .sizes-tiles__action:hover { text-decoration: underline; }
 /* A link sitting inside a sentence is underlined, so it does not rely on colour alone. */
 a.sizes-tiles__action { text-decoration: underline; text-underline-offset: 2px; }
+/* The button inside the tile's sentence ("show them") is underlined like the link beside it, for the same reason. */
+.sizes-tiles__sub .sizes-tiles__action { text-decoration: underline; text-underline-offset: 2px; }
+/* A name only an earlier reading printed, in place of its scene count (components/EarlierReading.tsx): said in
+   words, in the quiet ink, wherever a roster row's scenes are drawn. */
+.earlier-reading { font-family: var(--font-sans); font-style: italic; font-weight: 400; color: var(--ink-secondary); }
+
 
 .sizes-toolbar__label {
   font-family: var(--font-sans); font-size: 10.5px; letter-spacing: .08em;

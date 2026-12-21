@@ -13,6 +13,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { CastPhotos } from './CastPhotos';
 import { CharacterCard, type PcCharacter, type PcPlan } from './CharacterCard';
+import { listCount } from '../../lib/pc-card';
 
 export function CharactersList({ characters, plans, measureTotal, currentProjectId, initialQ = '', initialProduction = '' }: {
   characters: PcCharacter[];
@@ -47,7 +48,6 @@ export function CharactersList({ characters, plans, measureTotal, currentProject
   };
   const needle = q.trim().toUpperCase();
   const shown = characters.filter((c) => (pf === 'ALL' || c.projectId === pf) && (needle === '' || c.name.toUpperCase().includes(needle) || c.actors.some((a) => a.toUpperCase().includes(needle))));
-  const across = new Set(shown.map((c) => c.projectId)).size;
   return (
     <div data-testid="pc-characters">
       <div className="pc-row" style={{ marginBottom: 16 }}>
@@ -61,7 +61,7 @@ export function CharactersList({ characters, plans, measureTotal, currentProject
         </div>
         <span className="pc-sp" />
         <span className="pc-mono pc-mut" style={{ fontSize: 12 }} data-testid="pc-characters-count">
-          {shown.length} character{shown.length === 1 ? '' : 's'} · {across} production{across === 1 ? '' : 's'}
+          {listCount(shown)}
         </span>
         {characters.length === 0 ? null : (
           <button type="button" className="pc-btn" onClick={() => setPhotosOpen((o) => !o)} aria-expanded={photosOpen} data-testid="pc-cast-photos-open">

@@ -21,6 +21,7 @@ import { apiFetch, readSession } from '../lib/proxy';
 import { HeroActions, HeroPhoto } from './CharacterProfile';
 import { CharacterLookThumbs, type HeroLook } from './CharacterLookThumbs';
 import { ConnectedLayout } from './ConnectedPanel';
+import { EarlierReading } from './EarlierReading';
 import { NextStep } from './NextStep';
 import { hrefFor, viewOptions } from '../lib/entities';
 
@@ -79,7 +80,7 @@ export function CharacterProfileFrame({ character, profile, tab, children }: {
           <dl className="cprof__stats">
             {profile?.ageText == null ? null : <div><dt>Age</dt><dd data-testid="profile-age">{profile.ageText}</dd></div>}
             {height === null ? null : <div><dt>Height</dt><dd>{toDisplay(height, 'cm', 'length')} cm</dd></div>}
-            <div><dt>Scenes</dt><dd>{character.sceneCount}</dd></div>
+            <div><dt>Scenes</dt><dd>{character.leftBehind ? <EarlierReading /> : character.sceneCount}</dd></div>
             <div><dt>Costumes</dt><dd>{character.costumeCount}</dd></div>
             {/* Update 5, Prompt 15h: the shared day format, never a raw ISO date. */}
             <div><dt>Measured</dt><dd data-testid="profile-measured">{m === null ? '—' : `on ${formatDay(m.updatedAt)}`}</dd></div>

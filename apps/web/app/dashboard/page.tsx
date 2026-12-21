@@ -65,6 +65,7 @@ import {
   type StoryDayResponse,
 } from '../../components/DashboardPage';
 import { apiFetch, readSession } from '../../lib/proxy';
+import { countedAsCast, type Character } from '../../lib/api';
 import type { Draft } from '../../components/DraftPicker';
 import { ContinueCard } from '../../components/ContinueCard';
 import { GettingStarted, type ChecklistData } from '../../components/GettingStarted';
@@ -82,14 +83,15 @@ async function loadChecklistExtras(): Promise<Pick<ChecklistData, 'measured' | '
   const session = await readSession();
   if (session === null) return { measured: null, ratesEntered: null };
   const [roster, rates] = await Promise.all([
-    apiFetch<{ characters?: { hasMeasurements: boolean }[] }>(
+    apiFetch<{ characters?: Pick<Character, 'hasMeasurements' | 'leftBehind'>[] }>(
       session, `/v1/projects/${session.projectId}/characters`,
     ).catch(() => null),
     apiFetch<{ canEstimate?: boolean }>(
       session, `/v1/projects/${session.projectId}/rate-card`,
     ).catch(() => null),
   ]);
-  const characters = roster?.ok === true ? roster.body.characters : undefined;
+  /* The production's people (`countedAsCast`): a name only an earlier reading printed is nobody to measure now. */
+  const characters = roster?.ok === true ? roster.body.characters?.filter(countedAsCast) : undefined;
   return {
     measured: characters === undefined ? null : {
       measured: characters.filter((c) => c.hasMeasurements).length,
