@@ -22,7 +22,8 @@
  * ── WHAT IS HASHED, AND WHY NOT EVERYTHING ──
  *
  * The fields a downstream consumer stores and compares: boundaries, numbering,
- * location segmentation, time of day, pages, eighths and the speaking roster.
+ * location segmentation, time of day, pages, eighths, the speaking roster and
+ * the roster's keys.
  * NOT timings, NOT the source hash, NOT anything derived from the machine —
  * a hash that changes on a fast laptop is a hash nobody keeps green.
  */
@@ -75,7 +76,16 @@ interface Shape {
     n: string | null; slug: string; intExt: string | null; parts: string[];
     time: string | null; timeRaw: string | null; pages: [number | null, number | null];
     eighths: number | null; source: string | null; omitted: boolean; cues: string[];
+    /**
+     * Each scene character's roster key, in cue order. The printed cue above
+     * does not carry it: a change to how a name is keyed (which two cues are
+     * one person) moves no cue text, and it is stored (characters.normalized)
+     * and compared across drafts all the same.
+     */
+    keys: string[];
   }[];
+  /** The document roster's keys, in roster order. Same reason as `keys`. */
+  roster: string[];
 }
 
 async function corpusShape(): Promise<Shape[]> {
@@ -92,7 +102,7 @@ async function corpusShape(): Promise<Shape[]> {
        * ToUnicode map — and if either started parsing, that is a behaviour
        * change this hash must notice.
        */
-      out.push({ file, scenes: [] });
+      out.push({ file, scenes: [], roster: [] });
       continue;
     }
     out.push({
@@ -103,7 +113,9 @@ async function corpusShape(): Promise<Shape[]> {
         pages: [s.pageStart, s.pageEnd], eighths: s.eighths, source: s.eighthsSource,
         omitted: s.omitted,
         cues: s.characters.map((c) => `${c.cue}${c.speaking ? '' : '~'}`),
+        keys: s.characters.map((c) => c.normalized),
       })),
+      roster: parsed.characters.map((c) => c.normalized),
     });
   }
   return out;
@@ -233,8 +245,16 @@ describe('parser behaviour is pinned to its version', () => {
      * UPDATED A FIFTH TIME 2026-12-19, SAME REASON: fountain-notes joined the
      * baseline (fountain:notes). The set without it still hashed to
      * c35d1f8d…, the value this replaces, with note stripping in the tree.
+     *
+     * UPDATED 2026-12-21 FOR A CHANGE TO WHAT IS HASHED, NOT TO THE PARSER.
+     * The shape now carries every scene character's roster key and the
+     * document roster's keys (`keys`, `roster`). Before, it hashed the printed
+     * cue only, so a change to how a name is KEYED — the stored
+     * characters.normalized — could move with this hash standing still. The
+     * parser is the one that hashed to cf350777…, the value this replaces;
+     * no source file changed in the same commit.
      */
-    const RECORDED = 'cf3507770138dfafdd3a2df8f76bcda9c67eb861e4e8c7eb5e7f877a9943f40c';
+    const RECORDED = 'ddca90e378502b2950e228969d42f2b334b89cf92227f8a333237f9c6ecfe02a';
     expect(
       hash,
       `PARSER OUTPUT CHANGED.\n\n`
