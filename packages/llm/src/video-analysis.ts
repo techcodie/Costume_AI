@@ -25,8 +25,9 @@
  * the call says whether it was cut, so the page can say so.
  */
 import type { Capability, CapabilityOutcome } from './capabilities.js';
-import { completeStructured } from './structured.js';
-import type { InputImage } from './structured-types.js';
+import { completeStructured, requestTokenBudget } from './structured.js';
+import type { InputImage, StructuredCallResult } from './structured-types.js';
+import { charsForTokens, estimateRequestTokens, REQUEST_FRAME_TOKENS, type ServiceLimit } from './service-limits.js';
 
 /** Sir's analysis: Claude Sonnet 5.5, `medium`, as research answers. */
 export const VIDEO_ANALYSIS: Capability = {
@@ -67,12 +68,46 @@ const MAX_MOMENTS = 20;
 const MAX_COSTUME = 12;
 const MAX_SPEAKERS = 50;
 
-/** The transcript as the model reads it, and whether it was cut. */
-export function transcriptForModel(transcript: string): { text: string; trimmed: boolean } {
+/**
+ * The transcript as the model reads it, whether it was cut, and how much of
+ * it was read. At most `maxChars` (his 24,000 unless a request budget says
+ * fewer); a cut falls at the end of a line when one is near, so a line is not
+ * read half-said.
+ */
+export function transcriptForModel(
+  transcript: string, maxChars: number = VIDEO_TRANSCRIPT_CHARS,
+): { text: string; trimmed: boolean; readChars: number; totalChars: number } {
   const t = transcript.trim();
-  return t.length > VIDEO_TRANSCRIPT_CHARS
-    ? { text: t.slice(0, VIDEO_TRANSCRIPT_CHARS), trimmed: true }
-    : { text: t, trimmed: false };
+  const cap = Math.max(0, Math.min(maxChars, VIDEO_TRANSCRIPT_CHARS));
+  if (t.length <= cap) return { text: t, trimmed: false, readChars: t.length, totalChars: t.length };
+  const line = t.lastIndexOf('\n', cap);
+  const at = line >= cap * 0.8 ? line : cap;
+  const text = t.slice(0, at).trimEnd();
+  return { text, trimmed: true, readChars: text.length, totalChars: t.length };
+}
+
+/**
+ * ── UNDER A REQUEST BUDGET ──
+ *
+ * A free plan (service-limits.ts) takes about 7,000 tokens a request, input and
+ * reserved output together. Each run then reserves the output below — the
+ * answer and a reasoning model's thinking at low effort — and reads as much of
+ * the transcript as fits beside it, saying how much (`readChars` of
+ * `totalChars`) so the page can.
+ *
+ * NOT IN PARTS, ON PURPOSE. Splitting a long transcript and combining the
+ * answers was weighed and not built: the same plan allows 8,000 tokens a
+ * MINUTE, so a transcript that needs two requests needs two minutes, and a
+ * person is waiting on this one. Reading the first part, and saying so, is
+ * quick and honest; the whole is read where there is no budget.
+ */
+export const VIDEO_BUDGETED_OUTPUT_TOKENS = { analysis: 2_500, speakers: 1_500, scriptMin: 3_000 } as const;
+
+/** How many characters of this transcript fit one request beside these words and the output reserved. */
+export function transcriptCharsFor(transcript: string, fixedTexts: readonly string[], outputTokens: number, budget: number | null): number {
+  if (budget === null) return VIDEO_TRANSCRIPT_CHARS;
+  const room = budget - outputTokens - REQUEST_FRAME_TOKENS - estimateRequestTokens(...fixedTexts, fenced('TRANSCRIPT', '').join('\n'));
+  return Math.min(VIDEO_TRANSCRIPT_CHARS, charsForTokens(room, transcript.trim()));
 }
 
 const fenced = (name: string, body: string): string[] => [
@@ -123,8 +158,8 @@ export function videoAnalysisSchema(): Record<string, unknown> {
   };
 }
 
-export function renderVideoAnalysisUser(transcript: string): string {
-  return fenced('TRANSCRIPT', transcriptForModel(transcript).text).join('\n');
+export function renderVideoAnalysisUser(transcript: string, maxChars: number = VIDEO_TRANSCRIPT_CHARS): string {
+  return fenced('TRANSCRIPT', transcriptForModel(transcript, maxChars).text).join('\n');
 }
 
 type Check<T> = { ok: true; value: T } | { ok: false; problems: string[] };
@@ -183,18 +218,30 @@ export function checkVideoAnalysis(json: unknown): Check<VideoAnalysisResult> {
   return problems.length > 0 ? { ok: false, problems } : { ok: true, value };
 }
 
-/** What a run read, beside what it answered: the page says when a transcript was cut. */
-export interface VideoRunRead { trimmed: boolean }
+/**
+ * What a run read, beside what it answered: the page says when a transcript
+ * was cut, and how much of it was read. `readChars` and `totalChars` are 0
+ * when no transcript was sent.
+ */
+export interface VideoRunRead { trimmed: boolean; readChars: number; totalChars: number }
+
+/** The request one analysis makes: what it sends and the output it reserves. */
+export function planVideoAnalysis(transcript: string, budget: number | null): { user: string; maxOutputTokens: number; read: VideoRunRead } {
+  const maxOutputTokens = budget === null ? VIDEO_ANALYSIS.maxOutputTokens : VIDEO_BUDGETED_OUTPUT_TOKENS.analysis;
+  const maxChars = transcriptCharsFor(transcript, [VIDEO_ANALYSIS_SYSTEM, JSON.stringify(videoAnalysisSchema())], maxOutputTokens, budget);
+  const { trimmed, readChars, totalChars } = transcriptForModel(transcript, maxChars);
+  return { user: renderVideoAnalysisUser(transcript, maxChars), maxOutputTokens, read: { trimmed, readChars, totalChars } };
+}
 
 export async function runVideoAnalysis(transcript: string, signal?: AbortSignal): Promise<CapabilityOutcome<VideoAnalysisResult> & VideoRunRead> {
-  const { trimmed } = transcriptForModel(transcript);
+  const plan = planVideoAnalysis(transcript, requestTokenBudget());
   const call = await completeStructured({
-    capability: VIDEO_ANALYSIS, system: VIDEO_ANALYSIS_SYSTEM, user: renderVideoAnalysisUser(transcript),
+    capability: { ...VIDEO_ANALYSIS, maxOutputTokens: plan.maxOutputTokens }, system: VIDEO_ANALYSIS_SYSTEM, user: plan.user,
     schema: videoAnalysisSchema(), ...(signal === undefined ? {} : { signal }),
   });
-  if (call.providerError !== undefined) return { kind: 'refused', problems: [call.providerError], call, trimmed };
+  if (call.providerError !== undefined) return { kind: 'refused', problems: [call.providerError], call, ...plan.read };
   const checked = checkVideoAnalysis(call.json);
-  return checked.ok ? { kind: 'answered', value: checked.value, call, trimmed } : { kind: 'refused', problems: checked.problems, call, trimmed };
+  return checked.ok ? { kind: 'answered', value: checked.value, call, ...plan.read } : { kind: 'refused', problems: checked.problems, call, ...plan.read };
 }
 
 /* ── video.speakers ──────────────────────────────────────────────────────── */
@@ -231,8 +278,16 @@ export function videoSpeakersSchema(): Record<string, unknown> {
   };
 }
 
-export function renderVideoSpeakersUser(transcript: string): string {
-  return fenced('TRANSCRIPT', transcriptForModel(transcript).text).join('\n');
+export function renderVideoSpeakersUser(transcript: string, maxChars: number = VIDEO_TRANSCRIPT_CHARS): string {
+  return fenced('TRANSCRIPT', transcriptForModel(transcript, maxChars).text).join('\n');
+}
+
+/** The request one speaker estimate makes. */
+export function planVideoSpeakers(transcript: string, budget: number | null): { user: string; maxOutputTokens: number; read: VideoRunRead } {
+  const maxOutputTokens = budget === null ? VIDEO_SPEAKERS.maxOutputTokens : VIDEO_BUDGETED_OUTPUT_TOKENS.speakers;
+  const maxChars = transcriptCharsFor(transcript, [VIDEO_SPEAKERS_SYSTEM, JSON.stringify(videoSpeakersSchema())], maxOutputTokens, budget);
+  const { trimmed, readChars, totalChars } = transcriptForModel(transcript, maxChars);
+  return { user: renderVideoSpeakersUser(transcript, maxChars), maxOutputTokens, read: { trimmed, readChars, totalChars } };
 }
 
 /**
@@ -271,14 +326,14 @@ export function checkVideoSpeakers(json: unknown): Check<VideoSpeakersResult> {
 }
 
 export async function runVideoSpeakers(transcript: string, signal?: AbortSignal): Promise<CapabilityOutcome<VideoSpeakersResult> & VideoRunRead> {
-  const { trimmed } = transcriptForModel(transcript);
+  const plan = planVideoSpeakers(transcript, requestTokenBudget());
   const call = await completeStructured({
-    capability: VIDEO_SPEAKERS, system: VIDEO_SPEAKERS_SYSTEM, user: renderVideoSpeakersUser(transcript),
+    capability: { ...VIDEO_SPEAKERS, maxOutputTokens: plan.maxOutputTokens }, system: VIDEO_SPEAKERS_SYSTEM, user: plan.user,
     schema: videoSpeakersSchema(), ...(signal === undefined ? {} : { signal }),
   });
-  if (call.providerError !== undefined) return { kind: 'refused', problems: [call.providerError], call, trimmed };
+  if (call.providerError !== undefined) return { kind: 'refused', problems: [call.providerError], call, ...plan.read };
   const checked = checkVideoSpeakers(call.json);
-  return checked.ok ? { kind: 'answered', value: checked.value, call, trimmed } : { kind: 'refused', problems: checked.problems, call, trimmed };
+  return checked.ok ? { kind: 'answered', value: checked.value, call, ...plan.read } : { kind: 'refused', problems: checked.problems, call, ...plan.read };
 }
 
 /* ── video.script ────────────────────────────────────────────────────────── */
@@ -312,18 +367,84 @@ export function videoScriptSchema(): Record<string, unknown> {
   return { type: 'object', properties: { script: { type: 'string' } }, required: ['script'], additionalProperties: false };
 }
 
-export function renderVideoScriptUser(input: VideoScriptInput): string {
+export function renderVideoScriptUser(
+  input: VideoScriptInput, transcriptChars: number = VIDEO_TRANSCRIPT_CHARS, lengthWords: number | null = null,
+): string {
   const lines = [
     `FORMAT: ${input.format}`,
     `REMARKS: ${input.remarks === null || input.remarks.trim() === '' ? 'none' : input.remarks.replace(/\s+/g, ' ').trim()}`,
     `TASK: ${input.revise === null ? 'write a new script' : 'revise the current script, following the remarks'}`,
+    ...(lengthWords === null ? [] : [`LENGTH: at most about ${lengthWords.toLocaleString('en-GB')} words`]),
     '',
   ];
   if (input.revise !== null) lines.push(...fenced('CURRENT SCRIPT', input.revise.slice(0, VIDEO_SCRIPT_CHARS)), '');
-  if (input.transcript !== null) lines.push(...fenced('TRANSCRIPT', transcriptForModel(input.transcript).text), '');
+  if (input.transcript !== null) lines.push(...fenced('TRANSCRIPT', transcriptForModel(input.transcript, transcriptChars).text), '');
   if (input.analysis !== null) lines.push(...fenced('ANALYSIS (written earlier by a model)', JSON.stringify(input.analysis)), '');
   if (input.speakers !== null) lines.push(...fenced('SPEAKERS (a model\'s earlier estimate)', JSON.stringify(input.speakers)), '');
   return lines.join('\n').trim();
+}
+
+/** A request a capability will not send, because it cannot fit: said in words, and nothing spent. */
+export interface TooLong { message: string; requestedTokens: number; budgetTokens: number }
+
+/** Words a script may run to in `tokens` of output, after a reasoning model's thinking at low effort. */
+const wordsFor = (tokens: number): number => Math.max(200, Math.floor(((tokens - 600) * 0.7) / 100) * 100);
+
+/**
+ * THE REQUEST ONE SCRIPT MAKES, under a budget — or why it will not be sent.
+ *
+ * The output reserve comes first: a new script keeps at least
+ * {@link VIDEO_BUDGETED_OUTPUT_TOKENS}.scriptMin and is told a length that
+ * fits it; a revision reserves room for the whole script again. Then the
+ * person's choices go in whole — remarks, the current script, the analysis,
+ * the speakers — and the transcript takes what is left, cut and said to be.
+ * When the choices alone do not fit, nothing is sent and the refusal says
+ * which part to make smaller: cutting the script being revised, or quietly
+ * dropping an input somebody chose, would answer a different request.
+ */
+export function planVideoScript(
+  input: VideoScriptInput, budget: number | null,
+): { kind: 'send'; user: string; maxOutputTokens: number; read: VideoRunRead } | ({ kind: 'too_long' } & TooLong) {
+  const none: VideoRunRead = { trimmed: false, readChars: 0, totalChars: 0 };
+  const readOf = (chars: number): VideoRunRead => {
+    if (input.transcript === null) return none;
+    const { trimmed, readChars, totalChars } = transcriptForModel(input.transcript, chars);
+    return { trimmed, readChars, totalChars };
+  };
+  if (budget === null) {
+    return { kind: 'send', user: renderVideoScriptUser(input), maxOutputTokens: VIDEO_SCRIPT.maxOutputTokens, read: readOf(VIDEO_TRANSCRIPT_CHARS) };
+  }
+  const revising = input.revise === null ? 0 : estimateRequestTokens(input.revise.slice(0, VIDEO_SCRIPT_CHARS));
+  let output = Math.max(VIDEO_BUDGETED_OUTPUT_TOKENS.scriptMin, Math.ceil(revising * 1.2) + 600);
+  const words = (o: number): number | null => (input.revise === null ? wordsFor(o) : null);
+  const fixedTexts = (o: number): string[] => [VIDEO_SCRIPT_SYSTEM, JSON.stringify(videoScriptSchema()), renderVideoScriptUser({ ...input, transcript: null }, 0, words(o))];
+  const fixed = estimateRequestTokens(...fixedTexts(output)) + REQUEST_FRAME_TOKENS;
+  if (fixed + output > budget) {
+    if (input.revise !== null) {
+      const base = fixed - revising;
+      const room = Math.max(0, Math.floor((budget - base - 600) / 2.2));
+      return {
+        kind: 'too_long', requestedTokens: fixed + output, budgetTokens: budget,
+        message: `The current script is too long to revise in one request to the AI service: about ${charsForTokens(room).toLocaleString('en-GB')} characters can be revised at once, and it has ${input.revise.length.toLocaleString('en-GB')}. Nothing was sent. Revise a shorter part of it, or write a new script.`,
+      };
+    }
+    return {
+      kind: 'too_long', requestedTokens: fixed + output, budgetTokens: budget,
+      message: 'What was chosen as input is too long for one request to the AI service. Nothing was sent. Leave out the analysis or the speakers, or shorten your remarks, and try again.',
+    };
+  }
+  let transcriptChars = 0;
+  let transcriptTokens = 0;
+  if (input.transcript !== null) {
+    transcriptChars = transcriptCharsFor(input.transcript, fixedTexts(output), output, budget);
+    transcriptTokens = estimateRequestTokens(fenced('TRANSCRIPT', transcriptForModel(input.transcript, transcriptChars).text).join('\n'));
+  }
+  // A new script may use whatever the inputs left over; a revision keeps what it reserved.
+  if (input.revise === null) output = Math.max(output, budget - fixed - transcriptTokens);
+  return {
+    kind: 'send', user: renderVideoScriptUser(input, transcriptChars === 0 && input.transcript === null ? VIDEO_TRANSCRIPT_CHARS : transcriptChars, words(output)),
+    maxOutputTokens: Math.min(output, VIDEO_SCRIPT.maxOutputTokens), read: readOf(transcriptChars),
+  };
 }
 
 const MAX_SCRIPT = 60_000;
@@ -338,14 +459,30 @@ export function checkVideoScript(json: unknown): Check<{ script: string }> {
 }
 
 export async function runVideoScript(input: VideoScriptInput, signal?: AbortSignal): Promise<CapabilityOutcome<{ script: string }> & VideoRunRead> {
-  const trimmed = input.transcript !== null && transcriptForModel(input.transcript).trimmed;
+  const plan = planVideoScript(input, requestTokenBudget());
+  if (plan.kind === 'too_long') return tooLongOutcome(plan);
   const call = await completeStructured({
-    capability: VIDEO_SCRIPT, system: VIDEO_SCRIPT_SYSTEM, user: renderVideoScriptUser(input),
+    capability: { ...VIDEO_SCRIPT, maxOutputTokens: plan.maxOutputTokens }, system: VIDEO_SCRIPT_SYSTEM, user: plan.user,
     schema: videoScriptSchema(), ...(signal === undefined ? {} : { signal }),
   });
-  if (call.providerError !== undefined) return { kind: 'refused', problems: [call.providerError], call, trimmed };
+  if (call.providerError !== undefined) return { kind: 'refused', problems: [call.providerError], call, ...plan.read };
   const checked = checkVideoScript(call.json);
-  return checked.ok ? { kind: 'answered', value: checked.value, call, trimmed } : { kind: 'refused', problems: checked.problems, call, trimmed };
+  return checked.ok ? { kind: 'answered', value: checked.value, call, ...plan.read } : { kind: 'refused', problems: checked.problems, call, ...plan.read };
+}
+
+/**
+ * A request refused BEFORE it was sent, in the shape of one the service
+ * refused: a `too_large` limit with nothing spent, so a route answers it as it
+ * answers the service's own 413, with the capability's own sentence.
+ */
+function tooLongOutcome(t: TooLong): { kind: 'refused'; problems: string[]; call: StructuredCallResult } & VideoRunRead {
+  const limit: ServiceLimit = {
+    kind: 'too_large', retryAfterSeconds: null, limitTokens: t.budgetTokens, requestedTokens: t.requestedTokens, notSent: true, free: false,
+  };
+  return {
+    kind: 'refused', problems: [t.message], trimmed: false, readChars: 0, totalChars: 0,
+    call: { json: null, inputTokens: 0, outputTokens: 0, costUsd: 0, model: '', provider: 'compat', providerError: t.message, limit },
+  };
 }
 
 /* ── video.garments ──────────────────────────────────────────────────────── */
@@ -493,19 +630,90 @@ export function checkVideoGarments(json: unknown, labels: readonly string[]): Ch
   return problems.length > 0 ? { ok: false, problems } : { ok: true, value: { frames } };
 }
 
-/** Ask a model that reads pictures what is worn in these frames (at most {@link MAX_GARMENT_FRAMES}). */
-export async function runVideoGarments(frames: readonly VideoFrameInput[], signal?: AbortSignal): Promise<CapabilityOutcome<VideoGarmentsResult>> {
+/**
+ * ── FRAMES IN GROUPS, UNDER A REQUEST BUDGET ──
+ *
+ * Pictures are the dear part of a request. Measured on 22 Dec: one 1280×720
+ * frame (the most a kept frame is, VaScript's capture) with this prompt came
+ * to 968 input tokens on the compatible service's vision model, so about 720
+ * for the picture. Eight in one request — the most a person can send — would
+ * be past a free plan's 8,000 a request before a word was written.
+ *
+ * So frames go in groups that fit, at {@link FRAME_TOKENS_ESTIMATE} each (the
+ * measurement, rounded well up for a taller frame), and the answers are put
+ * together by label. That is exact rather than a summary: each frame's
+ * garments are about that frame alone, so asking about it beside three others
+ * or beside seven is the same question. The whole answer is still shown or
+ * not at all; a later group waits out the service's minute for a little
+ * longer than a single request would, because the first group is already
+ * spent.
+ */
+export const FRAME_TOKENS_ESTIMATE = 1_000;
+const GARMENT_OUTPUT_PER_FRAME = 200;
+const GARMENT_OUTPUT_BASE = 400;
+
+/** How many frames go in one request under this budget (at least one, at most {@link MAX_GARMENT_FRAMES}). */
+export function framesPerRequest(budget: number | null): number {
+  if (budget === null) return MAX_GARMENT_FRAMES;
+  const labels = Array.from({ length: MAX_GARMENT_FRAMES }, (_, i) => `F${i + 1}`);
+  const words = renderVideoGarmentsUser(labels.map((label) => ({ label, atMs: 0 })))
+    + labels.map((l) => `Picture ${l}:`).join('');
+  const fixed = estimateRequestTokens(VIDEO_GARMENTS_SYSTEM, JSON.stringify(videoGarmentsSchema(labels)), words)
+    + REQUEST_FRAME_TOKENS + GARMENT_OUTPUT_BASE;
+  return Math.max(1, Math.min(MAX_GARMENT_FRAMES, Math.floor((budget - fixed) / (FRAME_TOKENS_ESTIMATE + GARMENT_OUTPUT_PER_FRAME))));
+}
+
+/** One structured call standing for several: tokens and cost summed (an unknown cost makes the sum unknown). */
+export function combineCalls(calls: readonly StructuredCallResult[]): StructuredCallResult {
+  const first = calls[0];
+  if (first === undefined) throw new Error('combineCalls needs at least one call');
+  const last = calls[calls.length - 1] ?? first;
+  return {
+    json: null,
+    inputTokens: calls.reduce((n, c) => n + c.inputTokens, 0),
+    outputTokens: calls.reduce((n, c) => n + c.outputTokens, 0),
+    costUsd: calls.reduce<number | null>((n, c) => (n === null || c.costUsd === null ? null : n + c.costUsd), 0),
+    model: first.model,
+    provider: first.provider,
+    ...(last.providerError === undefined ? {} : { providerError: last.providerError }),
+    ...(last.limit === undefined ? {} : { limit: last.limit }),
+  };
+}
+
+/** Ask a model that reads pictures what is worn in these frames (at most {@link MAX_GARMENT_FRAMES}), in groups that fit. */
+export async function runVideoGarments(
+  frames: readonly VideoFrameInput[], signal?: AbortSignal,
+): Promise<CapabilityOutcome<VideoGarmentsResult> & { requests: number }> {
   if (frames.length === 0 || frames.length > MAX_GARMENT_FRAMES) {
     throw new Error(`runVideoGarments takes 1 to ${MAX_GARMENT_FRAMES} frames; it was given ${frames.length}`);
   }
-  const labels = frames.map((f) => f.label);
-  const call = await completeStructured({
-    capability: VIDEO_GARMENTS, system: VIDEO_GARMENTS_SYSTEM, user: renderVideoGarmentsUser(frames),
-    schema: videoGarmentsSchema(labels),
-    images: frames.map(({ label, mediaType, base64 }) => ({ label, mediaType, base64 })),
-    ...(signal === undefined ? {} : { signal }),
-  });
-  if (call.providerError !== undefined) return { kind: 'refused', problems: [call.providerError], call };
-  const checked = checkVideoGarments(call.json, labels);
-  return checked.ok ? { kind: 'answered', value: checked.value, call } : { kind: 'refused', problems: checked.problems, call };
+  const budget = requestTokenBudget();
+  const per = framesPerRequest(budget);
+  const groups: VideoFrameInput[][] = [];
+  for (let i = 0; i < frames.length; i += per) groups.push(frames.slice(i, i + per));
+  const calls: StructuredCallResult[] = [];
+  const answered: VideoGarmentsResult['frames'] = [];
+  for (const [g, group] of groups.entries()) {
+    const labels = group.map((f) => f.label);
+    const call = await completeStructured({
+      capability: budget === null
+        ? VIDEO_GARMENTS
+        : { ...VIDEO_GARMENTS, maxOutputTokens: GARMENT_OUTPUT_BASE + GARMENT_OUTPUT_PER_FRAME * group.length },
+      system: VIDEO_GARMENTS_SYSTEM, user: renderVideoGarmentsUser(group),
+      schema: videoGarmentsSchema(labels),
+      images: group.map(({ label, mediaType, base64 }) => ({ label, mediaType, base64 })),
+      ...(signal === undefined ? {} : { signal }),
+      ...(g === 0 ? {} : { patience: { waits: 1, maxWaitSeconds: 45 } }),
+    });
+    calls.push(call);
+    if (call.providerError !== undefined) return { kind: 'refused', problems: [call.providerError], call: combineCalls(calls), requests: calls.length };
+    const checked = checkVideoGarments(call.json, labels);
+    if (!checked.ok) return { kind: 'refused', problems: checked.problems, call: combineCalls(calls), requests: calls.length };
+    answered.push(...checked.value.frames);
+  }
+  // In the order the frames were given, whatever order each answer listed them in.
+  const byLabel = new Map(answered.map((f) => [f.label, f]));
+  const value: VideoGarmentsResult = { frames: frames.flatMap((f) => { const a = byLabel.get(f.label); return a === undefined ? [] : [a]; }) };
+  const call = calls.length === 1 && calls[0] !== undefined ? calls[0] : combineCalls(calls);
+  return { kind: 'answered', value, call, requests: calls.length };
 }

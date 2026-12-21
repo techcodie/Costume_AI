@@ -17,8 +17,9 @@
  * and counts are enforced here instead, after the answer arrives.
  */
 import type { Effort } from './providers/anthropic.js';
-import { completeStructured } from './structured.js';
+import { completeStructured, requestTokenBudget } from './structured.js';
 import type { StructuredCallResult } from './structured-types.js';
+import { charsForTokens, estimateRequestTokens, REQUEST_FRAME_TOKENS } from './service-limits.js';
 
 export interface Capability {
   /** The name the pack and the build log use. */
@@ -125,15 +126,54 @@ export function researchAnswerSchema(labels: readonly string[]): Record<string, 
   };
 }
 
-export function renderResearchQuestion(question: string, sources: readonly ResearchSourceInput[]): string {
+/**
+ * The question and its sources as the model reads them. Each source's text is
+ * cut at `sourceChars` — one figure for all, or one per source in order
+ * (default {@link RESEARCH_SOURCE_CHARS}) — with "…" where it was cut.
+ */
+export function renderResearchQuestion(
+  question: string, sources: readonly ResearchSourceInput[], sourceChars: number | readonly number[] = RESEARCH_SOURCE_CHARS,
+): string {
   const lines = [`Question: ${question.trim()}`, '', 'Sources:'];
-  for (const s of sources) {
+  for (const [i, s] of sources.entries()) {
     const text = s.text.replace(/\s+/g, ' ').trim();
+    const keep = typeof sourceChars === 'number' ? sourceChars : sourceChars[i] ?? RESEARCH_SOURCE_CHARS;
     lines.push(`[${s.label}] ${s.kind} — ${s.title.replace(/\s+/g, ' ').trim()}`);
-    lines.push(text.length > RESEARCH_SOURCE_CHARS ? `${text.slice(0, RESEARCH_SOURCE_CHARS)}…` : text);
+    lines.push(text.length > keep ? `${text.slice(0, keep)}…` : text);
     lines.push('');
   }
   return lines.join('\n').trim();
+}
+
+/**
+ * UNDER A REQUEST BUDGET (a free plan: service-limits.ts) the answer reserves
+ * this much output — five short paragraphs, and a reasoning model's thinking
+ * at low effort — instead of the 8,000 Anthropic is given.
+ */
+export const RESEARCH_BUDGETED_OUTPUT_TOKENS = 2_000;
+
+/**
+ * WHAT ONE RESEARCH REQUEST SENDS, sized to the budget: the output it
+ * reserves, and how much of each source fits beside it. Every source chosen is
+ * still sent — each is cut shorter, evenly, rather than some left out — so the
+ * citations the page offers are all ones the model read.
+ */
+export function planResearchRequest(
+  question: string, sources: readonly ResearchSourceInput[], budget: number | null,
+): { user: string; maxOutputTokens: number; sourceChars: number[] } {
+  if (budget === null) {
+    return {
+      user: renderResearchQuestion(question, sources), maxOutputTokens: RESEARCH_ANSWER.maxOutputTokens,
+      sourceChars: sources.map(() => RESEARCH_SOURCE_CHARS),
+    };
+  }
+  const labels = sources.map((s) => s.label);
+  const fixed = estimateRequestTokens(RESEARCH_ANSWER_SYSTEM, JSON.stringify(researchAnswerSchema(labels)), renderResearchQuestion(question, sources, 0))
+    + REQUEST_FRAME_TOKENS + RESEARCH_BUDGETED_OUTPUT_TOKENS;
+  const perSourceTokens = sources.length === 0 ? 0 : Math.max(0, Math.floor((budget - fixed) / sources.length));
+  // Each source's own cut: as much of ITS text as fits its share, however that text is written.
+  const sourceChars = sources.map((s) => Math.min(RESEARCH_SOURCE_CHARS, charsForTokens(perSourceTokens, s.text.replace(/\s+/g, ' ').trim())));
+  return { user: renderResearchQuestion(question, sources, sourceChars), maxOutputTokens: RESEARCH_BUDGETED_OUTPUT_TOKENS, sourceChars };
 }
 
 /**
@@ -172,10 +212,11 @@ export function checkResearchAnswer(json: unknown, labels: readonly string[]): {
 /** Ask the active text model (claude-sonnet-5-5 on Anthropic) to answer from these sources (at most 12, labelled S1…). */
 export async function runResearchAnswer(question: string, sources: readonly ResearchSourceInput[], signal?: AbortSignal): Promise<CapabilityOutcome<ResearchAnswer>> {
   const labels = sources.map((s) => s.label);
+  const plan = planResearchRequest(question, sources, requestTokenBudget());
   const call = await completeStructured({
-    capability: RESEARCH_ANSWER,
+    capability: { ...RESEARCH_ANSWER, maxOutputTokens: plan.maxOutputTokens },
     system: RESEARCH_ANSWER_SYSTEM,
-    user: renderResearchQuestion(question, sources),
+    user: plan.user,
     schema: researchAnswerSchema(labels),
     ...(signal === undefined ? {} : { signal }),
   });

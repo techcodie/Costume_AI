@@ -21,7 +21,7 @@ import { completeJson } from '../src/providers/openai.js';
 import { ProviderUnavailableError, defaultProviderName } from '../src/provider.js';
 import { throttlesSoFar } from '../src/pacing.js';
 import { askReplySchema, researchAnswerSchema, runAskReply, runResearchAnswer, type AskGuide } from '../src/capabilities.js';
-import { runVideoAnalysis, runVideoGarments, videoGarmentsSchema } from '../src/video-analysis.js';
+import { framesPerRequest, runVideoAnalysis, runVideoGarments, videoGarmentsSchema } from '../src/video-analysis.js';
 import { structuredModelFor, structuredProviderFor } from '../src/structured.js';
 import { RESEARCH_ANSWER } from '../src/capabilities.js';
 import { resetServiceLimits, type ServiceLimit } from '../src/service-limits.js';
@@ -442,6 +442,29 @@ describe("the service's own limits (a free plan: 8,000 tokens a minute, 100 requ
       expect(result.data[0]?.ok).toBe(false);
       expect(result.data[0]?.ok === false ? result.data[0].errors[0] : '').toMatch(/^This is too long for the AI service to read in one request \(it takes about 7,000 tokens a request; this was about [\d,]+\)\. Nothing was spent\./);
     });
+  });
+
+  it('video garments: eight frames go in groups that fit, and come back as one answer in the order given', async () => {
+    process.env['LLM_VISION_MODEL'] = 'gemini-2.5-flash';
+    const frames = Array.from({ length: 8 }, (_, i) => ({ label: `F${i + 1}`, atMs: i * 10_000, mediaType: 'image/jpeg' as const, base64: 'AAAA' }));
+    const per = framesPerRequest(7_000);
+    const groups = Math.ceil(8 / per);
+    for (let g = 0; g < groups; g += 1) {
+      const labels = frames.slice(g * per, (g + 1) * per).map((f) => f.label).reverse();
+      replies.push(chat({ frames: labels.map((label) => ({ label, garments: [] })) }, { model: 'gemini-2.5-flash' }));
+    }
+    const outcome = await runVideoGarments(frames);
+    expect(groups).toBeGreaterThanOrEqual(2);
+    expect(seen).toHaveLength(groups);
+    expect(outcome.requests).toBe(groups);
+    expect(outcome.kind).toBe('answered');
+    if (outcome.kind !== 'answered') return;
+    expect(outcome.value.frames.map((f) => f.label)).toEqual(frames.map((f) => f.label));
+    expect(outcome.call.inputTokens).toBe(1_000 * groups);
+    for (const s of seen) {
+      const parts = (s.body as { messages: { content: { type: string }[] }[] }).messages[1]?.content ?? [];
+      expect(parts.filter((p) => p.type === 'image_url').length).toBeLessThanOrEqual(per);
+    }
   });
 });
 

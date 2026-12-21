@@ -31,6 +31,7 @@
  */
 
 import { GARMENT_COMPLEXITY, GARMENT_SOURCING } from './schema.js';
+import { charsForTokens, estimateRequestTokens, REQUEST_FRAME_TOKENS } from './service-limits.js';
 
 /**
  * WHERE A GARMENT SITS IN AN OUTFIT. Closed, and `unspecified` is a member.
@@ -366,11 +367,12 @@ export interface LookInput {
   scenes: { slug: string; body: string }[];
 }
 
-export function renderLook(input: LookInput): { text: string; truncatedChars: number } {
+export function renderLook(input: LookInput, sceneCharCap: number = LOOK_SCENE_CHAR_CAP): { text: string; truncatedChars: number } {
   let truncated = 0;
+  const cap = Math.max(0, Math.min(LOOK_SCENE_CHAR_CAP, sceneCharCap));
   const parts = input.scenes.map((s) => {
-    const body = s.body.length > LOOK_SCENE_CHAR_CAP
-      ? (truncated += s.body.length - LOOK_SCENE_CHAR_CAP, `${s.body.slice(0, LOOK_SCENE_CHAR_CAP)}\n[…]`)
+    const body = s.body.length > cap
+      ? (truncated += s.body.length - cap, `${s.body.slice(0, cap)}\n[…]`)
       : s.body;
     return `${s.slug}\n${body}`;
   });
@@ -378,6 +380,32 @@ export function renderLook(input: LookInput): { text: string; truncatedChars: nu
     text: `CHARACTER: ${input.character}\nSCENES: ${input.scenes.length}\n\n${parts.join('\n\n---\n\n')}`,
     truncatedChars: truncated,
   };
+}
+
+/** A look's output reserve: one outfit is small, and the same for a 3-scene span as a 30-scene one. */
+export const LOOK_OUTPUT_TOKENS = 700;
+
+/**
+ * THE SPAN, SIZED TO A REQUEST BUDGET (a free plan: service-limits.ts).
+ *
+ * The span's scenes share what the budget leaves after the prompt, the schema
+ * and the output: each scene is cut to the same, smaller cap, so a 30-scene
+ * span is read across all thirty rather than as its first few in full. What
+ * is cut is counted in `truncatedChars`, which every look already stores and
+ * reports — the same counter the 3,000-character cap has always fed.
+ */
+export function renderLookWithin(input: LookInput, budget: number | null): { text: string; truncatedChars: number; sceneCharCap: number } {
+  if (budget === null) return { ...renderLook(input), sceneCharCap: LOOK_SCENE_CHAR_CAP };
+  const room = budget - LOOK_OUTPUT_TOKENS - REQUEST_FRAME_TOKENS
+    - estimateRequestTokens(LOOK_SYSTEM_PROMPT, JSON.stringify(LOOK_JSON_SCHEMA));
+  const n = Math.max(1, input.scenes.length);
+  let cap = Math.min(LOOK_SCENE_CHAR_CAP, Math.floor(charsForTokens(room) / n));
+  for (;;) {
+    const rendered = renderLook(input, cap);
+    const used = estimateRequestTokens(rendered.text);
+    if (used <= room || cap === 0) return { ...rendered, sceneCharCap: cap };
+    cap = Math.max(0, Math.min(cap - 1, Math.floor((cap * room) / used)));
+  }
 }
 
 /**
