@@ -131,6 +131,22 @@ export interface BodySimulatorProps {
    */
   reference: Partial<Record<WarpRegion, number>> | null;
   onCaptureReference?: (snapshot: Partial<Record<WarpRegion, number>>) => void;
+  /**
+   * THE STAND-IN PHOTOGRAPH, when `imageUrl` is one (lib/stand-ins.ts): its
+   * own bands, measured off the picture, stand where the mannequin's default
+   * bands would — a curvy figure's waist is not where the mannequin's is — and
+   * its name says which figure it is and that it is not the actor. Absent:
+   * the mannequin.
+   */
+  standIn?: {
+    name: string;
+    bands: Partial<Record<WarpRegion, { y: number; halfWidth: number }>>;
+    /** Why this figure, in lib/stand-ins.ts's words (STAND_IN_WHY). */
+    why: string;
+  };
+  /** The caller's control for which stand-in to show, under the stand-in's
+   * note — with or without a photograph stand-in. Never shown over the actor. */
+  standInChooser?: React.ReactNode;
   /** The save indicator, RENDERED BY THE CALLER. The editor already owns a
    * `SaveDot` and the save state behind it; asking for the element rather than
    * the state means this file does not grow a second copy of either. */
@@ -182,7 +198,7 @@ function token(name: string, fallback: string): string {
 
 export function ActorBodySimulator({
   imageUrl, onImageFailed, isPhotograph, view = 'front', poms, sizeLabel, unit, readOnly, saveIndicator,
-  reference, onCaptureReference, projection, onProjection, onSaveProjection,
+  reference, onCaptureReference, projection, onProjection, onSaveProjection, standIn, standInChooser,
 }: BodySimulatorProps): React.ReactElement {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -212,7 +228,8 @@ export function ActorBodySimulator({
       const entry = body[region];
       if (entry === undefined) continue;
       const pom = pomById.get(entry.firstPomId);
-      const fallback = DEFAULT_BANDS[region];
+      /* The stand-in photograph's own measured band, else the mannequin's. */
+      const fallback = standIn?.bands[region] ?? DEFAULT_BANDS[region];
       let y = fallback.y;
       let halfWidth = fallback.halfWidth;
       let placed = false;
@@ -235,7 +252,7 @@ export function ActorBodySimulator({
       });
     }
     return out;
-  }, [body, pomById, view, projection]);
+  }, [body, pomById, view, projection, standIn]);
 
   /**
    * Captured ONCE, from the measurements as they stood the first time this
@@ -635,13 +652,24 @@ export function ActorBodySimulator({
         <div className="bodyphoto__side">
           <div className="bodyphoto__section">
             <h4 className="bodyphoto__eyebrow">Actor photo</h4>
-            {stand ? (
-              <p className="bodyphoto__note" data-testid="body-sim-standin">
+            {stand && standIn !== undefined ? (
+              <div className="bodyphoto__note bodyphoto__note--photo" data-testid="body-sim-standin" data-stand-in="photo">
+                <p>
+                  <strong>{STAND_IN_TITLE[view]}</strong> Showing a stand-in photograph, the{' '}
+                  <span data-testid="body-sim-standin-name">{standIn.name}</span>
+                  {` — ${standIn.why},`} not
+                  this person. Upload a full-body {FACING[view]} actor
+                  reference on the Photo tab to fit the actor.
+                </p>
+              </div>
+            ) : stand ? (
+              <p className="bodyphoto__note" data-testid="body-sim-standin" data-stand-in="mannequin">
                 <strong>{STAND_IN_TITLE[view]}</strong> Showing the stand-in mannequin — the
                 engine&rsquo;s standard body, not this person — at default proportions. Upload a
                 full-body {FACING[view]} actor reference on the Photo tab to begin.
               </p>
             ) : null}
+            {stand ? standInChooser : null}
           </div>
 
           <div className="bodyphoto__stage" ref={stageRef} data-testid="body-sim-stage">
@@ -663,6 +691,7 @@ export function ActorBodySimulator({
                   className="bodyphoto__canvas"
                   data-testid="body-sim-canvas"
                   data-mode={mode}
+                  data-image-src={imageUrl ?? ''}
                   data-warp={JSON.stringify(probe)}
                 />
                 <canvas

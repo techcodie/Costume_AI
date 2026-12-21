@@ -11,8 +11,10 @@
  *   - the workspace still opens on Photo, whose empty box now says what to do
  *     and shows the body these numbers describe, with a way to Fitting;
  *   - every tab says what it is for, in one line;
- *   - with no photograph, Body stands on the neutral mannequin, labelled as
- *     the engine's standard body and not this person.
+ *   - with no photograph, Body stands on the stand-in photograph closest to
+ *     her measurements (lib/stand-ins.ts), named as a stand-in and not this
+ *     person. A specification with no body kind keeps the neutral mannequin:
+ *     stand-in-photos.spec.ts.
  */
 import postgres from 'postgres';
 import { expect, test, type Page } from '@playwright/test';
@@ -134,16 +136,17 @@ test.describe('the fitting workspace, from the Body view', () => {
     await expect(page.getByTestId('actor-workspace')).toHaveAttribute('data-mode', 'simulation');
   });
 
-  test('with no photograph, Body stands on the neutral mannequin and says whose body it is not', async ({ page, context }) => {
+  test('with no photograph, Body stands on the closest stand-in photograph and says whose body it is not', async ({ page, context }) => {
     const org = await seedOrg('body-fitting-standin');
     await useSession(context, org);
     const id = await seedCharacter(org, 'Vesna');
     await openFittingFromBody(page, id);
     await page.waitForURL(/\/measurements\/specs\/[0-9a-f-]+$/);
     await page.getByTestId('actor-mode-points').click();
+    /* Her 88 / 68 / 94 are nearest the regular woman's figure (closestStandIn). */
     await expect(page.getByTestId('body-point-frame').locator('img'))
-      .toHaveAttribute('src', '/actor-references/stand-in-mannequin.svg');
+      .toHaveAttribute('src', '/stand-ins/woman-regular-front.webp');
     await expect(page.getByTestId('body-standin-label'))
-      .toHaveText('Stand-in mannequin — the engine’s standard body, not this person.');
+      .toHaveText('Woman · Regular stand-in — the figure closest to these measurements, not this person.');
   });
 });

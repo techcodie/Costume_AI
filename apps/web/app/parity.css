@@ -2821,6 +2821,30 @@ html[data-nav='rail'] .plan-chip { display: none; }
 .bodyv__view + .bodyv__view { border-left: 1px solid var(--rule); }
 .bodyv__view.is-on { background: var(--accent); color: var(--on-accent); }
 .bodyv__view:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Front · Side · Back and Photo · Drawing on one row, wrapping on a phone. */
+.bodyv__switches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* The stand-in photograph (components/body/StandInPhoto.tsx): the picture's middle
+   600 of 900 in a 1:2 box, the tapes drawn over it, and each reading in a column
+   beside it at its tape's height, so no reading covers the body. */
+.bodyv__photo { margin: 0; display: grid; gap: 6px; align-self: center; width: 100%; max-width: 340px; }
+.bodyv__photo-frame { display: grid; grid-template-columns: minmax(0, 1fr) 104px; }
+.bodyv__photo-pic {
+  position: relative; aspect-ratio: 1 / 2; overflow: hidden; border-radius: var(--radius);
+  background: var(--surface); border: 1px solid var(--rule-soft);
+}
+.bodyv__photo-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; user-select: none; }
+.bodyv__photo-tapes { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.bodyv__tape-line { stroke: var(--accent); stroke-width: 6; stroke-linecap: round; opacity: .9; }
+.bodyv__tape-lead { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 6; opacity: .55; }
+.bodyv__tape-end { fill: var(--surface); stroke: var(--accent); stroke-width: 4; }
+.bodyv__photo-reads { position: relative; }
+.bodyv__tape-label {
+  position: absolute; left: 6px; transform: translateY(-50%);
+  font-size: 10px; line-height: 1; padding: 3px 7px; border-radius: 999px; white-space: nowrap;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--rule-soft);
+  font-variant-numeric: tabular-nums; box-shadow: 0 1px 2px rgb(0 0 0 / .10);
+}
+.bodyv__photo-cap { font-size: var(--size-meta); color: var(--ink-tertiary); line-height: 1.45; }
 .bodyv__build { margin: 0; font-size: var(--size-meta); color: var(--ink-secondary); }
 .bodyv__change { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .bodyv__builds { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -2842,7 +2866,9 @@ html[data-nav='rail'] .plan-chip { display: none; }
 .bodyv__panel { display: flex; flex-direction: column; gap: 6px; color: var(--ink-secondary); font-size: var(--size-meta); }
 .bodyv__numbers { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .bodyv__rows { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
-.bodyv__row { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 6px; align-items: baseline; font-size: var(--size-meta); }
+/* The label keeps 7em: with `minmax(0, 1fr)` a long value ("Not measured — drawn from the build (34 cm)") took
+   the whole row and the label ran under it ("NeckNot measured"). The value wraps in what is left. */
+.bodyv__row { display: grid; grid-template-columns: 14px minmax(7em, 1fr) minmax(0, auto); gap: 6px; align-items: baseline; font-size: var(--size-meta); }
 .bodyv__row-marker { color: var(--accent); font-family: var(--font-mono); }
 .bodyv__row-label { color: var(--ink-secondary); }
 .bodyv__row-value { font-family: var(--font-mono); color: var(--ink); text-align: right; overflow-wrap: anywhere; }
