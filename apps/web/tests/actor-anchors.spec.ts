@@ -198,10 +198,14 @@ test.describe('actor anchors persist and project', () => {
     await newSpec(page, 'No reference');
     // Update 5, Prompt 14d: the empty box's sentence is the pack's own.
     await expect(page.getByTestId('actor-empty')).toContainText('No front photo yet — upload one to mark measurements on it.');
-    // Nothing to mark on, so the tools that need a photograph are unavailable
-    // rather than clickable and inert.
-    await expect(page.getByTestId('actor-tool-measure')).toBeDisabled();
-    await expect(page.getByTestId('actor-tool-calibrate')).toBeDisabled();
+    // Nothing to mark on, so the tools that need a photograph are not offered
+    // at all (22 Dec: they used to be shown disabled, one more toolbar row
+    // with nothing to do). They appear with the upload.
+    await expect(page.getByTestId('actor-tool-measure')).toHaveCount(0);
+    await expect(page.getByTestId('actor-tool-calibrate')).toHaveCount(0);
+    await uploadReference(page, 'front');
+    await expect(page.getByTestId('actor-tool-measure')).toBeEnabled();
+    await expect(page.getByTestId('actor-tool-calibrate')).toBeEnabled();
   });
 
   test('an uncalibrated view accepts marks and says they measure nothing yet', async ({ page }) => {

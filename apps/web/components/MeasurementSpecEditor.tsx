@@ -2111,6 +2111,13 @@ export function MeasurementSpecEditor({
             name: standInName(standIn.figure),
             why: STAND_IN_WHY[standIn.basis],
           } })}
+          /* The empty Photo tab's subject until the actor's photograph is
+             uploaded: the same figure, and the same choice of body, as Live Body. */
+          standInFigure={standIn}
+          {...(locked || spec.simulationBodyKind === 'kid' ? {} : { onChooseBodyKind: (k: 'woman' | 'man') => {
+            setSpec((c) => ({ ...c, simulationBodyKind: k }));
+            saveHeaderNow({ simulationBodyKind: k });
+          } })}
           /* The SAME live measurements the croquis and the projection read,
              and the SAME write path the table uses. The numeric body panel
              holds no copy of a value that is stored elsewhere — one POM, one
