@@ -18,7 +18,7 @@
  * app can use it through the `./speech` subpath export.
  */
 import { parseCue } from './characters.js';
-import { normalizeName } from './text-utils.js';
+import { normalizeCharacterName } from './text-utils.js';
 
 /**
  * The fields attribution reads. A stored body element and a ClassifiedLine
@@ -55,7 +55,7 @@ export function cueName(cueText: string): string {
  * `CAPT. VIKTORIA (V.O.) (CONT'D)` -> `CAPT VIKTORIA`. Extensions are not part
  * of a name: `(V.O.)`, `(O.S.)` and `(CONT'D)` are printed after a cue and say
  * how the line is heard, not who speaks it. This is `parseCue` then
- * `normalizeName` — exactly the key `extractCharacters` and the project roster
+ * `normalizeCharacterName` — exactly the key `extractCharacters` and the project roster
  * use — so a cue matches its character however it was spelled on the page.
  *
  * Null when nothing is left once the extensions are removed, which is also
@@ -64,7 +64,7 @@ export function cueName(cueText: string): string {
 export function cueIdentity(cueText: string): string | null {
   const { cue } = parseCue(cueText);
   if (!cue) return null;
-  const normalized = normalizeName(cue);
+  const normalized = normalizeCharacterName(cue);
   return normalized === '' ? null : normalized;
 }
 

@@ -273,6 +273,30 @@ const DEC19_MUTATIONS: Mutation[] = [
     label: 'profiling gate: a custom candidate in the PLACE - TIME form is not counted against intext',
     expectation: 'a custom-style script that types INT. on one recurring place loses its style to two INT. lines and becomes one scene',
   },
+  // Added 2026-12-19 for invented scenes; guarded by text-continued-numbered.
+  {
+    id: 'cleanup:numbered-continued',
+    label: 'furniture: a CONTINUED: page head carrying its scene number in the margins (41  CONTINUED:  41)',
+    expectation: 'every continued page of an inserted scene, or of a short excerpt, becomes a second scene located at CONTINUED:',
+  },
+  // Added 2026-12-19 for invented scenes; guarded by fountain-notes.
+  {
+    id: 'fountain:notes',
+    label: 'fountain: a [[note]], inline or over several lines, is never printed',
+    expectation: 'a slugline inside a multi-line note becomes a scene, and a cue inside it a speaker',
+  },
+  // Added 2026-12-19 for Indic cues; guarded by text-combining-mark-names.
+  {
+    id: 'roster:keep-marks',
+    label: 'roster key: a character name keeps its combining marks and is NFC',
+    expectation: 'two people whose names differ only in a vowel sign become one cast member, and a scene loses a speaker',
+  },
+  // Added 2026-12-21 after review of roster:keep-marks; guarded by text-joiner-names.
+  {
+    id: 'roster:drop-joiners',
+    label: 'roster key: ZWNJ and ZWJ (U+200C, U+200D) are deleted from a character name',
+    expectation: 'one person whose name is typed with a joiner in one cue and without it in another becomes two cast members',
+  },
 ];
 
 const GATE_MUTATIONS: Mutation[] = [

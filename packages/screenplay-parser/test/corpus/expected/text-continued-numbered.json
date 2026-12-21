@@ -1,0 +1,56 @@
+{
+  "notes": "A four-page shooting-script excerpt, locked numbers in both margins, three scenes: 47, the inserted 47A, and 48. Written 2026-12-19 for cleanup:numbered-continued. THE TRAP: every page after the first opens with a shooting script's scene-continued head carrying the scene's number in both margins: '47A   CONTINUED:   47A' on page 2, '47A   CONTINUED: (2)   47A' on page 3 (the second continuation of the same scene), '48   CONTINUED:   48' on page 4. Each has the exact shape of a numbered heading, so read as one it is a second scene 47A (or 48) located at 'CONTINUED:', and the speeches under it leave the scene they belong to: the parser reported 6 scenes instead of 3. The repetition rule cannot help: it masks digits but not the scene letter and not the count, so the three heads are three different keys seen once each. All three heads, and the three '(CONTINUED)' footers, are page furniture, and none of them may reach a scene body. Casts by hand from the source: 47 VESNA, ALEXEI; 47A ALEXEI, DRAGUTIN MILOSAVLJEVIC (both on page 2, DRAGUTIN again on page 3); 48 DRAGUTIN MILOSAVLJEVIC on page 3, VESNA on page 4. Pages are form feeds, so the ranges are physical pages: 47 is 1-1, 47A runs 1-3, 48 runs 3-4. Invented, in the corpus vocabulary. EIGHTHS: not covered.",
+  "sourceFormat": "text",
+  "expectedStyle": "numbered",
+  "pageCount": 4,
+  "scenes": [
+    {
+      "displayNumber": "47",
+      "slug": "INT. SIGNAL HUT - NIGHT",
+      "intExt": "INT",
+      "location": "SIGNAL HUT",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "pageStart": 1,
+      "pageEnd": 1,
+      "characters": [
+        "VESNA",
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": "47A",
+      "slug": "EXT. SIGNAL HUT - RAIL YARD - NIGHT",
+      "intExt": "EXT",
+      "location": "SIGNAL HUT",
+      "subLocation": "RAIL YARD",
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "pageStart": 1,
+      "pageEnd": 3,
+      "characters": [
+        "ALEXEI",
+        "DRAGUTIN MILOSAVLJEVIC"
+      ]
+    },
+    {
+      "displayNumber": "48",
+      "slug": "INT. TELEGRAPH OFFICE - DAWN",
+      "intExt": "INT",
+      "location": "TELEGRAPH OFFICE",
+      "subLocation": null,
+      "timeOfDay": "DAWN",
+      "omitted": false,
+      "pageStart": 3,
+      "pageEnd": 4,
+      "characters": [
+        "DRAGUTIN MILOSAVLJEVIC",
+        "VESNA"
+      ]
+    }
+  ],
+  "mustNotAppearInBody": [
+    "CONTINUED"
+  ]
+}

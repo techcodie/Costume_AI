@@ -22,7 +22,8 @@
  * ── WHAT IS HASHED, AND WHY NOT EVERYTHING ──
  *
  * The fields a downstream consumer stores and compares: boundaries, numbering,
- * location segmentation, time of day, pages, eighths and the speaking roster.
+ * location segmentation, time of day, pages, eighths, the speaking roster and
+ * the roster's keys.
  * NOT timings, NOT the source hash, NOT anything derived from the machine —
  * a hash that changes on a fast laptop is a hash nobody keeps green.
  */
@@ -75,7 +76,16 @@ interface Shape {
     n: string | null; slug: string; intExt: string | null; parts: string[];
     time: string | null; timeRaw: string | null; pages: [number | null, number | null];
     eighths: number | null; source: string | null; omitted: boolean; cues: string[];
+    /**
+     * Each scene character's roster key, in cue order. The printed cue above
+     * does not carry it: a change to how a name is keyed (which two cues are
+     * one person) moves no cue text, and it is stored (characters.normalized)
+     * and compared across drafts all the same.
+     */
+    keys: string[];
   }[];
+  /** The document roster's keys, in roster order. Same reason as `keys`. */
+  roster: string[];
 }
 
 async function corpusShape(): Promise<Shape[]> {
@@ -92,7 +102,7 @@ async function corpusShape(): Promise<Shape[]> {
        * ToUnicode map — and if either started parsing, that is a behaviour
        * change this hash must notice.
        */
-      out.push({ file, scenes: [] });
+      out.push({ file, scenes: [], roster: [] });
       continue;
     }
     out.push({
@@ -103,7 +113,9 @@ async function corpusShape(): Promise<Shape[]> {
         pages: [s.pageStart, s.pageEnd], eighths: s.eighths, source: s.eighthsSource,
         omitted: s.omitted,
         cues: s.characters.map((c) => `${c.cue}${c.speaking ? '' : '~'}`),
+        keys: s.characters.map((c) => c.normalized),
       })),
+      roster: parsed.characters.map((c) => c.normalized),
     });
   }
   return out;
@@ -259,8 +271,45 @@ describe('parser behaviour is pinned to its version', () => {
      * text-custom-sparse-intext for gate:relative-timed-custom). The set
      * without them still hashed to 13f9823f…, the value this replaces, with
      * both gate changes in the tree.
+     *
+     * (merged 2026-12-21: the heading fixes and the roster-key fixes, combined)
+     *
+     * UPDATED A FOURTH TIME 2026-12-19, SAME REASON: text-continued-numbered
+     * joined the baseline (cleanup:numbered-continued). The set without it
+     * still hashed to bd19ed6d…, the value this replaces, with the numbered
+     * CONTINUED: furniture rule in the tree, so no baseline fixture's parse
+     * moved. The rule changes the parse of other inputs (the synthetic
+     * shooting scripts), and lands in 0.7.0, which has not been released.
+     *
+     * UPDATED A FIFTH TIME 2026-12-19, SAME REASON: fountain-notes joined the
+     * baseline (fountain:notes). The set without it still hashed to
+     * c35d1f8d…, the value this replaces, with note stripping in the tree.
+     *
+     * UPDATED 2026-12-21 FOR A CHANGE TO WHAT IS HASHED, NOT TO THE PARSER.
+     * The shape now carries every scene character's roster key and the
+     * document roster's keys (`keys`, `roster`). Before, it hashed the printed
+     * cue only, so a change to how a name is KEYED — the stored
+     * characters.normalized — could move with this hash standing still. The
+     * parser is the one that hashed to cf350777…, the value this replaces;
+     * no source file changed in the same commit.
+     *
+     * UPDATED 2026-12-21 FOR A REAL CHANGE TO THE ROSTER KEY, AND THE VERSION
+     * DID NOT MOVE. A character's key keeps its combining marks and is NFC
+     * (normalizeCharacterName). Two things moved the hash, measured apart:
+     * text-combining-mark-names joined the baseline, and with it out of the
+     * set the hash is 8733d819…, NOT ddca90e3…, the value this replaces —
+     * text-scene-keyword.txt has 2 of its 3 roster keys move. No scene, cue
+     * or page moved. PARSER_VERSION stays 0.7.0 because 0.7.0 has not been
+     * released to the live site and carries this change; a project parsed
+     * by main's 0.7.0 before it compares equal, so the stored keys it moves
+     * are counted by the query in test/corpus/CHANGELOG.md, 2026-12-21.
+     *
+     * UPDATED AGAIN 2026-12-21 FOR A CORPUS ADDITION — NO VERSION BUMP.
+     * text-joiner-names joined the baseline (roster:drop-joiners). The set
+     * without it still hashed to 6aa70738…, the value this replaces, with
+     * joiners dropped from the key in the tree: no baseline fixture has one.
      */
-    const RECORDED = '5ef787b1f147d5ae328981ed034e5410cd4441338447901acb2570a50c05d422';
+    const RECORDED = 'e75c27b92797af69c180dbf7afe62a867c66587cf672ec895ce6f22c1f465ce0';
     expect(
       hash,
       `PARSER OUTPUT CHANGED.\n\n`
