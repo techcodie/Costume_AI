@@ -79,8 +79,8 @@ import {
   type SketchView, type SpecificationPom, type SpecificationSection, type ValueSource,
 } from '../lib/api';
 import { ActorReferenceWorkspace } from './ActorReferenceWorkspace';
-import { BodySimulationPanel, type AddGarmentRequest } from './BodySimulationPanel';
-import { ActorBodySimulator } from './ActorBodySimulator';
+import type { AddGarmentRequest } from './BodySimulationPanel';
+import { lazyPart, usePartsWhenIdle } from './LazyPart';
 import { WARP_REGIONS } from '../lib/body-warp';
 import { mergeReference, type WarpReference } from '../lib/body-photo';
 import {
@@ -103,6 +103,16 @@ import { hrefFor } from '../lib/entities';
 import { specSceneOptions } from '../lib/spec-scene-options';
 
 const VIEWS: readonly SketchView[] = ['front', 'side', 'back'];
+
+/*
+ * The fitting workspace opens on the photograph; Live Body and Simulation are a click away and no first screen draws
+ * them, so their code is fetched once the page has loaded and is idle (components/LazyPart.tsx) rather than with the
+ * page. They are the same components, with the same props.
+ */
+const ActorBodySimulatorPart = lazyPart(() => import('./ActorBodySimulator').then((m) => m.ActorBodySimulator));
+const BodySimulationPanelPart = lazyPart(() => import('./BodySimulationPanel').then((m) => m.BodySimulationPanel));
+const ActorBodySimulator = ActorBodySimulatorPart.Part;
+const BodySimulationPanel = BodySimulationPanelPart.Part;
 
 /*
  * The landmark vocabulary, its labels and `proposedTypeFor` used to be spelled
@@ -515,6 +525,7 @@ export function MeasurementSpecEditor({
 }): React.ReactElement {
   const router = useRouter();
   const [spec, setSpec] = useState(initial);
+  usePartsWhenIdle(ActorBodySimulatorPart, BodySimulationPanelPart);
 
   /*
    * ── A PHOTO LINK EXPIRES; THE PHOTO SHOULD NOT ──
