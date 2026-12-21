@@ -86,20 +86,20 @@ export function CharacterBodyCard({ characterId, name, numbers, storedBuild, gen
 
   return (
     <div className="pc-card pc-bodycard" data-testid="pc-body" data-state={state} data-build={chosen?.build ?? ''}>
-      <div className="pc-row pc-bodycard__head">
+      <div className="pc-row pc-bodycard-head">
         <div className="pc-lab">Body</div>
         <span className="pc-sp" />
         {kind !== null ? <ShowSwitch show={show} onShow={setShow} testIdPrefix="pc-body" /> : null}
       </div>
 
       {chosen === null ? (
-        <div className="pc-bodycard__choose" data-testid="pc-body-choose">
-          <div className="pc-bodycard__ghost" aria-hidden="true">{drawing}</div>
-          <p className="pc-bodycard__ask">See {name}’s measurements on a stand-in photograph.</p>
-          <p className="pc-bodycard__why">
+        <div className="pc-bodycard-choose" data-testid="pc-body-choose">
+          <div className="pc-bodycard-ghost" aria-hidden="true">{drawing}</div>
+          <p className="pc-bodycard-ask">See {name}’s measurements on a stand-in photograph.</p>
+          <p className="pc-bodycard-why">
             {gender === null ? `Nobody has recorded ${name}’s gender, so no body is guessed.` : 'No body is guessed from the recorded gender.'} Choose one:
           </p>
-          <div className="pc-bodycard__kinds" role="group" aria-label={`Body to show ${name} on`}>
+          <div className="pc-bodycard-kinds" role="group" aria-label={`Body to show ${name} on`}>
             {KINDS.map((k) => (
               <button key={k} type="button" className="pc-pri" disabled={busy || archived}
                 onClick={() => void choose(k)} data-testid={`pc-body-show-${k}`}>
@@ -109,26 +109,26 @@ export function CharacterBodyCard({ characterId, name, numbers, storedBuild, gen
           </div>
         </div>
       ) : kind === null ? (
-        <div className="pc-bodycard__drawing" data-testid="pc-body-drawing">
+        <div className="pc-bodycard-drawing" data-testid="pc-body-drawing">
           {drawing}
-          <p className="pc-bodycard__line">A child’s build is drawn, never photographed.</p>
+          <p className="pc-bodycard-line">A child’s build is drawn, never photographed.</p>
         </div>
       ) : photo ? (
-        <div className="pc-bodycard__photo">
+        <div className="pc-bodycard-photo">
           <StandInPhoto kind={kind} numbers={numbers} unit={unit} view={view} />
           <ViewSwitch view={view} onView={setView} testIdPrefix="pc-body" />
         </div>
       ) : (
-        <div className="pc-bodycard__drawing" data-testid="pc-body-drawing">{drawing}</div>
+        <div className="pc-bodycard-drawing" data-testid="pc-body-drawing">{drawing}</div>
       )}
 
       {chosen !== null && kind !== null ? (
-        <p className="pc-bodycard__line" data-testid="pc-body-build" data-why={chosen.why}>
+        <p className="pc-bodycard-line" data-testid="pc-body-build" data-why={chosen.why}>
           {chosen.why === 'gender' ? `A ${KIND_LABEL[kind].toLowerCase()}, from ${name}’s recorded gender` : `A ${KIND_LABEL[kind].toLowerCase()}, as chosen`}
           {other === null || archived ? null : (
             <>
               {' · '}
-              <button type="button" className="pc-bodycard__switch" disabled={busy}
+              <button type="button" className="pc-bodycard-switch" disabled={busy}
                 onClick={() => void choose(other)} data-testid={`pc-body-show-${other}`}>
                 Show a {KIND_LABEL[other].toLowerCase()} instead
               </button>
@@ -137,7 +137,7 @@ export function CharacterBodyCard({ characterId, name, numbers, storedBuild, gen
         </p>
       ) : null}
 
-      {error === null ? null : <p className="pc-bodycard__error" role="alert" data-testid="pc-body-error">{error}</p>}
+      {error === null ? null : <p className="pc-bodycard-error" role="alert" data-testid="pc-body-error">{error}</p>}
       {footer}
     </div>
   );
