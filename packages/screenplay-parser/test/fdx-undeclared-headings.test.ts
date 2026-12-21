@@ -129,3 +129,25 @@ describe('a stage play pasted into an fdx as Action paragraphs', () => {
     expect(r.characters).toHaveLength(0);
   });
 });
+
+/**
+ * AN UNFORMATTED PASTE — EVERY PARAGRAPH GENERAL — FALLS THROUGH TOO, AND IS
+ * NOT SOLVED. Pinned so a change to it is seen, not as the right answer.
+ *
+ * General declares no cue either, so the dialogue gate finds no cue under any
+ * of the intext candidates and refuses them all. The result is the
+ * whole-document scene, and it says so (whole_document_one_scene) — where
+ * before the fall-through it was no scenes and no warning.
+ */
+describe('an fdx whose every paragraph is General', () => {
+  it('ends as the whole-document scene, and says so', async () => {
+    const source = (await readFile(FIXTURE, 'utf8')).replace(/Paragraph Type="[^"]+"/g, 'Paragraph Type="General"');
+    expect(source).not.toMatch(/Paragraph Type="(?!General)/);
+    const r = await parseScreenplay(source, { format: 'fdx' });
+    expect(r.profile.candidateCounts.intext).toBe(3);
+    expect(r.profile.gates.rejections).toContainEqual({ style: 'intext', by: 'dialogue' });
+    expect(r.scenes).toHaveLength(1);
+    expect(r.scenes[0]?.boundaryRuleId).toBe('fallback.whole-document');
+    expect(r.warnings.map((w) => w.code)).toContain('whole_document_one_scene');
+  });
+});

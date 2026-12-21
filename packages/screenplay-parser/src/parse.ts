@@ -269,6 +269,13 @@ function sniffFormat(text: string): SourceFormat {
  * it does not vote here (ProfileOptions.separationRecorded). Declared cues
  * and dialogue are kept. A file that declares even one heading is read on its
  * declared types, as before.
+ *
+ * An unformatted paste — every paragraph General — falls through too, and
+ * ends as the whole-document scene with whole_document_one_scene: with no
+ * declared cue in it, the dialogue gate finds no cue under any candidate
+ * heading and refuses them all. Its cues are not recognised from General
+ * paragraphs; that is not solved here (test/fdx-undeclared-headings.test.ts
+ * pins it).
  */
 export function declaresSceneHeadings(lines: readonly { declaredType: ElementType | null }[]): boolean {
   if (isDisabled('fdx:undeclared-headings')) return true;
