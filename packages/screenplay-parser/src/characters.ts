@@ -9,7 +9,7 @@ import { isDisabled } from './mutation.js';
  * frame, not absent. Those characters are in the location and need a costume.
  * `(INTO PHONE)` is a direction to someone we can see, not an extension at all.
  */
-const ABSENT_EXTENSIONS = new Set(['V.O.', 'VO', 'VOICE OVER', 'FILTERED', 'FILTER']);
+export const ABSENT_EXTENSIONS: ReadonlySet<string> = new Set(['V.O.', 'VO', 'VOICE OVER', 'FILTERED', 'FILTER']);
 
 /** Marks a speech resuming, not a new appearance. */
 const CONTINUATION_EXTENSIONS = new Set(["CONT'D", 'CONTD', 'CONTINUED']);
