@@ -53,6 +53,7 @@ import { readPlanNames } from '../billing/catalogue.js';
 import { limitsFor, GB, type PlanLimits } from '../billing/plans.js';
 import { currentSubscription, readUsage } from '../billing/state.js';
 import type { EntityKey } from '../entities.js';
+import { recordedSql } from '../body/measurement-columns.js';
 import { breakdownNeeds } from './breakdown-approvals.js';
 
 export interface NeedItem {
@@ -210,7 +211,7 @@ async function unmeasured(tx: OrgTx, m: Membership): Promise<NeedSource> {
     select c.id::text as key, 'Not measured yet' as what, c.canonical_name as label, 'character' as kind, c.id::text as id,
       null::text as parent, p.title as "where", c.created_at as since, count(*) over ()::int as total
     from characters c join projects p on p.id = c.project_id
-    where not exists (select 1 from character_measurements cm where cm.character_id = c.id)
+    where not exists (select 1 from character_measurements cm where cm.character_id = c.id and ${tx.unsafe(recordedSql('cm'))})
       and p.archived_at is null
     order by c.created_at desc, c.id desc limit ${NEED_LIMIT}`;
   return toSource('unmeasured', rows);

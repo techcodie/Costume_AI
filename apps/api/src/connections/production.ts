@@ -11,6 +11,7 @@
  * superseded. Look reviews "waiting" are reviews with a picture whose latest
  * round is not an approval — the rule `statusOf` in routes/portals.ts applies.
  */
+import { recordedSql } from '../body/measurement-columns.js';
 import { listSection, type SectionSpec } from './section.js';
 
 const NEWEST_SCRIPT = 'select s.id from scripts s where s.project_id = $1 order by s.created_at desc, s.id desc limit 1';
@@ -56,7 +57,7 @@ export const PRODUCTION_SECTIONS: readonly SectionSpec[] = [
     key: 'measured',
     sql: `with measured as (
         select c.id, c.canonical_name, m.updated_at from characters c
-        join character_measurements m on m.character_id = c.id where c.project_id = $1)
+        join character_measurements m on m.character_id = c.id where c.project_id = $1 and ${recordedSql('m')})
       select (select count(*)::int from measured) as count,
         (select count(*)::int from characters where project_id = $1) as of,
         coalesce((select json_agg(json_build_object('key', x.id::text, 'kind', 'character', 'id', x.id::text, 'label', x.canonical_name,
