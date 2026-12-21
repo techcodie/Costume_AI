@@ -16,7 +16,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { OPEN_CARE_EVENT, type CareContacts } from '../../lib/care';
-import { applyTheme, currentTheme, DEFAULT_THEME, restoreBootAttributes } from '../../lib/themes';
+import { applyTheme, currentTheme, DEFAULT_THEME, restoreBootAttributes, STUDIO_SIDE_STORAGE_KEY } from '../../lib/themes';
 import type { NavCounts } from '../../lib/nav';
 import { CODE_FRAME, addedKey, type Frame, type TopEntry } from '../../lib/site-menus';
 import { chooseStudioTone, onStudioPrefs, readStudioPrefs } from '../../lib/studio-prefs';
@@ -39,7 +39,6 @@ export type StudioBarItem =
 type Up = 'search' | 'bell' | 'support' | 'lead';
 type Tone = 'A' | 'B' | 'C';
 const TONE_CLASS: Record<Tone, string> = { A: '', B: 'sv-tone-w', C: 'sv-tone-g' };
-const SIDE_KEY = 'studio.side';
 
 const read = (k: string): string | null => { try { return window.localStorage.getItem(k); } catch { return null; } };
 const write = (k: string, v: string): void => { try { window.localStorage.setItem(k, v); } catch { /* a private window keeps nothing; the default stands */ } };
@@ -115,7 +114,7 @@ export function StudioShell({
     const prefs = readStudioPrefs();
     setTone(prefs.tone);
     setStill(prefs.reduceMotion);
-    if (read(SIDE_KEY) === 'off') setSbOff(true);
+    if (read(STUDIO_SIDE_STORAGE_KEY) === 'off') setSbOff(true);
   }, []);
   /* The same two, chosen on Settings (or in another tab): the stage follows at once. */
   useEffect(() => onStudioPrefs((p) => { setTone(p.tone); setStill(p.reduceMotion); }), []);
@@ -234,7 +233,12 @@ export function StudioShell({
     chooseStudioTone(t);
     say(t === 'B' ? 'White theme' : t === 'A' ? 'Cream theme' : 'Light grey theme');
   };
-  const side = (off: boolean): void => { setSbOff(off); setSbOn(!off); write(SIDE_KEY, off ? 'off' : 'on'); };
+  /* The boot script's copy on <html> (lib/themes.ts) follows the choice, so it can never fold a menu opened by hand. */
+  const side = (off: boolean): void => {
+    setSbOff(off); setSbOn(!off); write(STUDIO_SIDE_STORAGE_KEY, off ? 'off' : 'on');
+    if (off) document.documentElement.setAttribute('data-studio-side', 'off');
+    else document.documentElement.removeAttribute('data-studio-side');
+  };
   /* One click from every page: the top bar's Sign out, the side menu's and the account panel's all end here, and a
      second click while the first is on its way does nothing (lib/sign-out.ts). */
   const [signingOut, setSigningOut] = useState(false);

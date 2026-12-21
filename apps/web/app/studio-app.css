@@ -248,6 +248,18 @@
  */
 .sv-stage.sv-sb-off .sv-sb { visibility: hidden; transition: width .2s, padding .2s, visibility 0s linear .2s; }
 /*
+ * A SIDE MENU LEFT CLOSED IS CLOSED FROM THE FIRST PAINT. The choice is kept in this browser's storage, which the page's
+ * code reads only once it runs, so the menu was drawn open and then slid shut on every page for anyone who had closed
+ * it. The boot script in <head> copies it to <html data-studio-side="off"> before anything is drawn (lib/themes.ts);
+ * until React puts his own `.sv-sb-off` on the stage, these draw his closed menu (his .sb-off rules, studio.css) with
+ * no animation, and once his class is there they stand down and nothing moves. Opening it by hand (`.sv-sb-on`) wins.
+ */
+html[data-studio-side="off"] .sv-stage:not(.sv-sb-on):not(.sv-sb-off) .sv-sb { width: 0; padding: 0; overflow: hidden; visibility: hidden; transition: none; }
+html[data-studio-side="off"] .sv-stage:not(.sv-sb-on):not(.sv-sb-off) .sv-tb .sv-ub { width: auto; }
+@media (min-width: 768px) {
+  html[data-studio-side="off"] .sv-stage:not(.sv-sb-on):not(.sv-sb-off) .sv-opn { display: grid; }
+}
+/*
  * THE SIDE MENU'S SETTINGS FOOTER spans the menu's own padding. His rule pulls it out by 14px a side, which is his
  * default menu's padding; his big-card menu (`.sv-sk-big`, the one this app draws) has 12px, so the footer stood
  * 2px past the menu on the right and the open menu scrolled sideways by 2px on every page.
