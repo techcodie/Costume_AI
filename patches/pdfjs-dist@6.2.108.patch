@@ -1,0 +1,34 @@
+diff --git a/build/pdf.worker.mjs b/build/pdf.worker.mjs
+index 66ae0d0b2282d6763eaa00b53983964e07b295dd..a2e625ec48a933725fa2057f8a730ce2474746c8 100644
+--- a/build/pdf.worker.mjs
++++ b/build/pdf.worker.mjs
+@@ -17384,7 +17384,11 @@ function getUnicodeRangeFor(value, lastPosition = -1) {
+   }
+   return -1;
+ }
+-const SpecialCharRegExp = /^(\s)|(\p{Mn})|(\p{Cf})$/u;
++// Grouped so ^ and $ bind every alternative. Ungrouped, any glyph whose text CONTAINS a nonspacing
++// mark anywhere (a Devanagari conjunct glyph maps to two or more code points, one of them a sign) was
++// taken for a zero-width diacritic: its width was dropped and it was appended to whatever text item
++// was open, often the line above.
++const SpecialCharRegExp = /^(?:(\s)|(\p{Mn})|(\p{Cf}))$/u;
+ const CategoryCache = new Map();
+ function getCharUnicodeCategory(char) {
+   const cachedCategory = CategoryCache.get(char);
+diff --git a/legacy/build/pdf.worker.mjs b/legacy/build/pdf.worker.mjs
+index ff381bb9b154685f8ed641b6c1adabb4c732e1f3..e18583a24ddcd58964e26feae28a189f59a38089 100644
+--- a/legacy/build/pdf.worker.mjs
++++ b/legacy/build/pdf.worker.mjs
+@@ -23095,7 +23095,11 @@ function getUnicodeRangeFor(value, lastPosition = -1) {
+   }
+   return -1;
+ }
+-const SpecialCharRegExp = /^(\s)|(\p{Mn})|(\p{Cf})$/u;
++// Grouped so ^ and $ bind every alternative. Ungrouped, any glyph whose text CONTAINS a nonspacing
++// mark anywhere (a Devanagari conjunct glyph maps to two or more code points, one of them a sign) was
++// taken for a zero-width diacritic: its width was dropped and it was appended to whatever text item
++// was open, often the line above.
++const SpecialCharRegExp = /^(?:(\s)|(\p{Mn})|(\p{Cf}))$/u;
+ const CategoryCache = new Map();
+ function getCharUnicodeCategory(char) {
+   const cachedCategory = CategoryCache.get(char);
