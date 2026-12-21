@@ -4109,3 +4109,16 @@ a.cm-ic,a.cm-vp,a.cm-ig{text-decoration:none}
 button.rs-ph{width:100%;font:inherit}
 .rs-own{font-size:11.5px;font-weight:600;margin:-4px 0 10px;opacity:.75}
 .rs-rv .pf-b{margin-top:10px}
+
+/* ── THE STAND-IN, WHERE THE CLIENT LOOKS (22 Dec) ──
+   The character's Body card (components/body/CharacterBodyCard.tsx), the
+   roster's thumbnail (BodyMini) and the label on every stand-in picture. */
+.bodyv__photo-chip {
+  position: absolute; left: 8px; bottom: 8px; padding: 3px 8px; border-radius: 999px;
+  background: rgb(255 255 255 / .88); color: var(--ink); font-size: 10.5px; line-height: 1.2;
+  letter-spacing: .01em; border: 1px solid var(--rule-soft); pointer-events: none;
+}
+/* A phrase that wraps as a whole: "stand-in" never breaks at its hyphen, "not this person" stays one line. */
+.bodyv__keep { white-space: nowrap; }
+/* No tape, so no reading column: the picture stands alone, centred, at the size it has beside readings. */
+.bodyv__photo .bodyv__photo-frame.is-bare { grid-template-columns: minmax(0, 236px); justify-content: center; }

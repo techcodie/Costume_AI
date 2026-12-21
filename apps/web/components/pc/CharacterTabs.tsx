@@ -22,6 +22,9 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../../lib/upload';
 import { hrefFor } from '../../lib/entities';
 import { specCsv } from './CharacterActions';
 import { shirtSizeFromChest } from '../../lib/quick-size';
+import type { BodyNumberField } from '../../lib/body-figure';
+import { numbersOf, type RecordedGender } from '../../lib/body-view';
+import { CharacterBodyCard } from '../body/CharacterBodyCard';
 
 const JSON_HEADERS = { 'content-type': 'application/json' };
 
@@ -319,8 +322,10 @@ const SIL_Y: Record<string, number> = { neck: 52, shoulder: 62, chest: 84, ubust
 const MEASURE_KEYS = PC_MEASURE_GROUPS.flatMap((g) => g.items);
 const ALL_FIELDS = [...MEASURE_KEYS.map((m) => m.field), ...PC_OTHER.map((o) => o.field)];
 
-export function MeasurementsTab({ characterId, name, actor, measurements, archived }: {
+export function MeasurementsTab({ characterId, name, actor, measurements, archived, gender = null }: {
   characterId: string; name: string; actor: string; measurements: CharacterMeasurements | null; archived: boolean;
+  /** The recorded gender, which gives the stand-in a woman's or a man's body until one is chosen. */
+  gender?: RecordedGender | null;
 }): React.ReactElement {
   const router = useRouter();
   const [m, setM] = useState<Record<string, number | string | null>>(() => {
@@ -368,7 +373,7 @@ export function MeasurementsTab({ characterId, name, actor, measurements, archiv
   const waist = typeof m['waistCm'] === 'number' ? m['waistCm'] : null;
   const at = groups.indexOf(group);
   return (
-    <div className="pc-two" data-testid="pc-measurements">
+    <div className="pc-two pc-two-body" data-testid="pc-measurements">
       <div className="pc-card">
         <div className="pc-row">
           <div><h3 style={{ fontSize: 26 }}>Measurements</h3>
@@ -417,23 +422,33 @@ export function MeasurementsTab({ characterId, name, actor, measurements, archiv
           {copied === null ? null : <span role="status" className="pc-mut pc-mono" style={{ fontSize: 11.5 }}>{copied}</span>}
         </div>
       </div>
-      <div className="pc-card" style={{ position: 'sticky', top: 136 }}>
-        <div className="pc-lab" style={{ marginBottom: 8 }}>Body</div>
-        <svg className="pc-sil" viewBox="0 0 120 300" aria-label={`${count} measurements marked on the body`}>
-          <g fill="none" stroke="var(--pc-soft2)" strokeWidth="1.6"><circle cx="60" cy="22" r="14" />
-            <path d="M52 36v14l-26 8-4 70 10 2 8-46M68 36v14l26 8 4 70-10 2-8-46M46 60l-2 60 4 32-6 120h12l8-100 8 100h12l-6-120 4-32-2-60" /></g>
-          {Object.entries(SIL_Y).map(([key, y]) => {
-            const field = MEASURE_KEYS.find((x) => x.key === key)?.field ?? '';
-            return <line key={key} className={`pc-mk${filled(field) ? ' pc-f' : ''}`} x1="12" x2="108" y1={y} y2={y} />;
-          })}
-        </svg>
-        <div className="pc-mono pc-mut" style={{ fontSize: 11.5, marginTop: 10, textAlign: 'center' }} data-testid="pc-suggestion">
-          {chest === null && waist === null ? 'Type a measurement and the body fills in.' : <>
-            {[chest === null ? '' : `Shirt: ${shirtSizeFromChest(chest) ?? '—'}`,
-              waist === null ? '' : `Trouser waist: ${Math.round(waist / 2.54)}"`].filter((x) => x !== '').join(' · ')}
-            <br />Suggested only. Confirm at the fitting.</>}
-        </div>
-      </div>
+      <CharacterBodyCard
+        characterId={characterId}
+        name={name}
+        numbers={numbersOf(m as Partial<Record<BodyNumberField, number | null>>)}
+        storedBuild={measurements?.build ?? null}
+        gender={gender}
+        unit={unit}
+        archived={archived}
+        drawing={(
+          <svg className="pc-sil" viewBox="0 0 120 300" aria-label={`${count} measurements marked on the body`}>
+            <g fill="none" stroke="var(--pc-soft2)" strokeWidth="1.6"><circle cx="60" cy="22" r="14" />
+              <path d="M52 36v14l-26 8-4 70 10 2 8-46M68 36v14l26 8 4 70-10 2-8-46M46 60l-2 60 4 32-6 120h12l8-100 8 100h12l-6-120 4-32-2-60" /></g>
+            {Object.entries(SIL_Y).map(([key, y]) => {
+              const field = MEASURE_KEYS.find((x) => x.key === key)?.field ?? '';
+              return <line key={key} className={`pc-mk${filled(field) ? ' pc-f' : ''}`} x1="12" x2="108" y1={y} y2={y} />;
+            })}
+          </svg>
+        )}
+        footer={(
+          <div className="pc-mono pc-mut" style={{ fontSize: 11.5, marginTop: 10, textAlign: 'center' }} data-testid="pc-suggestion">
+            {chest === null && waist === null ? 'Type a measurement and the body fills in.' : <>
+              {[chest === null ? '' : `Shirt: ${shirtSizeFromChest(chest) ?? '—'}`,
+                waist === null ? '' : `Trouser waist: ${Math.round(waist / 2.54)}"`].filter((x) => x !== '').join(' · ')}
+              <br />Suggested only. Confirm at the fitting.</>}
+          </div>
+        )}
+      />
     </div>
   );
 }
