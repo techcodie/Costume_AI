@@ -3138,6 +3138,9 @@ button.stucomm__action { cursor: pointer; }
   background: color-mix(in srgb, var(--brand-navy-deep) 60%, transparent); border: 1px solid color-mix(in srgb, var(--brand-ivory) 20%, transparent);
 }
 .pvr-tlib .tlib__name b { font: 600 17px/1.1 var(--font-serif); }
+/* A tile with no cover draws the workshop's initials. Centred, they sat behind a name of two or three lines and the two
+   read as one smudge (the picture tour, 21 December 2026); they keep to the top of the tile, clear of the name. */
+.tlib__hero > .monogram--fill { align-items: flex-start; padding-top: 16px; font-size: 30px; }
 /* A long workshop name stops at three lines over the cover; the whole name is on hover. */
 .tlib__name b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; text-overflow: ellipsis; }
 .pvr-tlib .tlib__name small { margin-top: 2px; font-size: 11px; }
