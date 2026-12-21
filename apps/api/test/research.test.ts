@@ -30,11 +30,13 @@ import { buildServer } from '../src/app.js';
 import { NO_WORDS } from '../src/routes/research.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import { TEST_STORAGE } from './s3-url.js';
+import { PER_MINUTE, SAID, startFakeCompat, useCompat, type FakeCompat } from './fake-compat.js';
 
 const JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
 const ORG = 'c6c6c6c6-c6c6-4c6c-8c6c-c6c6c6c6c6c6';
 const OTHER = 'c7c7c7c7-c7c7-4c7c-8c7c-c7c7c7c7c7c7';
 
+let compat: FakeCompat;
 let app: FastifyInstance;
 let owner: postgres.Sql;
 const users: Record<string, string> = {};
@@ -83,11 +85,13 @@ beforeAll(async () => {
 
   app = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 2, storage: TEST_STORAGE });
   await app.ready();
+  compat = await startFakeCompat();
 }, 60_000);
 
 afterAll(async () => {
   await app.close();
   await owner.end();
+  await compat.close();
 });
 
 afterEach(() => { setFakeJsonPlan(null); });
@@ -189,6 +193,22 @@ describe('an answer from the library', () => {
     expect(r.json()).toMatchObject({ error: 'answer_refused', message: 'The answer cited something that is not in your library, so none of it is shown.' });
     expect(r.body).not.toContain('FAKE ANSWER');
     expect(await researchSpend()).toBe(before + 1);
+  });
+
+  it("the free AI service's minute used up is a 429 saying when to try — not a refused answer — and nothing is spent", async () => {
+    const undo = useCompat(compat);
+    try {
+      compat.replies.push(PER_MINUTE());
+      const before = await researchSpend();
+      const r = await post('designer', '/v1/research/answer', { question: 'How is khadi aged for screen?' });
+      expect(r.statusCode, r.body).toBe(429);
+      expect(r.json()).toEqual({ error: 'ai_service_limit', limit: 'per_minute', message: SAID.perMinute, retryAfterSeconds: 52.35 });
+      expect(compat.seen).toHaveLength(1);
+      expect(compat.seen[0]?.['max_tokens']).toBe(2_000);
+      expect(await researchSpend()).toBe(before);
+    } finally {
+      undo();
+    }
   });
 
   it('shows "unanswerable" when the model says the sources do not answer', async () => {

@@ -25,6 +25,7 @@ import { ProviderUnavailableError, modelLabel, runResearchAnswer, MAX_RESEARCH_S
 
 import type { DeferredReply, OrgRouteWrapper } from '../app.js';
 import { AI_BUDGET_KINDS, DEFAULT_TEXT_CAP_USD, budgetFor, researchBudgetUsed } from '../ai-budget.js';
+import { limitReply } from '../ai-limits.js';
 import { STARTER_CATEGORIES, STARTER_TERMS } from '../knowledge/starter-terms.js';
 import type { OrgTx } from '../org-context.js';
 import { REASON_REQUIRED, readReason } from '../admin/reason.js';
@@ -158,6 +159,8 @@ export function registerResearch(app: FastifyInstance, orgRoute: OrgRouteWrapper
       await recordUsage({ kind: 'research', inputTokens: call.inputTokens, outputTokens: call.outputTokens, costUsd: call.costUsd });
     }
     if (outcome.kind === 'refused') {
+      const limited = limitReply(call);
+      if (limited !== null) return reply.code(limited.status).send(limited.body);
       return reply.code(502).send({ error: 'answer_refused', message: refusalSentence(outcome.problems), problems: outcome.problems });
     }
     return {

@@ -43,6 +43,7 @@ import { LAW_NOTES, lawModelConnected, matterLine } from '../src/routes/fashion-
 import { createS3Storage } from '../src/storage.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import { TEST_STORAGE } from './s3-url.js';
+import { PER_DAY, SAID, startFakeCompat, useCompat } from './fake-compat.js';
 
 const JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
 const ORG = 'f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1';
@@ -304,6 +305,24 @@ describe('asking', () => {
     setFakeJsonPlan({ draws: [{ citeLabel: 'S9' }] });
     const refused = (await ask('designer', {})).json() as AskAnswer;
     expect(refused).toMatchObject({ writtenBy: 'library', modelLabel: null, note: LAW_NOTES.refused });
+  });
+
+  it("the free AI service's day used up: the library answers, and the note says why and when to ask again", async () => {
+    const compat = await startFakeCompat();
+    const undo = useCompat(compat);
+    try {
+      compat.replies.push(PER_DAY());
+      const r = await ask('designer', {});
+      expect(r.statusCode, r.body).toBe(200);
+      const a = r.json() as AskAnswer;
+      expect(a).toMatchObject({ writtenBy: 'library', modelLabel: null, note: LAW_NOTES.limit(SAID.perDay) });
+      expect(a.note).toBe(`${SAID.perDay} Meanwhile, this shows the library text.`);
+      expect(a.answer).toBe(libraryAnswer(located(a.chapters)));
+      expect(r.body).not.toContain('org_');
+    } finally {
+      undo();
+      await compat.close();
+    }
   });
 
   it('on a production server with no model connected (LLM_PROVIDER=fake), the library answers and says AI is off', async () => {

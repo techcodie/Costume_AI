@@ -30,6 +30,7 @@ import { buildServer } from '../src/app.js';
 import type { VideoAnalysisDto, VideoAnalysisListItem } from '../src/routes/video-analyses.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import { TEST_STORAGE } from './s3-url.js';
+import { answer, PER_DAY, SAID, startFakeCompat, TOO_LARGE, useCompat, type FakeCompat } from './fake-compat.js';
 
 const JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
 const ORG = 'a7a7a7a7-a7a7-4a7a-8a7a-a7a7a7a7a7a7';
@@ -43,6 +44,7 @@ const TRANSCRIPT = [
 
 let app: FastifyInstance;
 let owner: postgres.Sql;
+let compat: FakeCompat;
 const users: Record<'designer' | 'viewer' | 'other', string> = { designer: '', viewer: '', other: '' };
 
 type Who = keyof typeof users;
@@ -75,11 +77,13 @@ beforeAll(async () => {
   }
   app = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 2, storage: TEST_STORAGE });
   await app.ready();
+  compat = await startFakeCompat();
 }, 60_000);
 
 afterAll(async () => {
   await app.close();
   await owner.end();
+  await compat.close();
 });
 
 afterEach(() => { setFakeJsonPlan(null); });
@@ -241,6 +245,87 @@ describe("the model's runs", () => {
       if (saved.key !== undefined) process.env['ANTHROPIC_API_KEY'] = saved.key;
     }
     expect(((await call('designer', 'GET', `/v1/video-analyses/${a.id}`)).json() as { analysis: VideoAnalysisDto }).analysis.analysis).toBeNull();
+  });
+});
+
+describe("the free AI service's own limits (LLM_PROVIDER=compat, both prices 0)", () => {
+  /** A thirty-minute talk, timestamped every ten seconds: about 27,000 characters. Anonymised names only. */
+  const LONG = Array.from({ length: 180 }, (_, i) => `[${Math.floor(i / 6)}:${String((i % 6) * 10).padStart(2, '0')}] ${i % 2 === 0 ? 'VESNA' : 'DRAGUTIN MILOSAVLJEVIC'}: The coat in take ${i} is the grey wool one with the frayed cuff, and the scarf stays knotted. The collar stays up against the rain.`).join('\n');
+  const ANALYSIS = { summary: 'A talk about one coat.', tone: 'calm', form: 'interview', audience: 'crew', themes: [], structure: [], moments: [], costume: [] };
+
+  it("a day's allowance used up is a 429 that says so and when — nothing written, nothing spent — and the next run is not even sent", async () => {
+    const a = await create({ transcript: TRANSCRIPT });
+    const undo = useCompat(compat);
+    try {
+      compat.replies.push(PER_DAY());
+      const before = await spend();
+      const r = await call('designer', 'POST', `/v1/video-analyses/${a.id}/analyse`);
+      expect(r.statusCode, r.body).toBe(429);
+      expect(r.json()).toEqual({ error: 'ai_service_limit', limit: 'per_day', message: SAID.perDay, retryAfterSeconds: 864 });
+      expect(r.body).not.toContain('org_');
+
+      const next = await call('designer', 'POST', `/v1/video-analyses/${a.id}/speakers`);
+      expect(next.statusCode).toBe(429);
+      expect((next.json() as { limit: string; message: string }).limit).toBe('per_day');
+      expect(compat.seen).toHaveLength(1);
+      expect(await spend()).toBe(before);
+    } finally {
+      undo();
+    }
+    const after = ((await call('designer', 'GET', `/v1/video-analyses/${a.id}`)).json() as { analysis: VideoAnalysisDto }).analysis;
+    expect(after.analysis).toBeNull();
+    expect(after.speakers).toBeNull();
+  });
+
+  it('a request the service says is too large is a 413 with its figures, never "That answer could not be used"', async () => {
+    const a = await create({ transcript: TRANSCRIPT });
+    const undo = useCompat(compat);
+    try {
+      compat.replies.push(TOO_LARGE());
+      const r = await call('designer', 'POST', `/v1/video-analyses/${a.id}/analyse`);
+      expect(r.statusCode).toBe(413);
+      expect(r.json()).toEqual({ error: 'ai_service_limit', limit: 'too_large', message: SAID.tooLarge, retryAfterSeconds: null });
+    } finally {
+      undo();
+    }
+  });
+
+  it('a thirty-minute transcript is read as far as one request holds, and the answer says how much', async () => {
+    expect(LONG.length).toBeGreaterThan(24_000);
+    const a = await create({ transcript: LONG });
+    const undo = useCompat(compat);
+    try {
+      compat.replies.push(answer(ANALYSIS));
+      const r = await call('designer', 'POST', `/v1/video-analyses/${a.id}/analyse`);
+      expect(r.statusCode, r.body).toBe(200);
+      const by = (r.json() as { analysis: VideoAnalysisDto }).analysis.analysis?.by;
+      expect(by).toMatchObject({ provider: 'compat', trimmed: true });
+      expect(by?.readChars ?? 0).toBeGreaterThan(1_000);
+      expect(by?.readChars ?? Infinity).toBeLessThan(LONG.length);
+      const sent = JSON.stringify(compat.seen[0]);
+      expect(sent).toContain('[0:00] VESNA');
+      expect(sent).not.toContain('take 179 ');
+      expect(compat.seen[0]?.['max_tokens']).toBe(2_500);
+      expect(compat.seen[0]?.['reasoning_effort']).toBe('low');
+    } finally {
+      undo();
+    }
+  });
+
+  it('revising a script too long for one request is refused before anything is sent, saying how much can be revised', async () => {
+    const a = await create({ transcript: TRANSCRIPT });
+    await call('designer', 'PUT', `/v1/video-analyses/${a.id}`, { script: 'VESNA: The coat stays.\n'.repeat(2_000) });
+    const undo = useCompat(compat);
+    try {
+      const before = await spend();
+      const r = await call('designer', 'POST', `/v1/video-analyses/${a.id}/script`, { use: ['transcript'], revise: true });
+      expect(r.statusCode).toBe(413);
+      expect((r.json() as { message: string }).message).toMatch(/^The current script is too long to revise in one request to the AI service: about [\d,]+ characters can be revised at once, and it has 46,000\. Nothing was sent\./);
+      expect(compat.seen).toHaveLength(0);
+      expect(await spend()).toBe(before);
+    } finally {
+      undo();
+    }
   });
 });
 
