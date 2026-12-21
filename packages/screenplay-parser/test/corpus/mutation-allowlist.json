@@ -25,12 +25,6 @@
       "owner": "deferred to after PDF, by agreement 2026-08-12"
     },
     {
-      "mutation": "gate:density",
-      "why": "text-realistic-density.txt is the only fixture with a MEASURED pageCount of 5 or more, and its ratio of 1.25 scenes per page is plausible, so the gate runs and passes. Nothing exercises it rejecting anything.",
-      "fixtureNeeded": "A document with 5+ measured pages and an implausible scenes-per-page ratio. Must be isolated from both other gates: the over-matching style's spans must contain cues, and its count must stay under 3x the next style's.",
-      "owner": "deferred to after PDF, by agreement 2026-08-12"
-    },
-    {
       "mutation": "margins:orphan-segregation",
       "why": "GUARDED IN SUBSTANCE, not isolable one-at-a-time. Disabling it alone changes nothing because the prose ranking already refuses the phantom column. It is not redundant in effect — it removes the phantom peak from the histogram entirely, which keeps it from being handed dialogue or character and keeps margin coverage honest — but no single-switch mutation can show that. Its former partner in this register, margins:action-prose-rank, is now GUARDED by pdf-left-margin-numbered, which needs the ranking to keep the action role on the body column rather than on the heading column left of it. One of the two debts is paid.",
       "fixtureNeeded": "A phantom orphan column that PASSES the prose ranking: median length at or above 15 and character mass at or above 10% of the largest peak, which a short document with many orphans reaches. Then only segregation prevents it taking the action role.",

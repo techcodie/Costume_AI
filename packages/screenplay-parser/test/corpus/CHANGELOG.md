@@ -39,8 +39,12 @@ rule over-matching (8 >= 2 x 3). The script came back as one scene. A custom
 candidate in the timed form is a heading by the format's own definition, and
 is no longer counted against intext.
 
-`gate:density` itself stays UNGUARDED (allowlisted): neither fixture shows the
-gate rejecting a reading that should be rejected.
+`gate:density` is GUARDED by both, so its allowlist entry is removed (the
+mutation run reported it stale). In `text-custom-sparse-intext` the gate
+rejects intext's two lines over eight measured pages and the custom style
+reads all eight headings; with the gate disabled, intext takes the document
+as 2 scenes at confidence 1.00. In `text-sparse-intext-excerpt`, disabled, the
+reading stands at full confidence with no `sparse_intext_reading`.
 
 **The pin.** `RECORDED` moved from `13f9823f…` to `5ef787b1…` with NO version
 bump; the set without the two new fixtures still hashes to `13f9823f…` with
