@@ -2833,7 +2833,9 @@ html[data-nav='rail'] .plan-chip { display: none; }
 .bodyv__panel { display: flex; flex-direction: column; gap: 6px; color: var(--ink-secondary); font-size: var(--size-meta); }
 .bodyv__numbers { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .bodyv__rows { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
-.bodyv__row { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 6px; align-items: baseline; font-size: var(--size-meta); }
+/* The label keeps 7em: with `minmax(0, 1fr)` a long value ("Not measured — drawn from the build (34 cm)") took
+   the whole row and the label ran under it ("NeckNot measured"). The value wraps in what is left. */
+.bodyv__row { display: grid; grid-template-columns: 14px minmax(7em, 1fr) minmax(0, auto); gap: 6px; align-items: baseline; font-size: var(--size-meta); }
 .bodyv__row-marker { color: var(--accent); font-family: var(--font-mono); }
 .bodyv__row-label { color: var(--ink-secondary); }
 .bodyv__row-value { font-family: var(--font-mono); color: var(--ink); text-align: right; overflow-wrap: anywhere; }
