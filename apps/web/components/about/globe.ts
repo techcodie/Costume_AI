@@ -68,7 +68,7 @@ export function createGlobe(box: HTMLElement, canvas: HTMLCanvasElement, o: Glob
   if (ctx === null) return null;
   const S = {
     rot: o.rot ?? 40, tilt: o.tilt ?? 18, tr: null as number | null, tt: null as number | null,
-    drag: false, hov: false, vis: false, t: 0, W: 0, H: 0, sel: null as string | null, hi: null as string | null, lx: 0, ly: 0,
+    drag: false, hov: false, vis: false, drawn: false, t: 0, W: 0, H: 0, sel: null as string | null, hi: null as string | null, lx: 0, ly: 0,
   };
   const cleanups: (() => void)[] = [];
   const on = <K extends keyof HTMLElementEventMap>(el: HTMLElement, type: K, fn: (e: HTMLElementEventMap[K]) => void): void => {
@@ -85,6 +85,10 @@ export function createGlobe(box: HTMLElement, canvas: HTMLCanvasElement, o: Glob
     el.textContent = p.name;
     el.setAttribute('data-testid', 'about-hub-pill');
     el.setAttribute('data-hub', p.id);
+    /* Unseen until the first frame places it: until then every pill sat on the box's corner, one over another. */
+    el.style.opacity = '0';
+    el.style.pointerEvents = 'none';
+    el.tabIndex = -1;
     box.appendChild(el);
     on(el, 'click', (e) => { e.stopPropagation(); o.onPick?.(p.id); });
     on(el, 'mouseenter', () => { S.hi = p.id; o.onHover?.(p.id); });
@@ -112,10 +116,13 @@ export function createGlobe(box: HTMLElement, canvas: HTMLCanvasElement, o: Glob
   }
 
   function frame(dt: number): void {
-    if (!S.vis) return;
+    /* The first picture is drawn at once, on screen or not: a page captured or printed whole never scrolls, and the
+       globe stood empty there with every pill piled in its corner. After that it waits until it is on screen. */
+    if (!S.vis && S.drawn) return;
     resize();
     const W = S.W, H = S.H;
     if (W === 0 || H === 0) return;
+    S.drawn = true;
     S.t += o.still ? 0 : dt;
     const R = Math.min(W, H) * 0.46 * (o.zoom ?? 1), cx = W / 2, cy = H / 2;
     if (S.tr !== null) { const d = ((S.tr - S.rot + 540) % 360) - 180; S.rot += o.still ? d : d * 0.07; if (Math.abs(d) < 0.2) S.tr = null; }

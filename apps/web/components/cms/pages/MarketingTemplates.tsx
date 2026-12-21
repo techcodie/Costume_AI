@@ -62,7 +62,6 @@ export function MarketingTemplates(): React.ReactElement {
   return (
     <div className={cx('card')} data-card data-testid="mk-templates">
       <div className={cx('row')} style={{ marginBottom: 12, gap: 8 }}>
-        <h3 style={{ margin: 0, font: '700 17px var(--cms-fb)' }}>Email templates</h3>
         <span className={cx('sp')} />
         <Btn onClick={() => paste(plain)} testId="mk-tpl-paste">+ Paste HTML</Btn>
         <Btn c="vi" onClick={() => design('blank')} testId="mk-tpl-design">+ Design an email</Btn>

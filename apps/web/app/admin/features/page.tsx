@@ -2,5 +2,5 @@
 import { redirect } from 'next/navigation';
 
 export default function Page(): never {
-  redirect('/admin/settings');
+  redirect('/admin/settings?tab=flags');
 }

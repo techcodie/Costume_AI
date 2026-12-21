@@ -61,3 +61,19 @@
    and "Ownership and contracts" ran under the book's pages edge, cut mid-word, at every width (the no-break sweep,
    20 December 2026). On a book the tag wraps to a second line; everywhere else it stays his one line. */
 .fl-car .fl-bk .fl-ptag { white-space: normal; max-width: 100%; line-height: 1.2; }
+
+/*
+ * THE LIBRARY'S NAME, ONCE. Inside the frame the page's head line already says "Fashion law library", and his brand
+ * said it again a line below (sir, 20 December: a page names itself once, at its top). His brand stays in his file and
+ * in his own window; inside the frame it is not drawn, and his tabs start where it stood.
+ */
+.fl-root[data-frame] .fl-top .fl-brand { display: none; }
+.fl-root[data-frame] .fl-top .fl-tabs { margin-left: 0; }
+
+/* A book row in the index prints its name and its chapter count. Sir's
+   file sets the row display:block with nothing on the count, so the two
+   run together ("Designs Act, 200030"). Name left, count right. The count keeps the row's own colour: the row is
+   already his muted ink, and fading it further put it under 4.5:1 (axe, 21 December). */
+.fl-root .fl-bkt { display:flex; align-items:baseline; justify-content:space-between; gap:10px; }
+.fl-root .fl-bkt > span { min-width:0; }
+.fl-root .fl-bkt > small { flex:none; font-size:11px; font-weight:600; font-variant-numeric:tabular-nums; }

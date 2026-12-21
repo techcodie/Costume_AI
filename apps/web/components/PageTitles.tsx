@@ -21,6 +21,7 @@
  */
 import { usePathname } from 'next/navigation';
 
+import { textOfNode } from '../lib/node-text';
 import { titleFor } from '../lib/page-titles';
 import { W } from './site/Words';
 
@@ -39,9 +40,13 @@ export function PageTitles({ title, purpose, persona, compact }: {
     const said = own?.descriptor ?? purpose;
     const sub = [compact.group, said].filter((x): x is string => x !== null && x !== undefined && x !== '').join(' · ');
     const group = compact.group ?? '';
+    /* A title over 16 characters takes a phone's whole row, with Guide and Close together on the row under it; a
+       shorter one wraps beside them (studio-app.css). Measured on the picture tour, 21 December 2026: beside the two
+       buttons a title has about 119px at 390, so a workshop's long name stood seven lines tall in it. */
+    const long = (own === null ? textOfNode(title) : own.name).length > 16;
     return (
       <>
-        <h1 className="sv-sp-title page-head__title" data-title={own === null ? 'own' : 'preview36'}>{own === null ? title : <W s="head.title">{own.name}</W>}</h1>
+        <h1 className="sv-sp-title page-head__title" data-title={own === null ? 'own' : 'preview36'} data-long={long ? 'true' : undefined}>{own === null ? title : <W s="head.title">{own.name}</W>}</h1>
         {sub === '' ? null : (
           <span className="sv-ms-sub" data-testid="page-purpose">
             {own === null || own.descriptor === '' ? sub : <>{group === '' ? '' : `${group} · `}<W s="head.title">{own.descriptor}</W></>}

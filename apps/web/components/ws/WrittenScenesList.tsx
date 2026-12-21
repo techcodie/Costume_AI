@@ -141,7 +141,9 @@ export function WrittenScenesList({ initial }: { initial: WrittenScenesRead }): 
                       onChange={(e) => setLeft((cur) => { const n = new Set(cur); if (e.target.checked) n.delete(s.id); else n.add(s.id); return n; })}
                       data-testid="ws-include" aria-label={`Include ${s.heading ?? 'this scene'} in the send`} />
                   </label>
-                  <div style={{ flex: 1, minWidth: 0 }}>
+                  {/* At least 14rem for the heading: with no floor it shrank to a word a line on a phone, beside the
+                      buttons, and the row never wrapped. Now the buttons take the next line instead. */}
+                  <div style={{ flex: '1 1 14rem', minWidth: 0 }}>
                     <div className="pc-mono pc-mut" style={{ fontSize: 11, textAlign: 'left' }}>{i + 1} in your order</div>
                     <Link href={`/write-scenes/${s.id}`} className="pc-a" data-testid="ws-open" style={{ fontWeight: 600 }}>
                       {s.heading ?? <span className="pc-mut">No heading yet</span>}

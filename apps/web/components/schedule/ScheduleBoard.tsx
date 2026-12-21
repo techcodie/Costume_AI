@@ -116,10 +116,13 @@ export function ScheduleBoard({ projectId, events, summary, options, today }: {
               const list = byDate.get(d.date) ?? [];
               return (
                 <div key={d.date} data-testid="schedule-day" data-date={d.date} data-count={list.length}
-                  style={{ minHeight: 78, padding: 4, borderRadius: 8, background: 'var(--pc-soft)', opacity: d.inMonth ? 1 : 0.45, overflow: 'hidden',
-                    outline: d.date === today ? '2px solid var(--pc-ac)' : undefined }}>
+                  // A day of the next or last month is drawn as an outline, not faded: fading the whole cell to .45 took
+                  // its date to 2.6:1, under the 4.5:1 text needs (the picture tour, 21 December).
+                  style={{ minHeight: 78, padding: 4, borderRadius: 8, background: d.inMonth ? 'var(--pc-soft)' : 'transparent',
+                    boxShadow: d.inMonth ? undefined : 'inset 0 0 0 1px var(--pc-soft2)', overflow: 'hidden',
+                    outline: d.date === today ? '2px solid var(--pc-ac)' : undefined }} data-in-month={d.inMonth ? 'true' : 'false'}>
                   <div className="pc-row" style={{ gap: 4 }}>
-                    <span className="pc-mono" style={{ fontSize: 11 }}>{Number(d.date.slice(8))}</span>
+                    <span className="pc-mono" style={{ fontSize: 11, color: d.inMonth ? undefined : 'var(--pc-mut)' }}>{Number(d.date.slice(8))}</span>
                     <span className="pc-sp" />
                     {archived ? null : (
                       <button type="button" className="pc-ghost" style={{ border: 0, fontSize: 13, padding: 0, cursor: 'pointer' }}

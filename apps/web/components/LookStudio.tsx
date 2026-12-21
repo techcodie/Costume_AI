@@ -932,7 +932,8 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
     <div className="s10l" ref={root} data-testid="look-studio" data-hydrated={hydrated ? 'true' : 'false'} data-step={step}>
       <div className="s10l-inner">
         <div className="s10l-hd">
-          <h1>Scene Studio</h1>
+          {/* His head said "Scene Studio" under the page's own head line, which says it already (sir, 20 December: a page
+              names itself once, at its top). His facts line and Prompt library keep the row. */}
           <small data-testid="ls-head">{data.title} · {data.scenes.length} {data.scenes.length === 1 ? 'scene' : 'scenes'} · {characterLooks} character {characterLooks === 1 ? 'look' : 'looks'}</small>
           <span className="s10l-sp" />
           <button type="button" className="s10l-btn is-w" data-testid="ls-library-open" onClick={() => setModal({ kind: 'library' })}>▤ Prompt library · {lockedCount}</button>

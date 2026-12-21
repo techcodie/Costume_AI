@@ -2075,9 +2075,12 @@ a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(-
   .nav__item:hover:not(.is-disabled) .nav__tile, .sguide__tile:hover { transform: none; }
 }
 
-/* ── the 📜 Scripts tab (`#scriptTab`): a white tab 38 by 46, its corners round on the page side, one rule, no right edge ── */
+/* ── the 📜 Scripts tab (`#scriptTab`): a white tab 28 by 46, its corners round on the page side, one rule, no right edge.
+   preview36 draws it 38 wide; at 38 it lay 10px over the edge of every page's content, whose inset is 28px, and cut the
+   last word of a toolbar that runs to the edge (the houses' "Table", the picture tour, 21 December 2026). At 28 it sits
+   in the inset. ── */
 .scrt__tab {
-  width: 38px; height: 46px; border: 1px solid var(--rule); border-right: 0; border-radius: 12px 0 0 12px;
+  width: 28px; height: 46px; border: 1px solid var(--rule); border-right: 0; border-radius: 12px 0 0 12px;
   background: var(--card); box-shadow: none;
 }
 
@@ -3135,6 +3138,9 @@ button.stucomm__action { cursor: pointer; }
   background: color-mix(in srgb, var(--brand-navy-deep) 60%, transparent); border: 1px solid color-mix(in srgb, var(--brand-ivory) 20%, transparent);
 }
 .pvr-tlib .tlib__name b { font: 600 17px/1.1 var(--font-serif); }
+/* A tile with no cover draws the workshop's initials. Centred, they sat behind a name of two or three lines and the two
+   read as one smudge (the picture tour, 21 December 2026); they keep to the top of the tile, clear of the name. */
+.tlib__hero > .monogram--fill { align-items: flex-start; padding-top: 16px; font-size: 30px; }
 /* A long workshop name stops at three lines over the cover; the whole name is on hover. */
 .tlib__name b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; text-overflow: ellipsis; }
 .pvr-tlib .tlib__name small { margin-top: 2px; font-size: 11px; }
@@ -3216,6 +3222,9 @@ button.stucomm__action { cursor: pointer; }
 .pvr-clients__tab i { font-style: normal; }
 .pvr-clients__tab.is-on { color: var(--on-accent); background: var(--good-ink); }
 .pvr-clients__num { padding: 1px 6px; border-radius: var(--radius-pill); font: 700 10px var(--font-serif); background: color-mix(in srgb, currentColor 14%, transparent); }
+/* On the chosen tab the pill's 14% of white lifted its green to 4.4:1 under white text; a touch of ink instead keeps it
+   above 4.5:1 (the picture tour, 21 December). */
+.pvr-clients__tab.is-on .pvr-clients__num { background: color-mix(in srgb, var(--ink) 14%, transparent); }
 .pvr-clients__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
 /* `.client-row`: the initials on the ochre-to-prussian square, the name and its line, the pill, the figure at the right. */
 .pvr-client {

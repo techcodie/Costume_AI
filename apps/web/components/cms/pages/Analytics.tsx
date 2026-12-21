@@ -22,6 +22,21 @@ import { Donut, HBars, Kpi, LineChart } from '../charts';
 import { colAt, cx, fmt, pct, pctText, tS } from '../format';
 import { Icon } from '../icons';
 
+/**
+ * His "Who uses what" cell: his violet over white, deeper with the share of the role that used the feature.
+ *
+ * He wrote white figures on the cells past half, but white on his violet is under 4.5:1 at every depth it was used
+ * (1.9:1 at 55%, 4.3:1 at the deepest), so a mid-share figure was hard to read. The figures are now his ink at every
+ * depth, and the deepest violet stops at 78% of his colour rather than 85% so his ink still passes 4.5:1 there.
+ * unit/cms-heat-cell.test.ts checks every share from 0 to 100%.
+ */
+export function heatCell(share: number): { background: string; color: string } {
+  const t = Math.max(0, Math.min(1, share)) * 0.78;
+  const mix = (c: number): number => Math.round(c * t + 255 * (1 - t));
+  // His violet, #6a4fd0, mixed with white by `t`.
+  return { background: `rgb(${mix(0x6a)}, ${mix(0x4f)}, ${mix(0xd0)})`, color: share > 0.5 ? 'var(--cms-ink)' : '#4a463b' };
+}
+
 interface Analytics {
   users: number; dau: number; wau: number; mau: number;
   roles: { role: string; n: number }[]; heat: { f: string; role: string; n: number }[];
@@ -55,7 +70,7 @@ export function AnalyticsPage(): React.ReactElement {
                 <tr key={x.f}><td style={{ textAlign: 'left', fontWeight: 600, whiteSpace: 'nowrap' }}>{x.f}</td>
                   {roles.map((r) => {
                     const n = cell(x.f, r), total = people(r), p = total > 0 ? n / total : 0;
-                    return <td key={r} className={cx('c')} style={{ background: `color-mix(in srgb,#6a4fd0 ${Math.round(p * 85)}%,#fff)`, color: p > 0.5 ? '#fff' : '#4a463b' }} title={`${n} of ${total} users`}>{Math.round(p * 100)}%</td>;
+                    return <td key={r} className={cx('c')} style={heatCell(p)} title={`${n} of ${total} users`}>{Math.round(p * 100)}%</td>;
                   })}
                   <td className={cx('c')} style={{ background: '#f1eee4' }}>{x.all}</td></tr>
               ))}

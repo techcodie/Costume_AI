@@ -112,8 +112,10 @@ export function CharacterFrame({ page, tab, children }: { page: Ready; tab: stri
                 {(page.looks ?? []).length === 0 ? <span className="pc-mut">None yet</span>
                   : (page.looks ?? []).map((l) => <span key={l.id} className="pc-tg" style={{ margin: '0 4px 4px 0' }}>{(l['name'] as string | null) ?? 'Unnamed look'}</span>)}</section>
             </div>
-            {/* Everything else this character is connected to — scenes, co-stars, costumes (Update 5, Prompt 15b). */}
-            <div style={{ marginTop: 14 }}><ConnectedPanel kind="character" id={c.id} /></div>
+            {/* Everything else this character is connected to — scenes, co-stars, costumes (Update 5, Prompt 15b). Under
+                his card called "Connected", a second "Connected" read as the same card drawn twice (the picture tour,
+                21 December 2026), so this one says what it holds. */}
+            <div style={{ marginTop: 14 }}><ConnectedPanel kind="character" id={c.id} heading="Linked to this character" /></div>
           </div>)}
         </div>
       </div>

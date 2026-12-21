@@ -215,7 +215,7 @@ export function DotsModel(): React.ReactElement {
     if (ctx === null) return;
     const still = prefersStill();
     const icons = DOT_ICONS.map((d) => new Path2D(d));
-    const S = { vis: false, W: 0, H: 0, mx: -999, my: -999, t: 0, hov: -1, mm: 0 };
+    const S = { vis: false, drawn: false, W: 0, H: 0, mx: -999, my: -999, t: 0, hov: -1, mm: 0 };
     const P: Item[] = [];
     for (let i = 0; i < 260; i++) {
       P.push({ ic: Math.floor(Math.random() * DOT_ICONS.length), x: Math.random() * 400, y: Math.random() * 300, vx: (Math.random() - 0.5) * 20, vy: (Math.random() - 0.5) * 20, a: 1, n: i % NODES, k: Math.floor(i / NODES) });
@@ -232,16 +232,20 @@ export function DotsModel(): React.ReactElement {
     const resize = (): void => {
       const w = b.clientWidth, h = b.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
       if (w !== S.W || h !== S.H) {
-        const fx = S.W !== 0 ? w / S.W : 1, fy = S.H !== 0 ? h / S.H : 1;
+        /* The items start scattered over 400 × 300; the first size spreads them over the box, whatever its size. */
+        const fx = S.W !== 0 ? w / S.W : w / 400, fy = S.H !== 0 ? h / S.H : h / 300;
         P.forEach((p) => { p.x *= fx; p.y *= fy; });
         S.W = w; S.H = h; cv.width = w * dpr; cv.height = h * dpr; cv.style.width = `${w}px`; cv.style.height = `${h}px`; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
     };
     const frame = (dtIn: number): void => {
-      if (!S.vis) return;
+      /* The first picture is drawn at once, on screen or not: a page captured or printed whole never scrolls, and the
+         box stood empty there. After that it waits until it is on screen. */
+      if (!S.vis && S.drawn) return;
       resize();
       const W = S.W, H = S.H;
       if (W === 0) return;
+      S.drawn = true;
       const m = modeRef.current;
       /* Still: every item goes straight to where the view puts it, and nothing drifts. */
       const dt = still ? 1 : dtIn;
@@ -409,12 +413,10 @@ export function jump(id: string): void {
 /** His rail between the Home's two pages, and "Back to start" once scrolled. */
 export function HomeRail(): React.ReactElement {
   const [second, setSecond] = useState(false);
-  const [down, setDown] = useState(false);
   useEffect(() => {
     const on = (): void => {
       const two = document.getElementById('hm-ideation');
       setSecond(two !== null && two.getBoundingClientRect().top < window.innerHeight * 0.55);
-      setDown(window.scrollY > 500);
     };
     on();
     window.addEventListener('scroll', on, { passive: true });
@@ -429,9 +431,23 @@ export function HomeRail(): React.ReactElement {
           <button data-w-view type="button" className={second ? 'sv-on' : undefined} onClick={() => jump('hm-ideation')} aria-current={second ? 'location' : undefined} data-testid="about-rail" data-page="2"><b>02</b><span><W s="home.rail">Ideation</W></span></button>
         </div>
       </div>
-      <a href="#ab-home" className={`sv-hm-top sv-a${down ? ' sv-show' : ''}`} aria-label="Back to the start" data-testid="about-top">↑ Back to start</a>
     </>
   );
+}
+
+/* "↑ Back to start", shown once the page has scrolled 500px. His pill is sticky to the window's foot (studio.css
+   `.sv-hm-top`), which holds only for an element at the END of what scrolls: drawn first, beside the rail, it never
+   stuck, and while hidden it held an empty 59px band between the About menu and the globe (the picture tour,
+   21 December 2026). It is drawn last, and about.css takes its height back so it adds no band there either. */
+export function HomeBackToStart(): React.ReactElement {
+  const [down, setDown] = useState(false);
+  useEffect(() => {
+    const on = (): void => { setDown(window.scrollY > 500); };
+    on();
+    window.addEventListener('scroll', on, { passive: true });
+    return () => window.removeEventListener('scroll', on);
+  }, []);
+  return <a href="#ab-home" className={`sv-hm-top sv-a${down ? ' sv-show' : ''}`} aria-label="Back to the start" data-testid="about-top">↑ Back to start</a>;
 }
 
 /** "Three moves to organise a global craft": the one pointed at or focused opens. */

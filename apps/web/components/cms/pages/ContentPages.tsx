@@ -76,7 +76,7 @@ export function ContentPages({ records }: { records: SiteRecords }): React.React
         <div className={cx('c3')}><Kpi l="Views" v={fmt(sum(rows, (r) => r.views))} d="all content pages" k="#d2603a" ico="eye" testId="kpi-cpages-views" /></div>
       </div>
       <div className={cx('card')} data-card data-testid="cpages">
-        <CmsTable id="cpg" name="content-pages" rows={rows} search={['title', 'slug']}
+        <CmsTable id="cpg" name="content pages" rows={rows} search={['title', 'slug']}
           filters={[{ k: 'status', l: 'Status' }, { k: 'kindName', l: 'Kind' }]}
           add="Add content page" onAdd={() => open(<NewContentPage onMade={(id) => { reload(); design(id); }} />)} onRow={(r) => design(r.id)}
           cols={[

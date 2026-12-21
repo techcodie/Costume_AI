@@ -688,6 +688,9 @@
 .acct__link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
 .acct__section { display: flex; flex-direction: column; gap: var(--space-sm); padding-bottom: var(--space-md); border-bottom: 1px solid var(--rule); }
 .acct__h { margin: 0; font-size: 17px; }
+/* A section's button is the size of its word, at the section's start, as everywhere else in the app: stretched across
+   the column, Save, Change my password and Sign out read as bars rather than buttons (the picture tour, 21 December). */
+.acct__section > .button { align-self: flex-start; min-width: 132px; padding-inline: 18px; }
 .acct__sessions { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--space-xs); }
 .acct__sessions li { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: baseline; }
 .acct__sessions small { color: var(--ink-tertiary); }
