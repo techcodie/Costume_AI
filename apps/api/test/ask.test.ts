@@ -101,6 +101,12 @@ describe('the helper answers from the guides', () => {
     expect(r.json()).toMatchObject({ answer: 'Open the rockets page.', covered: true, goTo: null });
   });
 
+  it('a question naming a page offers that page, its purpose sent or not', async () => {
+    const r = await ask({ message: 'where is the inventory' });
+    expect(r.statusCode, r.body).toBe(200);
+    expect((r.json() as Reply).goTo?.href).toMatch(/inventory/);
+  });
+
   it('records every reply as spend of kind ask', async () => {
     const before = await askSpend();
     await ask({ message: 'How do I use this page?', page: 'transcription' });

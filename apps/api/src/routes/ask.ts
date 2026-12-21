@@ -6,9 +6,11 @@
  *
  * Runs `ask.reply` on Claude Haiku 5.5 with the app's own guides as the only
  * thing it may answer from: the page the person is on (its Help), every page
- * with what it is for, and what is new (`help/guides.generated.ts`, generated
- * from the web app's help and navigation and `docs/whats-new.md`). When they do
- * not cover a question, `covered` is false and the page offers email or a call.
+ * by name and path, and what is new (`help/guides.generated.ts`, generated
+ * from the web app's help and navigation and `docs/whats-new.md`) — with what
+ * the pages and the lines of what is new nearest the question say, as much as
+ * one request can carry (`renderAskPrompt` in @costume/llm). When they do not
+ * cover a question, `covered` is false and the page offers email or a call.
  *
  * Nothing asked here is kept. Every call is recorded in the spend ledger and
  * counts against the month's AI budget.
@@ -20,8 +22,8 @@ import type { OrgRouteWrapper } from '../app.js';
 import { aiBudgetUsed, budgetFor } from '../ai-budget.js';
 import { GUIDES, PAGES, WHATS_NEW } from '../help/guides.generated.js';
 
-const MAX_MESSAGE = 1_000;
-const MAX_HISTORY = 6;
+export const MAX_MESSAGE = 1_000;
+export const MAX_HISTORY = 6;
 const PAGE_KEY = /^[a-z0-9-]{1,80}$/;
 
 /** The guide for one page key: its Help, and its name and address when it has a page of its own. */

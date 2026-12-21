@@ -42,10 +42,17 @@ export const RESEARCH_ANSWER: Capability = {
   schemaName: 'research_answer', promptVersion: 'research-answer-v1',
 };
 
-/** D13: the helper on Claude Haiku 5.5. `low`: the effort page's suggestion for chat on Haiku 5.5. */
+/**
+ * D13: the helper on Claude Haiku 5.5. `low`: the effort page's suggestion for chat on Haiku 5.5.
+ *
+ * `maxOutputTokens` 2,000 covers a reply of at most 2,000 characters (MAX_ANSWER_CHARS) with thinking in front of it:
+ * on Groq, gpt-oss-120b used 144 to 511 completion tokens, reasoning included, for five helper questions on 22
+ * December 2026. A free plan reserves the whole allowance against its minute, so a smaller one would leave more room
+ * there; but a reasoning pass cut short is `max_tokens`, refused, and the 2,000 fits inside ASK_REQUEST_TOKENS.
+ */
 export const ASK_REPLY: Capability = {
   name: 'ask.reply', model: 'claude-haiku-5-5', effort: 'low', maxOutputTokens: 2_000,
-  schemaName: 'ask_reply', promptVersion: 'ask-reply-v1',
+  schemaName: 'ask_reply', promptVersion: 'ask-reply-v2',
 };
 
 /**
@@ -215,19 +222,281 @@ export const ASK_REPLY_RULES = [
   'Never say that the scene list, characters, counts or budgets are made by AI: the script parser finds scenes and speaking characters by fixed rules.',
 ].join('\n');
 
-export function renderAskSystem(guide: AskGuide): string {
-  const lines = [ASK_REPLY_RULES, ''];
-  if (guide.page === null) {
-    lines.push('THE PAGE THEY ARE ON: not one with a guide', '');
-  } else {
-    lines.push(`THE PAGE THEY ARE ON: ${guide.page.name} (${guide.page.href})`, guide.page.purpose, guide.page.about);
-    guide.page.steps.forEach((s, i) => lines.push(`${i + 1}. ${s}`));
-    lines.push('');
+/*
+ * ── ONE QUESTION MUST FIT IN ONE MINUTE OF A FREE PLAN ──
+ *
+ * A compatible service's free plan can cap a MINUTE at 8,000 tokens, and it
+ * counts a request as its prompt PLUS the answer allowance (`max_tokens`),
+ * refusing the whole request with HTTP 413 when that is over the cap. The
+ * prompt used to carry every page's purpose and all of docs/whats-new.md:
+ * 48,603 characters, which Groq refused on 22 December 2026 as "Limit 8000,
+ * Requested 11692", so every question was refused before a model read it.
+ *
+ * So one request is held to ASK_REQUEST_TOKENS, allowance included, by the
+ * high estimate below: under the cap with room for a second question in the
+ * same minute. The prompt is built in this order, each part from what the
+ * parts before it left:
+ *
+ *   1. always, in full: the rules, the page the person is on (cut only past
+ *      ASK_PAGE_TOKENS), every page's name and path, and the question;
+ *   2. the conversation so far, newest turn first, up to ASK_HISTORY_TOKENS;
+ *   3. what the pages nearest the question are for, at most ASK_PURPOSE_PAGES;
+ *   4. the lines of what is new nearest the question, then the newest, up to
+ *      ASK_WHATS_NEW_TOKENS.
+ *
+ * "Nearest" is shared words and nothing else (`askWords`, `rankByWords`), so
+ * the same question over the same guides always sends the same prompt. The
+ * prompt says when a list is partial, so a line that was left out is not read
+ * as something the app does not do.
+ */
+
+/** The most one ask.reply request may come to, prompt and answer allowance together, by {@link highTokenEstimate}. */
+export const ASK_REQUEST_TOKENS = 6_000;
+/**
+ * Held back for what the request carries besides these two messages: the
+ * schema in `response_format` (181 characters), the service's chat
+ * template, and a reasoning model's own preamble.
+ */
+export const ASK_OVERHEAD_TOKENS = 300;
+/** The page the person is on: its name, path, purpose, about and steps. The biggest guide (22 December) is about 1,250 characters. */
+export const ASK_PAGE_TOKENS = 700;
+/** The conversation so far, newest turn first. */
+export const ASK_HISTORY_TOKENS = 900;
+/** How many pages, besides the one they are on, are sent with what they are for. */
+export const ASK_PURPOSE_PAGES = 8;
+/** What is new: the lines nearest the question, then the newest. */
+export const ASK_WHATS_NEW_TOKENS = 900;
+
+/**
+ * A deliberately HIGH estimate of the tokens in some text: one for every three
+ * ASCII characters, rounded up, and one for every other character.
+ *
+ * The service counts with its model's own tokenizer, which is not here. Groq
+ * counted the trimmed prompts of 22 December at 3.7 to 4.1 characters a token
+ * (6,132 characters: 1,650 prompt tokens; 10,859: 2,680), the ratio
+ * estimate.ts measured on the breakdown; this estimate said 2,094 and 3,684.
+ * A character outside ASCII — an em dash, a curly quote, a question asked in
+ * Hindi — can be a token on its own, so it counts as one. estimate.ts's
+ * `estimateTokens` is a central estimate for a cost projection; this is a
+ * bound, and over-counting only ever makes a prompt smaller than it could
+ * have been.
+ */
+export function highTokenEstimate(text: string): number {
+  let ascii = 0;
+  let other = 0;
+  for (const ch of text) {
+    if ((ch.codePointAt(0) ?? 0) < 128) ascii += 1;
+    else other += 1;
   }
-  lines.push("THE APP'S PAGES:");
-  for (const p of guide.pages) lines.push(`- ${p.name} — ${p.href} — ${p.purpose}`);
-  lines.push('', 'WHAT IS NEW:', guide.whatsNew.trim());
-  return lines.join('\n');
+  return Math.ceil(ascii / 3) + other;
+}
+
+/** The longest start of `text` that, with an ellipsis, is at most `tokens` by {@link highTokenEstimate}. */
+function cutToTokens(text: string, tokens: number): string {
+  if (highTokenEstimate(text) <= tokens) return text;
+  let ascii = 0;
+  let other = 1; // the ellipsis
+  let kept = '';
+  for (const ch of text) {
+    const isAscii = (ch.codePointAt(0) ?? 0) < 128;
+    if (Math.ceil((ascii + (isAscii ? 1 : 0)) / 3) + other + (isAscii ? 0 : 1) > tokens) break;
+    if (isAscii) ascii += 1;
+    else other += 1;
+    kept += ch;
+  }
+  return `${kept.trimEnd()}…`;
+}
+
+/**
+ * Words that say nothing about WHICH page or line a question is about: the
+ * words of asking, and the three every line of this app shares ("app", "page",
+ * "costume"). "new" is here so "What is new?" ranks nothing and is answered
+ * from the newest lines.
+ */
+const ASK_STOP = new Set([
+  'about', 'all', 'also', 'and', 'any', 'app', 'are', 'but', 'can', 'costume', 'could', 'did', 'does', 'doing', 'done',
+  'for', 'from', 'get', 'got', 'had', 'has', 'have', 'here', 'how', 'into', 'its', 'just', 'know', 'let', 'like', 'make',
+  'may', 'more', 'most', 'much', 'must', 'need', 'new', 'not', 'one', 'our', 'out', 'page', 'please', 'should', 'show',
+  'some', 'tell', 'than', 'that', 'the', 'their', 'them', 'then', 'there', 'these', 'they', 'this', 'those', 'too', 'use',
+  'used', 'using', 'very', 'want', 'was', 'way', 'were', 'what', 'when', 'where', 'which', 'who', 'why', 'will', 'with',
+  'would', 'you', 'your',
+]);
+
+/** A plural folded onto its singular, so "measurements" meets "measurement" and "categories" meets "category". */
+function singular(word: string): string {
+  if (word.length > 4 && word.endsWith('ies')) return `${word.slice(0, -3)}y`;
+  if (word.length > 3 && word.endsWith('s') && !word.endsWith('ss') && !word.endsWith('us')) return word.slice(0, -1);
+  return word;
+}
+
+/** The words of some text that can say what it is about: three letters or more, lower case, singular, no {@link ASK_STOP}. */
+export function askWords(text: string): Set<string> {
+  const out = new Set<string>();
+  // Marks (\p{M}) belong to their word: a Devanagari vowel sign is not a gap.
+  for (const raw of text.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u)) {
+    if (raw.length < 3 || ASK_STOP.has(raw)) continue;
+    const word = singular(raw);
+    if (!ASK_STOP.has(word)) out.add(word);
+  }
+  return out;
+}
+
+/** The words a question brings: its own, and those of the turns before it that are sent. */
+interface Asked { question: ReadonlySet<string>; earlier: ReadonlySet<string> }
+
+/**
+ * Items ordered by the words they share with the question: two for each word
+ * of the question itself, one for each word only the earlier turns used. Equal
+ * scores keep the order they were given in (the sort is stable), which is the
+ * app's own page order, and what is new's newest-first.
+ */
+function rankByWords<T>(items: readonly T[], text: (item: T) => string, asked: Asked): { item: T; score: number }[] {
+  return items
+    .map((item) => {
+      const words = askWords(text(item));
+      let score = 0;
+      for (const w of asked.question) if (words.has(w)) score += 2;
+      for (const w of asked.earlier) if (words.has(w)) score += 1;
+      return { item, score };
+    })
+    .sort((a, b) => b.score - a.score);
+}
+
+/** One line of docs/whats-new.md, with the month heading it sits under. */
+interface NewsLine { month: string; text: string }
+
+function newsLines(whatsNew: string): NewsLine[] {
+  const out: NewsLine[] = [];
+  let month = '';
+  let open: NewsLine | null = null;
+  for (const raw of whatsNew.split('\n')) {
+    const line = raw.trim();
+    const heading = /^##\s+(.+)$/.exec(line);
+    if (heading !== null) { month = (heading[1] ?? '').trim(); open = null; continue; }
+    if (line.startsWith('- ')) { open = { month, text: line.slice(2).trim() }; out.push(open); continue; }
+    if (line === '' || line.startsWith('#')) { open = null; continue; }
+    if (open !== null) open.text = `${open.text} ${line}`;
+  }
+  return out;
+}
+
+export interface AskTurn { from: 'person' | 'helper'; text: string }
+
+/** One ask.reply prompt, and how much of each partial part it carries. */
+export interface AskPrompt {
+  system: string;
+  user: string;
+  /** {@link highTokenEstimate} of system and user together: at most {@link askInputTokens}. */
+  estimatedTokens: number;
+  /** Counted, so a test or a log can see what a question was answered without. */
+  sent: {
+    historyTurns: { sent: number; of: number };
+    purposes: { sent: number; of: number };
+    whatsNewLines: { sent: number; of: number };
+  };
+}
+
+/** The tokens the two messages may come to: the request's limit, less the answer allowance and the overhead. */
+export function askInputTokens(): number {
+  return ASK_REQUEST_TOKENS - ASK_REPLY.maxOutputTokens - ASK_OVERHEAD_TOKENS;
+}
+
+const PAGES_NOTE = 'Every page, by name and path. Only the pages nearest the question also say what they are for.';
+const newsNote = (sent: number, of: number): string => (of === 0 ? 'Nothing is listed.'
+  : sent === of ? 'Every line, newest first.'
+    : `The lines nearest the question, then the newest: ${sent} of ${of}. The rest are not given here.`);
+const EARLIER = 'Earlier in this conversation:';
+const EARLIER_CUT = 'Earlier in this conversation (older turns are left out):';
+
+const turnLine = (t: AskTurn): string => `${t.from === 'person' ? 'Person' : 'Costume AI'}: ${t.text.replace(/\s+/g, ' ').trim()}`;
+/** A line's share of the estimate, its newline included. Summed line by line it can only over-count the whole. */
+const cost = (line: string): number => highTokenEstimate(`${line}\n`);
+
+/** The system prompt and the message for one question, inside the request's limit (see above). */
+export function renderAskPrompt(message: string, history: readonly AskTurn[], guide: AskGuide): AskPrompt {
+  let room = askInputTokens();
+  const news = newsLines(guide.whatsNew);
+
+  // 1. Always, in full: the rules, the page they are on, every page's name and path, the question, and the notes.
+  const head = [ASK_REPLY_RULES, ''];
+  const pageLines: string[] = [];
+  if (guide.page === null) {
+    pageLines.push('THE PAGE THEY ARE ON: not one with a guide');
+  } else {
+    const steps = guide.page.steps.map((s, i) => `${i + 1}. ${s}`);
+    pageLines.push(cutToTokens([`THE PAGE THEY ARE ON: ${guide.page.name} (${guide.page.href})`, guide.page.purpose, guide.page.about, ...steps].join('\n'), ASK_PAGE_TOKENS));
+  }
+  const question = `Their question now: ${message.trim()}`;
+  // The note on what is new is reserved at its longest: the partial form, with at least as many digits as it will have.
+  for (const l of [...head, ...pageLines, '', "THE APP'S PAGES:", PAGES_NOTE, '', 'WHAT IS NEW:', newsNote(news.length, news.length + 1), question]) room -= cost(l);
+  for (const p of guide.pages) room -= cost(`- ${p.name} — ${p.href}`);
+
+  // 2. The conversation: whole turns, newest first, while they fit. The newest alone is cut to fit rather than lost.
+  let historyRoom = Math.min(ASK_HISTORY_TOKENS, Math.max(0, room)) - cost(EARLIER_CUT) - cost('');
+  const kept: string[] = [];
+  for (const turn of [...history].reverse()) {
+    const line = turnLine(turn);
+    if (cost(line) <= historyRoom) { kept.unshift(line); historyRoom -= cost(line); continue; }
+    if (kept.length === 0 && historyRoom > 20) kept.unshift(cutToTokens(line, historyRoom - 1));
+    break;
+  }
+  const earlierLines = kept.length === 0 ? [] : [kept.length < history.length ? EARLIER_CUT : EARLIER, ...kept, ''];
+  for (const l of earlierLines) room -= cost(l);
+
+  const questionWords = askWords(message);
+  const earlierWords = new Set<string>();
+  for (const t of history.slice(history.length - kept.length)) for (const w of askWords(t.text)) if (!questionWords.has(w)) earlierWords.add(w);
+  const asked: Asked = { question: questionWords, earlier: earlierWords };
+
+  // 3. What the pages nearest the question are for.
+  const ownHref = guide.page?.href ?? null;
+  const others = guide.pages.filter((p) => p.href !== ownHref && p.purpose.trim() !== '');
+  const withPurpose = new Set<string>();
+  for (const { item, score } of rankByWords(others, (p) => `${p.name} ${p.href} ${p.purpose}`, asked)) {
+    if (score === 0 || withPurpose.size >= ASK_PURPOSE_PAGES) break;
+    const extra = cost(`- ${item.name} — ${item.href} — ${item.purpose}`) - cost(`- ${item.name} — ${item.href}`);
+    if (extra > room) continue;
+    withPurpose.add(item.href);
+    room -= extra;
+  }
+  const pageList = guide.pages.map((p) => (withPurpose.has(p.href) ? `- ${p.name} — ${p.href} — ${p.purpose}` : `- ${p.name} — ${p.href}`));
+
+  // 4. What is new: the nearest lines, then the newest, while they fit; shown in the file's own order.
+  let newsRoom = Math.min(ASK_WHATS_NEW_TOKENS, Math.max(0, room));
+  const chosen = new Set<NewsLine>();
+  const months = new Set<string>();
+  for (const { item } of rankByWords(news, (l) => l.text, asked)) {
+    const need = cost(`- ${item.text}`) + (months.has(item.month) ? 0 : cost(`## ${item.month}`));
+    if (need > newsRoom) continue;
+    chosen.add(item);
+    months.add(item.month);
+    newsRoom -= need;
+  }
+  const newsBody: string[] = [];
+  let month: string | null = null;
+  for (const l of news) {
+    if (!chosen.has(l)) continue;
+    if (l.month !== month && l.month !== '') newsBody.push(`## ${l.month}`);
+    month = l.month;
+    newsBody.push(`- ${l.text}`);
+  }
+
+  const system = [
+    ...head, ...pageLines, '',
+    "THE APP'S PAGES:", PAGES_NOTE, ...pageList, '',
+    'WHAT IS NEW:', newsNote(chosen.size, news.length), ...newsBody,
+  ].join('\n');
+  const user = [...earlierLines, question].join('\n');
+  return {
+    system,
+    user,
+    estimatedTokens: highTokenEstimate(system) + highTokenEstimate(user),
+    sent: {
+      historyTurns: { sent: kept.length, of: history.length },
+      purposes: { sent: withPurpose.size, of: others.length },
+      whatsNewLines: { sent: chosen.size, of: news.length },
+    },
+  };
 }
 
 export function askReplySchema(): Record<string, unknown> {
@@ -241,16 +510,6 @@ export function askReplySchema(): Record<string, unknown> {
     required: ['answer', 'covered', 'goTo'],
     additionalProperties: false,
   };
-}
-
-export interface AskTurn { from: 'person' | 'helper'; text: string }
-
-export function renderAskUser(message: string, history: readonly AskTurn[]): string {
-  const earlier = history.map((t) => `${t.from === 'person' ? 'Person' : 'Costume AI'}: ${t.text.replace(/\s+/g, ' ').trim()}`);
-  return [
-    ...(earlier.length === 0 ? [] : ['Earlier in this conversation:', ...earlier, '']),
-    `Their question now: ${message.trim()}`,
-  ].join('\n');
 }
 
 /**
@@ -275,10 +534,11 @@ export function checkAskReply(json: unknown, hrefs: ReadonlySet<string>): { ok: 
 
 /** Ask the active text model (claude-haiku-5-5 on Anthropic) a question about the app, from the app's guides only. */
 export async function runAskReply(message: string, history: readonly AskTurn[], guide: AskGuide, signal?: AbortSignal): Promise<CapabilityOutcome<AskReply & { droppedGoTo: string | null }>> {
+  const prompt = renderAskPrompt(message, history, guide);
   const call = await completeStructured({
     capability: ASK_REPLY,
-    system: renderAskSystem(guide),
-    user: renderAskUser(message, history),
+    system: prompt.system,
+    user: prompt.user,
     schema: askReplySchema(),
     ...(signal === undefined ? {} : { signal }),
   });

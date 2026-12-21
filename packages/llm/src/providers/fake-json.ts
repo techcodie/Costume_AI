@@ -223,7 +223,8 @@ function askReply(draw: FakeDraw, system: string, user: string): Record<string, 
   if (hit === undefined) {
     return { answer: 'FAKE REPLY, no model ran. The app’s guides do not cover that.', covered: false, goTo: '' };
   }
-  const path = /—\s*(\/\S*)\s*—/.exec(hit)?.[1] ?? '';
+  // A page line is `- Name — /path`, and `— what it is for` after it when the prompt sends that too.
+  const path = /—\s*(\/\S*?)\s*(?:—|$)/.exec(hit)?.[1] ?? '';
   return { answer: `FAKE REPLY, no model ran. From the guide: ${hit.replace(/^-\s*/, '').slice(0, 400)}`, covered: true, goTo: path };
 }
 
