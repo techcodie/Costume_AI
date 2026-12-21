@@ -98,3 +98,12 @@
 .cms-root .cms-tabs button em { color: #726d5d; }
 :root .cms-root { --cms-mu: #716a5a; }
 .cms-root .cms-acc-n.cms-z { color: #6b6b6b; }
+
+/* CONTRAST, SAME HUE, second pass (the picture tour, 21 December): his account switch's idle buttons (#7a745f on
+   #f1eee4, 4.0:1), the account line's small print (#888, 3.5:1), the campaign cards' small print (#999, 2.8:1) and the
+   live-editing group heads (#999). His initials avatars are left in his colours: they are hidden from screen readers
+   and the full name is printed beside every one. */
+.cms-root .cms-acs button:not(.cms-on) { color: #706b57; }
+.cms-root .cms-acn small { color: #757575; }
+.cms-root .cms-cvb small { color: #747474; }
+.cms-root .cms-sm-h { color: #747474; }

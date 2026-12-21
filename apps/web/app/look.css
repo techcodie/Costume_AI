@@ -3216,6 +3216,9 @@ button.stucomm__action { cursor: pointer; }
 .pvr-clients__tab i { font-style: normal; }
 .pvr-clients__tab.is-on { color: var(--on-accent); background: var(--good-ink); }
 .pvr-clients__num { padding: 1px 6px; border-radius: var(--radius-pill); font: 700 10px var(--font-serif); background: color-mix(in srgb, currentColor 14%, transparent); }
+/* On the chosen tab the pill's 14% of white lifted its green to 4.4:1 under white text; a touch of ink instead keeps it
+   above 4.5:1 (the picture tour, 21 December). */
+.pvr-clients__tab.is-on .pvr-clients__num { background: color-mix(in srgb, var(--ink) 14%, transparent); }
 .pvr-clients__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
 /* `.client-row`: the initials on the ochre-to-prussian square, the name and its line, the pill, the figure at the right. */
 .pvr-client {

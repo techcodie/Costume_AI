@@ -56,3 +56,43 @@
 /* The About demo's chosen tab writes its group colour on a 14% tint of itself; a
    fifth black keeps every group's hue and passes 4.5:1 on that tint. */
 :root .sv-dm-t button.sv-on { color: color-mix(in srgb, var(--sv-c) 80%, #000); }
+
+/* ── The picture tour's second pass (21 December), same method: his hue, darkened only as far as 4.5:1. ── */
+
+/* His collection-plan count beside "looks planned" (#9a9585). */
+:root .sv-pc-t b small { color: #787468; }
+
+/* His consult step numbers (#b9b3a1). The chosen and the done steps keep their own colours. */
+:root .cu-tabs button:not(.on):not(.dn) i { color: #787469; }
+
+/* His forum switch's small print (#7d7a6e). */
+:root .sv-gf-sg button small { color: #78756a; }
+
+/* His Scene Research tab numbers, in his ochre (#b9822a). */
+:root .sr-tab small { color: #9a6c23; }
+
+/* His fonts page kicker (#8a8597). */
+:root .sv-fn-hero small { color: #777282; }
+
+/* His About warm grey (#8a8576): the brand line, the demo's table heads, and the demo's labels with no group colour. */
+:root .sv-abp .sv-cpa-br small,
+:root .sv-dm-app th { color: #797568; }
+:root .sv-dm-app .sv-lb { color: var(--sv-c, #797568); }
+
+/* His open-question labels, hsl(h 45% 38%): under 4.5:1 for the yellows and greens. At 31% every hue passes. */
+:root .sv-abp .sv-pf-top small { color: hsl(var(--sv-h) 45% 31%); }
+
+/* The About demo's chosen sidebar row and its tags write their group colour on a 14% tint of itself, as its tabs do
+   (above): a fifth black keeps the hue and passes on the tint. */
+:root .sv-dm-sb div.sv-on,
+:root .sv-dm-app .sv-tg { color: color-mix(in srgb, var(--sv-c) 80%, #000); }
+
+/* His innovation chips (#c2410c on #fbe9de). */
+:root .sv-vzx-ch span { color: #bc3f0c; }
+
+/* His innovation tags put white on 82% of the idea's colour: 4.3:1 for the ochre idea. 78% passes for every idea. */
+:root .sv-abp .sv-in-tag { background: color-mix(in srgb, var(--sv-c) 78%, #000); }
+
+/* The leads page's month total is a black card inside .sv-x2-hd, whose small print the warm-grey rule above darkens.
+   On black that made its label 3.3:1; it keeps the gold drawn for it (10:1). */
+:root .sv-x2-hd .s7d-won small { color: #e6c27a; }

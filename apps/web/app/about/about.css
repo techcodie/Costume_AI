@@ -29,11 +29,13 @@
 /* An anchor (#who, #faq …) lands below the bars and the nav. */
 .sv-abp [id] { scroll-margin-top: calc(var(--about-top, 0px) + 56px); }
 
-/* His contact tiles' four colours (his inline --c values). */
-.sv-abp { --about-call: #7a3cff; --about-whatsapp: #0f8f57; --about-email: #c2410c; --about-schedule: #0b7285; }
+/* His contact tiles' four colours (his inline --c values). The email one is a shade under his #c2410c: his small
+   print on its own tint was 4.48:1, and this passes 4.5:1 (the picture tour, 21 December). */
+.sv-abp { --about-call: #7a3cff; --about-whatsapp: #0f8f57; --about-email: #be400c; --about-schedule: #0b7285; }
 
-/* His inline notes, as classes: the hours under Contact us, the story slide's kicker. */
-.sv-abp .sv-about-note { font: 400 11px var(--sv-fm); color: #8a8576; margin-top: 14px; }
+/* His inline notes, as classes: the hours under Contact us, the story slide's kicker. The note's grey is his
+   #8a8576 darkened to pass 4.5:1 on his paper. */
+.sv-abp .sv-about-note { font: 400 11px var(--sv-fm); color: #757164; margin-top: 14px; }
 .sv-abp .sv-about-kick { font: 500 10px var(--sv-fm); letter-spacing: .16em; text-transform: uppercase; }
 
 /* The open question's sign-in line sits where his form did. */
