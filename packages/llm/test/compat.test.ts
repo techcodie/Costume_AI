@@ -378,6 +378,15 @@ describe("the service's own limits (a free plan: 8,000 tokens a minute, 100 requ
     expect(r.providerError).not.toContain('org_');
   });
 
+  it("a person's request waits out the service's short minutes, more than once, within half a minute in all", async () => {
+    const short = (s: string) => limited(429, `Rate limit reached for model \`llama-3.3-70b-versatile\` in organization \`${ORG}\` service tier \`on_demand\` on tokens per minute (TPM): Limit 8000, Used 7900, Requested 3000. Please try again in ${s}.`, '1');
+    replies.push(short('1s'), short('1.2s'), chat(ASK_ANSWER));
+    const r = await ask();
+    expect(seen).toHaveLength(3);
+    expect(r.json).toEqual(ASK_ANSWER);
+    expect(r.limit).toBeUndefined();
+  }, 15_000);
+
   it("a day's limit is said at once, and the next request to that model is not sent until the service's time", async () => {
     replies.push(PER_DAY('llama-3.3-70b-versatile'));
     const first = await ask();

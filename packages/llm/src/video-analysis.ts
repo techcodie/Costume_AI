@@ -703,7 +703,7 @@ export async function runVideoGarments(
       schema: videoGarmentsSchema(labels),
       images: group.map(({ label, mediaType, base64 }) => ({ label, mediaType, base64 })),
       ...(signal === undefined ? {} : { signal }),
-      ...(g === 0 ? {} : { patience: { waits: 1, maxWaitSeconds: 45 } }),
+      ...(g === 0 ? {} : { patience: { waits: 3, maxWaitSeconds: 45, totalWaitSeconds: 45 } }),
     });
     calls.push(call);
     if (call.providerError !== undefined) return { kind: 'refused', problems: [call.providerError], call: combineCalls(calls), requests: calls.length };

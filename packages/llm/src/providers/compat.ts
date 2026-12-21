@@ -193,16 +193,28 @@ type Sent =
 /**
  * HOW LONG A CALL WAITS FOR THE SERVICE'S MINUTE TO COME ROUND.
  *
- * A person waiting on an answer is given ONE short wait: the services this
- * adapter exists for (a free plan, 8,000 tokens a minute measured on 22 Dec)
- * say "try again in 52s", and holding a page for a minute to then perhaps be
- * refused again is worse than saying so now. A run over a whole script waits
+ * A person waiting on an answer is given ONE short wait, up to 30 seconds: the
+ * services this adapter exists for (a free plan, 8,000 tokens a minute measured
+ * on 22 Dec) say "try again in 25s" or "in 52s". Half a minute is waited out
+ * for them — the answer then comes, inside a proxy's minute — and anything
+ * longer is said at once, since holding a page for a minute to then perhaps be
+ * refused again is worse than saying so. A run over a whole script waits
  * as long as the service asks, a few times: it is already a long job, and a
  * refusal there costs nothing (a 429 used no request, measured).
  */
-export interface Patience { waits: number; maxWaitSeconds: number }
-export const INTERACTIVE_PATIENCE: Patience = { waits: 1, maxWaitSeconds: 20 };
-export const BATCH_PATIENCE: Patience = { waits: 8, maxWaitSeconds: 90 };
+export interface Patience {
+  /** How many times the service's minute may be waited out. */
+  waits: number;
+  /** The longest one wait may be: a "try again in" past this is said at once. */
+  maxWaitSeconds: number;
+  /** All the waiting together, at most. */
+  totalWaitSeconds: number;
+}
+export const INTERACTIVE_PATIENCE: Patience = { waits: 3, maxWaitSeconds: 30, totalWaitSeconds: 30 };
+export const BATCH_PATIENCE: Patience = { waits: 8, maxWaitSeconds: 90, totalWaitSeconds: 8 * 90 };
+
+/** The shortest wait after a 429, whatever the service says: a "0s" retry still backs off. */
+const BACKOFF_FLOOR_MS = 1_000;
 
 /** Both prices declared 0: the plan is a free one, and the words for a limit may say so. */
 const declaredFree = (config: CompatConfig): boolean => config.price !== null && config.price.input === 0 && config.price.output === 0;
@@ -226,6 +238,7 @@ async function send(
   const model = typeof body['model'] === 'string' ? body['model'] : config.model;
   const free = declaredFree(config);
   let waits = 0;
+  let waitedMs = 0;
   for (let serverErrors = 0; ;) {
     const standing = standingDailyLimit(model, free);
     if (standing !== null) return { kind: 'failed', providerError: serviceLimitMessage(standing), limit: standing };
@@ -250,11 +263,23 @@ async function send(
       const limit = classifyServiceLimit(response.status, text, retryAfter, free);
       if (limit === null) return { kind: 'answered', status: response.status, text };
       if (limit.kind === 'per_day') noteDailyLimit(model, limit.retryAfterSeconds);
+      /*
+       * The service's own "try again in", plus up to a second so a request
+       * does not land in the very millisecond the minute turns — not the
+       * shared ladder's +50% jitter, which turned a 25-second wait into 37
+       * (measured 22 Dec: a person's request then waited past its patience
+       * and was refused for a figure of 1 second). With no figure, the ladder.
+       */
+      const ms = limit.retryAfterSeconds === null
+        ? backoffFor(waits, retryAfter)
+        : Math.ceil(Math.max(limit.retryAfterSeconds * 1000, BACKOFF_FLOOR_MS) + Math.random() * 1000);
       const waitable = limit.kind === 'per_minute' && waits < patience.waits
-        && (limit.retryAfterSeconds ?? 0) <= patience.maxWaitSeconds;
+        && (limit.retryAfterSeconds ?? 0) <= patience.maxWaitSeconds
+        && waitedMs + ms <= patience.totalWaitSeconds * 1000 + 1000;
       if (!waitable) return { kind: 'failed', providerError: serviceLimitMessage(limit), limit };
       recordThrottle('compat');
-      await sleep(backoffFor(waits, limit.retryAfterSeconds === null ? retryAfter : String(limit.retryAfterSeconds)));
+      await sleep(ms);
+      waitedMs += ms;
       waits += 1;
       continue;
     }
