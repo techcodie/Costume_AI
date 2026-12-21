@@ -4,10 +4,14 @@
  * buttons go, what the corner does after each kind of reply, and how a file's fate is said. The shapes read from
  * the API are checked too: a config or a reply missing a field is refused, not half-drawn.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
-  afterReply, attachProblem, fileReadLine, fillBot, formatBytes, isAssistantConfig, isAssistantReply, mimeOf, pageMark, safeHref, saysOff, withType,
+  afterReply, attachProblem, fileReadLine, fillBot, formatBytes, isAssistantConfig, isAssistantReply, launcherLine, mimeOf, pageMark, safeHref,
+  saysOff, withType,
 } from '../lib/assistant-chat';
 import { ASSISTANT_MESSAGE_KEYS, type AssistantConfig, type AssistantReply } from '../lib/assistant-contract';
 
@@ -143,5 +147,19 @@ describe('reading the API', () => {
     // An item that names no pages: no key at all, as the API sends it.
     expect(isAssistantReply(REPLY)).toBe(true);
     for (const bad of [0, -3, 2.5, '47', null, Number.NaN]) expect(isAssistantReply(withPage(bad)), String(bad)).toBe(false);
+  });
+});
+
+describe('the launcher', () => {
+  it('says where the answers come from, in either mode, and promises neither speed nor being online', () => {
+    expect(launcherLine(false)).toBe('Answers from the app’s guides');
+    expect(launcherLine(true)).toBe('Answers from our library');
+    for (const line of [launcherLine(false), launcherLine(true)]) expect(line).not.toMatch(/online|instant|immediate|second|minute|always/i);
+  });
+
+  it('is what the corner draws: the old line is gone from it', () => {
+    const corner = readFileSync(join(__dirname, '..', 'components', 'studio', 'StudioChat.tsx'), 'utf8');
+    expect(corner).toContain('data-testid="ai-helper-launcher-line">{launcherLine(on !== null)}</small>');
+    expect(corner).not.toMatch(/replies instantly/i);
   });
 });

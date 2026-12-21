@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   ASK_REPLY, RESEARCH_ANSWER, askReplySchema, checkAskReply, checkResearchAnswer, modelLabel,
-  renderAskSystem, renderResearchQuestion, researchAnswerSchema, runAskReply, runResearchAnswer,
+  renderAskPrompt, renderResearchQuestion, researchAnswerSchema, runAskReply, runResearchAnswer,
   type AskGuide, type ResearchSourceInput,
 } from '../src/capabilities.js';
 import { STRUCTURED_API_VERSION, completeJsonAnthropic } from '../src/providers/anthropic.js';
@@ -195,7 +195,7 @@ describe('completeJsonAnthropic on the wire (fetch stubbed, a test key)', () => 
     const body = JSON.parse(String(calls[0]?.init.body)) as { model: string; output_config: { effort: string }; system: string };
     expect(body.model).toBe(ASK_REPLY.model);
     expect(body.output_config.effort).toBe('low');
-    expect(body.system).toBe(renderAskSystem(GUIDE));
+    expect(body.system).toBe(renderAskPrompt('Where are transcripts?', [], GUIDE).system);
     expect(outcome.kind).toBe('answered');
     if (outcome.kind === 'answered') expect(outcome.value.goTo).toBe('/transcription');
   });

@@ -72,7 +72,7 @@ export function requestTokenBudget(env: NodeJS.ProcessEnv = process.env): number
 }
 
 export async function completeStructured(input: {
-  capability: Pick<Capability, 'model' | 'effort' | 'maxOutputTokens' | 'schemaName'>;
+  capability: Pick<Capability, 'model' | 'effort' | 'maxOutputTokens' | 'schemaName' | 'patience'>;
   system: string;
   user: string;
   schema: Record<string, unknown>;
@@ -96,7 +96,9 @@ export async function completeStructured(input: {
     case 'compat':
       return completeJsonCompat({
         system: input.system, user: input.user, schemaName: capability.schemaName, schema: input.schema,
-        maxOutputTokens: capability.maxOutputTokens, ...extra, ...(input.patience === undefined ? {} : { patience: input.patience }),
+        maxOutputTokens: capability.maxOutputTokens, ...extra,
+        // The call's own patience, else the capability's (Ask: ten seconds), else one short wait.
+        ...((input.patience ?? capability.patience) === undefined ? {} : { patience: input.patience ?? capability.patience }),
       });
     case 'anthropic':
       return completeJsonAnthropic({

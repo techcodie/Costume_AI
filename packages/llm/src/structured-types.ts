@@ -22,8 +22,11 @@ export interface StructuredCallResult {
   providerError?: string;
   /**
    * Set when the SERVICE refused for one of its limits (too large, the minute's
-   * or the day's allowance used up). Then nothing was billed, `providerError`
-   * is the sentence a person reads, and a route answers 413 or 429 with it.
+   * or the day's allowance used up) before any model read the request. Then
+   * nothing was produced or billed, `providerError` is the sentence a person
+   * reads, and a route answers it as a limit. Kept apart from an unusable
+   * answer because the remedy is different: waiting, or asking less — not
+   * asking again at once. See service-limits.ts.
    */
   limit?: ServiceLimit;
 }

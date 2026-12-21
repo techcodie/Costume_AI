@@ -58,6 +58,15 @@ export function readDuration(text: string): number | null {
   return seconds;
 }
 
+/** A Retry-After header in whole seconds: a number of seconds, or an HTTP date. Null when absent or unreadable. */
+export function retryAfterSeconds(header: string | null, now: number = Date.now()): number | null {
+  if (header === null || header.trim() === '') return null;
+  const seconds = Number(header.trim());
+  if (Number.isFinite(seconds)) return seconds < 0 ? null : Math.ceil(seconds);
+  const at = Date.parse(header);
+  return Number.isFinite(at) ? Math.max(0, Math.ceil((at - now) / 1000)) : null;
+}
+
 /** The service's message, whichever shape it sent: `{error:{message}}`, `{error:"…"}`, or plain text. */
 function messageOf(bodyText: string): string {
   try {
@@ -85,17 +94,17 @@ export function classifyServiceLimit(
 ): ServiceLimit | null {
   if (status !== 413 && status !== 429) return null;
   const message = messageOf(bodyText);
-  const header = retryAfterHeader === null ? null : num(retryAfterHeader.trim());
-  const retryAfterSeconds = readDuration(message) ?? (header !== null && header >= 0 ? header : null);
+  // The message's own "try again in 52.35s" is the finer figure; the header (seconds or a date) otherwise.
+  const retryAfter = readDuration(message) ?? retryAfterSeconds(retryAfterHeader);
   const limitTokens = /\bTPM\)?:?\s*Limit\s+([\d,]+)/i.exec(message)?.[1] ?? /\bLimit\s+([\d,]+)/i.exec(message)?.[1];
   const requested = /\bRequested\s+([\d,]+)/i.exec(message)?.[1];
   const base = {
-    retryAfterSeconds, limitTokens: num(limitTokens), requestedTokens: num(requested), notSent: false, free,
+    retryAfterSeconds: retryAfter, limitTokens: num(limitTokens), requestedTokens: num(requested), notSent: false, free,
   };
   if (status === 413) return { kind: 'too_large', ...base };
   if (PER_DAY.test(message)) return { kind: 'per_day', ...base, limitTokens: null };
   if (PER_MINUTE.test(message)) return { kind: 'per_minute', ...base };
-  return { kind: retryAfterSeconds !== null && retryAfterSeconds > 120 ? 'per_day' : 'per_minute', ...base, limitTokens: null };
+  return { kind: retryAfter !== null && retryAfter > 120 ? 'per_day' : 'per_minute', ...base, limitTokens: null };
 }
 
 /** "in 53 seconds", "in about 15 minutes", "in about 3 hours", or "later". Always rounded UP. */

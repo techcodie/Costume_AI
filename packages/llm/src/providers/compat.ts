@@ -50,6 +50,9 @@ import {
   classifyServiceLimit, estimateRequestTokens, noteDailyLimit, observeAllowance, REQUEST_FRAME_TOKENS, requestTokenBudgetFor,
   serviceLimitMessage, standingDailyLimit, type ServiceLimit,
 } from '../service-limits.js';
+
+/** Read here and in service-limits.ts; exported from this adapter, where the helper's tests first asked for it. */
+export { retryAfterSeconds } from '../service-limits.js';
 import { recordUsage } from '../spend.js';
 import { runBatched, type CallTier, type RawCall, type TokenPrice } from './batch-runner.js';
 import { openAiStrictJsonSchema } from '../schema.js';
@@ -231,6 +234,12 @@ const declaredFree = (config: CompatConfig): boolean => config.price !== null &&
  * A throttle is a PROVIDER failure and never reaches a schema check: a
  * throttled call has no answer, and counting it as a bad one is how 49 rate
  * limits once rendered as "schema validity 0.125" (pacing.ts).
+ *
+ * The caller's {@link Patience} caps the total waited, for a 5xx as for a
+ * 429. A wait that would pass it is not taken: the call gives up at once, so
+ * a person is told when to try again instead of watching a reply that never
+ * comes. The last attempt is never followed by a wait: nothing is asked
+ * after it. A 5xx that gives up is a service error, never called a limit.
  */
 async function send(
   config: CompatConfig, body: Record<string, unknown>, signal: AbortSignal | undefined, patience: Patience,
@@ -284,9 +293,19 @@ async function send(
       continue;
     }
     if (response.status >= 500) {
-      await response.text().catch(() => '');
-      if (serverErrors >= 4) return { kind: 'failed', providerError: `the service failed: ${response.status} after 5 attempts` };
-      await sleep(backoffFor(serverErrors, response.headers.get('retry-after')));
+      const text = await response.text().catch(() => '');
+      const ms = backoffFor(serverErrors, response.headers.get('retry-after'));
+      if (serverErrors >= 4 || waitedMs + ms > patience.totalWaitSeconds * 1000) {
+        const attempts = serverErrors + 1;
+        return {
+          kind: 'failed',
+          providerError: redactSecrets(
+            `service error, gave up after ${attempts} attempt${attempts === 1 ? '' : 's'}: ${response.status}: ${text.slice(0, 400)}`, [config.key],
+          ),
+        };
+      }
+      await sleep(ms);
+      waitedMs += ms;
       serverErrors += 1;
       continue;
     }
@@ -432,6 +451,7 @@ export async function completeJsonCompat(input: {
   images?: readonly InputImage[];
   signal?: AbortSignal;
   env?: NodeJS.ProcessEnv;
+  /** How long, in all, to wait on the service before giving up (see `send`). Unset: {@link INTERACTIVE_PATIENCE}. */
   patience?: Patience;
 }): Promise<StructuredCallResult> {
   const config = readCompatConfig(input.env ?? process.env);
@@ -462,6 +482,7 @@ export async function completeJsonCompat(input: {
   );
   // A refusal for a limit was not billed: its cost is a known 0, not unknown.
   if (sent.kind === 'failed') return { ...failed(sent.providerError), ...(sent.limit === undefined ? {} : { limit: sent.limit, costUsd: 0 }) };
+  // A 413 never reaches here: `send` reads it as a `too_large` limit (service-limits.ts).
   if (sent.status < 200 || sent.status >= 300) {
     return failed(redactSecrets(`${sent.status}: ${sent.text.slice(0, 400)}`, [config.key]));
   }
