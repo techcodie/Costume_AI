@@ -167,7 +167,7 @@ test.describe('the Body view beside a character\'s measurements', () => {
     const id = await seedCharacter(org, 'Vesna', 'female', { chest: 100, waist: 72, hips: 107 });
     await openMeasurements(page, id, 'photo');
 
-    const photo = page.getByTestId('body-standin-photo');
+    const photo = page.getByTestId('body-view').getByTestId('body-standin-photo');
     const img = photo.locator('img');
     await expect(photo).toHaveAttribute('data-stand-in', 'woman-curvy');
     await expect(img).toHaveAttribute('src', '/stand-ins/woman-curvy-front.webp');
@@ -175,13 +175,13 @@ test.describe('the Body view beside a character\'s measurements', () => {
     await expect.poll(() => img.evaluate((i: HTMLImageElement) => (i.complete ? i.naturalWidth : 0))).toBe(900);
     /* Never this person, in the caption and in the accessible name alike. */
     await expect(img).toHaveAttribute('alt', 'Woman · Curvy stand-in, front view — not this person');
-    await expect(page.getByTestId('body-standin-caption')).toContainText('Woman · Curvy stand-in — the figure closest to these measurements, not this person');
-    await expect(page.getByTestId('body-standin-tape-chest')).toHaveText('Chest 100 cm');
-    await expect(page.getByTestId('body-standin-tape-waist')).toHaveText('Waist 72 cm');
-    await expect(page.getByTestId('body-standin-tape-hip')).toHaveText('Hip 107 cm');
+    await expect(page.getByTestId('body-view').getByTestId('body-standin-caption')).toContainText('Woman · Curvy stand-in — the figure closest to these measurements, not this person');
+    await expect(page.getByTestId('body-view').getByTestId('body-standin-tape-chest')).toHaveText('Chest 100 cm');
+    await expect(page.getByTestId('body-view').getByTestId('body-standin-tape-waist')).toHaveText('Waist 72 cm');
+    await expect(page.getByTestId('body-view').getByTestId('body-standin-tape-hip')).toHaveText('Hip 107 cm');
     /* Shoulder and thigh were never measured, so no tape claims them. */
-    await expect(page.getByTestId('body-standin-tape-shoulder')).toHaveCount(0);
-    await expect(page.getByTestId('body-standin-tape-thigh')).toHaveCount(0);
+    await expect(page.getByTestId('body-view').getByTestId('body-standin-tape-shoulder')).toHaveCount(0);
+    await expect(page.getByTestId('body-view').getByTestId('body-standin-tape-thigh')).toHaveCount(0);
     await expect(page.getByTestId('body-figure')).toHaveCount(0);
     /* A photograph is shown, not drawn, and the line under the switches says so. */
     await expect(page.getByTestId('body-build-line')).toContainText('Shown on an adult woman’s build');
@@ -189,7 +189,7 @@ test.describe('the Body view beside a character\'s measurements', () => {
     const pic = await photo.locator('.bodyv__photo-pic').boundingBox();
     expect(pic, 'the picture has a box').not.toBeNull();
     for (const region of ['chest', 'waist', 'hip']) {
-      const label = await page.getByTestId(`body-standin-tape-${region}`).boundingBox();
+      const label = await page.getByTestId('body-view').getByTestId(`body-standin-tape-${region}`).boundingBox();
       expect(label, `the ${region} reading has a box`).not.toBeNull();
       expect(label?.x ?? -1, `the ${region} reading starts right of the picture`)
         .toBeGreaterThanOrEqual((pic?.x ?? Number.POSITIVE_INFINITY) + (pic?.width ?? 0));
@@ -227,7 +227,13 @@ test.describe('the Body view beside a character\'s measurements', () => {
 });
 
 test.describe('the Sizes & Measurements roster draws each person\'s body', () => {
-  test('a figure per measured character on their build, and a dashed "Not measured" outline otherwise', async ({ page, context }) => {
+  /*
+   * 22 Dec: where a woman's or a man's build is known (chosen, or from the
+   * recorded gender) the card shows the stand-in PHOTOGRAPH by default, as the
+   * Body view does, measured or not; Drawing (kept per browser) brings the
+   * drawn figure back. A body nobody chose is still never shown.
+   */
+  test('a stand-in per character whose build is known, a drawn figure under Drawing, and an outline otherwise', async ({ page, context }) => {
     const org = await seedOrg('body-view-roster');
     await useSession(context, org);
     const measured = await seedCharacter(org, 'Vesna', 'female', { chest: 88, waist: 68, hips: 94 });
@@ -242,22 +248,36 @@ test.describe('the Sizes & Measurements roster draws each person\'s body', () =>
 
     const card = (id: string) => page.locator(`[data-testid="sizes-card"][data-character="${id}"]`);
     await expect(card(measured).getByTestId('body-mini')).toHaveAttribute('data-state', 'drawn');
-    await expect(card(measured).getByTestId('body-mini-figure')).toHaveAttribute('data-build', 'woman');
+    await expect(card(measured).getByTestId('body-mini')).toHaveAttribute('data-shows', 'stand-in');
+    await expect(card(measured).getByTestId('body-mini')).toHaveAttribute('data-stand-in', /^woman-/);
+    await expect(card(measured).getByTestId('body-mini-figure')).toHaveCount(0);
 
+    // Unmeasured, with a recorded gender: the regular figure, said to be a stand-in.
     await expect(card(unmeasured).getByTestId('body-mini')).toHaveAttribute('data-state', 'unmeasured');
-    await expect(card(unmeasured).getByTestId('body-mini-empty')).toBeVisible();
-    await expect(card(unmeasured).getByTestId('body-mini')).toContainText('Not measured');
+    await expect(card(unmeasured).getByTestId('body-mini')).toHaveAttribute('data-stand-in', 'man-regular');
+    await expect(card(unmeasured).getByTestId('body-mini')).toContainText('Stand-in · not this person');
     await expect(card(unmeasured).getByTestId('body-mini-figure')).toHaveCount(0);
 
     // Measured, but nobody recorded a gender or chose a build: still no guessed body.
     await expect(card(noBuild).getByTestId('body-mini')).toHaveAttribute('data-state', 'no-build');
+    await expect(card(noBuild).getByTestId('body-mini')).toHaveAttribute('data-shows', 'outline');
     await expect(card(noBuild).getByTestId('body-mini-figure')).toHaveCount(0);
+    await expect(card(noBuild).locator('[data-stand-in]')).toHaveCount(0);
 
-    // Every unmeasured card, by identity: the outline, never a figure.
+    // Drawing, kept in this browser: the drawn figure on the measured card, the outline on the unmeasured one.
+    await page.evaluate(() => { window.localStorage.setItem('costume.body.show', 'drawing'); });
+    await page.reload();
+    await expect(cards).toHaveCount(3);
+    await expect(card(measured).getByTestId('body-mini')).toHaveAttribute('data-shows', 'figure');
+    await expect(card(measured).getByTestId('body-mini-figure')).toHaveAttribute('data-build', 'woman');
+    await expect(card(unmeasured).getByTestId('body-mini')).toHaveAttribute('data-shows', 'outline');
+    await expect(card(unmeasured).getByTestId('body-mini-empty')).toBeVisible();
+    await expect(card(unmeasured).getByTestId('body-mini')).toContainText('Not measured');
+
+    // Every unmeasured card, by identity: never a drawn figure.
     const unmeasuredCards = page.locator('[data-testid="sizes-card"].is-unmeasured');
     await expect(unmeasuredCards).toHaveCount(1);
     for (const one of await unmeasuredCards.all()) {
-      await expect(one.getByTestId('body-mini-empty')).toBeVisible();
       await expect(one.getByTestId('body-mini-figure')).toHaveCount(0);
     }
   });

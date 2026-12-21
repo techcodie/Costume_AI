@@ -651,6 +651,13 @@ export interface Character {
   costumeCount: number;
   /** A boolean, not the numbers: the roster only asks whether anyone was measured. */
   hasMeasurements: boolean;
+  /**
+   * The body a person chose for this character — man, woman or child — or
+   * null. Not a measurement: a character nobody has measured can have one, so
+   * the stand-in photograph shows before the first tape (0131 `build`).
+   * Optional because older API builds do not send it.
+   */
+  bodyBuild?: 'man' | 'woman' | 'child' | null;
 }
 
 /** Where a character appears, with the presence flag from the join row. */

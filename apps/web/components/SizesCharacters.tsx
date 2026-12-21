@@ -22,6 +22,8 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import type { CharacterMeasurements } from '../lib/api';
+import type { FigureBuild } from '../lib/body-figure';
+import { recordsMeasurement } from '../lib/measured';
 import { numbersOf, type RecordedGender } from '../lib/body-view';
 import { MEASUREMENT_FIELDS, SUMMARY_FIELD_KEYS } from '../lib/units';
 import { BodyMini } from './body/BodyMini';
@@ -40,6 +42,12 @@ export interface SizesRow {
   actor: { id: string; name: string } | null;
   /** The recorded gender, which picks the build until one is chosen (D48). */
   gender: RecordedGender | null;
+  /**
+   * The body a person chose for this character (0131 `build`), from the
+   * roster — present even when nothing is measured, because choosing the
+   * stand-in is not measuring.
+   */
+  build: FigureBuild | null;
 }
 
 type Filter = 'all' | 'unmeasured' | 'measured';
@@ -108,9 +116,10 @@ function Figure({ row, unit }: { row: SizesRow; unit: 'cm' | 'in' }): React.Reac
   return (
     <BodyMini
       numbers={numbersOf(row.measurements)}
-      storedBuild={row.measurements?.build ?? null}
+      storedBuild={row.measurements?.build ?? row.build}
       gender={row.gender}
       unit={unit}
+      chooseHref={hrefFor('character', row.id, { view: 'measurements' })}
     />
   );
 }
@@ -136,14 +145,14 @@ export function SizesCharacters({ rows, castingKnown, projectTitle, counts, save
   useEffect(() => { setUnit(readDisplayUnit()); setView(readView()); }, []);
 
   const total = rows.length;
-  const measured = rows.filter((r) => r.measurements !== null).length;
+  const measured = rows.filter((r) => recordsMeasurement(r.measurements)).length;
   const linked = rows.filter((r) => r.actor !== null).length;
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return rows.filter((r) => {
-      if (filter === 'unmeasured' && r.measurements !== null) return false;
-      if (filter === 'measured' && r.measurements === null) return false;
+      if (filter === 'unmeasured' && recordsMeasurement(r.measurements)) return false;
+      if (filter === 'measured' && !recordsMeasurement(r.measurements)) return false;
       if (band !== null) {
         const height = r.measurements?.heightCm ?? null;
         if (height === null || !inBand(height, band, band.unit)) return false;

@@ -106,6 +106,7 @@ async function load(): Promise<{
         measurements: byCharacter.get(c.id) ?? null,
         actor: actorBy.get(c.id) ?? null,
         gender: genderBy.get(c.id) ?? null,
+        build: c.bodyBuild ?? null,
       })),
       castingKnown: directory.ok,
       unreachable: false,

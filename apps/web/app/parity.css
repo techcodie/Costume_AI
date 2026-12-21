@@ -4122,3 +4122,16 @@ button.rs-ph{width:100%;font:inherit}
 .bodyv__keep { white-space: nowrap; }
 /* No tape, so no reading column: the picture stands alone, centred, at the size it has beside readings. */
 .bodyv__photo .bodyv__photo-frame.is-bare { grid-template-columns: minmax(0, 236px); justify-content: center; }
+/* The roster's thumbnail: the stand-in's front, cropped to the body, or the way to choose one. */
+.bodyv__mini--photo { gap: 4px; }
+.bodyv__mini-pic {
+  display: block; width: 64px; height: 128px; overflow: hidden; border-radius: 8px;
+  background: var(--surface); border: 1px solid var(--rule-soft);
+}
+.bodyv__mini-pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
+.bodyv__mini-label--standin { max-width: 96px; text-align: center; line-height: 1.25; }
+.bodyv__mini-choose { font-size: var(--size-micro); color: var(--accent); font-weight: 600; text-decoration: underline; text-align: center; line-height: 1.3; }
+/* A card with nothing measured keeps its narrow figure column, wide enough for the stand-in and the way to choose one. */
+@media (min-width: 701px) {
+  .sizes-card__body--empty:has(.bodyv__mini--photo, .bodyv__mini-choose) { grid-template-columns: 112px minmax(0, 1fr); }
+}
