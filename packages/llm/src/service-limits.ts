@@ -283,3 +283,24 @@ export function requestTokenBudgetFor(provider: 'anthropic' | 'compat' | 'fake',
   const n = Number(raw);
   return Number.isInteger(n) && n > 0 ? n : COMPAT_REQUEST_TOKEN_BUDGET;
 }
+
+/**
+ * THE MOST PICTURES ONE REQUEST MAY CARRY, or null for no limit.
+ *
+ * A model that reads pictures has a count of its own, apart from tokens.
+ * Measured 22 Dec on the compatible service's vision model: five frames that
+ * fitted the token budget were refused outright, with a 400 saying the model
+ * "supports up to 3 images". So the compatible service sends 3 by default;
+ * `LLM_VISION_MAX_IMAGES` sets another figure (another model's), and `none`
+ * removes it. Anthropic and the fake have none.
+ */
+export const COMPAT_IMAGES_PER_REQUEST = 3;
+
+export function imagesPerRequestFor(provider: 'anthropic' | 'compat' | 'fake', env: NodeJS.ProcessEnv = process.env): number | null {
+  if (provider !== 'compat') return null;
+  const raw = (env['LLM_VISION_MAX_IMAGES'] ?? '').trim();
+  if (raw === '') return COMPAT_IMAGES_PER_REQUEST;
+  if (raw.toLowerCase() === 'none') return null;
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : COMPAT_IMAGES_PER_REQUEST;
+}

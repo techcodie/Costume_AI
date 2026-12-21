@@ -26,7 +26,7 @@ import { completeJsonAnthropic } from './providers/anthropic.js';
 import { COMPAT_ENV, completeJsonCompat, type Patience } from './providers/compat.js';
 import { fakeCompleteJson } from './providers/fake-json.js';
 import type { InputImage, StructuredCallResult, StructuredProvider } from './structured-types.js';
-import { requestTokenBudgetFor } from './service-limits.js';
+import { imagesPerRequestFor, requestTokenBudgetFor } from './service-limits.js';
 
 export type { InputImage, StructuredCallResult, StructuredProvider };
 
@@ -69,6 +69,11 @@ export function structuredModelFor(capability: Pick<Capability, 'model'>, env: N
  */
 export function requestTokenBudget(env: NodeJS.ProcessEnv = process.env): number | null {
   return requestTokenBudgetFor(structuredProviderFor(defaultProviderName(env)), env);
+}
+
+/** The most pictures one structured call may carry under the active provider, or null for no limit; see service-limits.ts. */
+export function imagesPerRequest(env: NodeJS.ProcessEnv = process.env): number | null {
+  return imagesPerRequestFor(structuredProviderFor(defaultProviderName(env)), env);
 }
 
 export async function completeStructured(input: {

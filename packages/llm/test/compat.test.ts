@@ -509,10 +509,11 @@ describe("the service's own limits (a free plan: 8,000 tokens a minute, 100 requ
     });
   });
 
-  it('video garments: eight frames go in groups that fit, and come back as one answer in the order given', async () => {
+  it('video garments: eight frames go in groups that fit, three pictures at most, and come back as one answer in the order given', async () => {
     process.env['LLM_VISION_MODEL'] = 'gemini-2.5-flash';
     const frames = Array.from({ length: 8 }, (_, i) => ({ label: `F${i + 1}`, atMs: i * 10_000, mediaType: 'image/jpeg' as const, base64: 'AAAA' }));
-    const per = framesPerRequest(7_000);
+    // The token budget alone would put five in a request; the vision model refused more than three.
+    const per = 3;
     const groups = Math.ceil(8 / per);
     for (let g = 0; g < groups; g += 1) {
       const labels = frames.slice(g * per, (g + 1) * per).map((f) => f.label).reverse();
@@ -526,10 +527,25 @@ describe("the service's own limits (a free plan: 8,000 tokens a minute, 100 requ
     if (outcome.kind !== 'answered') return;
     expect(outcome.value.frames.map((f) => f.label)).toEqual(frames.map((f) => f.label));
     expect(outcome.call.inputTokens).toBe(1_000 * groups);
-    for (const s of seen) {
-      const parts = (s.body as { messages: { content: { type: string }[] }[] }).messages[1]?.content ?? [];
-      expect(parts.filter((p) => p.type === 'image_url').length).toBeLessThanOrEqual(per);
+    const pictures = seen.map((s) => ((s.body as { messages: { content: { type: string }[] }[] }).messages[1]?.content ?? []).filter((p) => p.type === 'image_url').length);
+    expect(pictures).toEqual([3, 3, 2]);
+  });
+
+  it('video garments: LLM_VISION_MAX_IMAGES lets a model that takes more have more, and `none` leaves only the token budget', async () => {
+    process.env['LLM_VISION_MODEL'] = 'gemini-2.5-flash';
+    process.env['LLM_VISION_MAX_IMAGES'] = 'none';
+    const frames = Array.from({ length: 8 }, (_, i) => ({ label: `F${i + 1}`, atMs: i * 10_000, mediaType: 'image/jpeg' as const, base64: 'AAAA' }));
+    const per = framesPerRequest(7_000);
+    const groups = Math.ceil(8 / per);
+    for (let g = 0; g < groups; g += 1) {
+      const labels = frames.slice(g * per, (g + 1) * per).map((f) => f.label);
+      replies.push(chat({ frames: labels.map((label) => ({ label, garments: [] })) }, { model: 'gemini-2.5-flash' }));
     }
+    const outcome = await runVideoGarments(frames);
+    expect(per).toBeGreaterThan(3);
+    expect(outcome.kind).toBe('answered');
+    expect(outcome.requests).toBe(groups);
+    expect(seen).toHaveLength(groups);
   });
 });
 

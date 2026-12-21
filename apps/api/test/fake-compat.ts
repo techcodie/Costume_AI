@@ -51,7 +51,7 @@ export async function startFakeCompat(): Promise<FakeCompat> {
 
 const VARS = [
   'LLM_PROVIDER', 'LLM_BASE_URL', 'LLM_MODEL', 'LLM_API_KEY', 'LLM_VISION_MODEL', 'LLM_PRICE_INPUT_PER_MTOK', 'LLM_PRICE_OUTPUT_PER_MTOK',
-  'COMPAT_MIN_INTERVAL_MS', 'LLM_REQUEST_TOKEN_BUDGET',
+  'COMPAT_MIN_INTERVAL_MS', 'LLM_REQUEST_TOKEN_BUDGET', 'LLM_VISION_MAX_IMAGES',
 ] as const;
 
 /** Point the structured features at the stand-in, as the live site is set (free: both prices 0). Returns the undo. */

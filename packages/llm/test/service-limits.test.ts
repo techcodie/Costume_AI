@@ -18,7 +18,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { parseScreenplay } from '@costume/screenplay-parser';
 
 import {
-  charsForTokens, classifyServiceLimit, COMPAT_REQUEST_TOKEN_BUDGET, estimateRequestTokens, lastAllowance, noteDailyLimit,
+  charsForTokens, classifyServiceLimit, COMPAT_IMAGES_PER_REQUEST, COMPAT_REQUEST_TOKEN_BUDGET, estimateRequestTokens, imagesPerRequestFor, lastAllowance, noteDailyLimit,
   observeAllowance, readDuration, REQUEST_FRAME_TOKENS, requestTokenBudgetFor, resetServiceLimits, serviceLimitMessage,
   serviceLimitStatus, standingDailyLimit, waitWords,
 } from '../src/service-limits.js';
@@ -185,5 +185,18 @@ describe('the request budget', () => {
     expect(requestTokenBudgetFor('compat', { LLM_REQUEST_TOKEN_BUDGET: 'lots' })).toBe(7_000);
     expect(requestTokenBudgetFor('anthropic', { LLM_REQUEST_TOKEN_BUDGET: '1000' })).toBeNull();
     expect(requestTokenBudgetFor('fake', {})).toBeNull();
+  });
+});
+
+describe('the pictures one request may carry', () => {
+  it('is 3 on the compatible service by default (its vision model refused more), a figure when set, none when told so — and absent elsewhere', () => {
+    expect(COMPAT_IMAGES_PER_REQUEST).toBe(3);
+    expect(imagesPerRequestFor('compat', {})).toBe(3);
+    expect(imagesPerRequestFor('compat', { LLM_VISION_MAX_IMAGES: '5' })).toBe(5);
+    expect(imagesPerRequestFor('compat', { LLM_VISION_MAX_IMAGES: 'none' })).toBeNull();
+    expect(imagesPerRequestFor('compat', { LLM_VISION_MAX_IMAGES: '0' })).toBe(3);
+    expect(imagesPerRequestFor('compat', { LLM_VISION_MAX_IMAGES: 'many' })).toBe(3);
+    expect(imagesPerRequestFor('anthropic', { LLM_VISION_MAX_IMAGES: '1' })).toBeNull();
+    expect(imagesPerRequestFor('fake', {})).toBeNull();
   });
 });

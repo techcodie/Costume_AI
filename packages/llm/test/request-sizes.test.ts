@@ -211,6 +211,17 @@ describe('video garments: frames in groups that fit', () => {
   it('with no budget all eight go together, as before', () => {
     expect(framesPerRequest(null)).toBe(MAX_GARMENT_FRAMES);
   });
+
+  it('a group is never more pictures than the model takes in one request, whatever the budget allows', () => {
+    // Measured 22 Dec: five frames inside the token budget were refused by a model that reads at most three.
+    expect(framesPerRequest(BUDGET)).toBeGreaterThan(3);
+    expect(framesPerRequest(BUDGET, 3)).toBe(3);
+    expect(framesPerRequest(null, 3)).toBe(3);
+    expect(framesPerRequest(BUDGET, 1)).toBe(1);
+    expect(framesPerRequest(BUDGET, 0)).toBe(1);
+    expect(framesPerRequest(null, 50)).toBe(MAX_GARMENT_FRAMES);
+    expect(framesPerRequest(BUDGET, 50)).toBe(framesPerRequest(BUDGET));
+  });
 });
 
 describe('a look: one costume across its span', () => {

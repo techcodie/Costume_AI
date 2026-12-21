@@ -25,7 +25,7 @@
  * the call says whether it was cut, so the page can say so.
  */
 import type { Capability, CapabilityOutcome } from './capabilities.js';
-import { completeStructured, requestTokenBudget } from './structured.js';
+import { completeStructured, imagesPerRequest, requestTokenBudget } from './structured.js';
 import type { InputImage, StructuredCallResult } from './structured-types.js';
 import { charsForTokens, estimateRequestTokens, REQUEST_FRAME_TOKENS, type ServiceLimit } from './service-limits.js';
 
@@ -647,20 +647,28 @@ export function checkVideoGarments(json: unknown, labels: readonly string[]): Ch
  * not at all; a later group waits out the service's minute for a little
  * longer than a single request would, because the first group is already
  * spent.
+ *
+ * A group is also never more pictures than the model takes in one request
+ * (`imagesPerRequest`, service-limits.ts): the same day, five frames inside
+ * the token budget were refused because that model reads at most three.
  */
 export const FRAME_TOKENS_ESTIMATE = 1_000;
 const GARMENT_OUTPUT_PER_FRAME = 200;
 const GARMENT_OUTPUT_BASE = 400;
 
-/** How many frames go in one request under this budget (at least one, at most {@link MAX_GARMENT_FRAMES}). */
-export function framesPerRequest(budget: number | null): number {
-  if (budget === null) return MAX_GARMENT_FRAMES;
+/**
+ * How many frames go in one request under this token budget and this count of
+ * pictures a request (at least one, at most {@link MAX_GARMENT_FRAMES}).
+ */
+export function framesPerRequest(budget: number | null, maxImages: number | null = null): number {
+  const byImages = maxImages === null ? MAX_GARMENT_FRAMES : Math.max(1, Math.min(MAX_GARMENT_FRAMES, maxImages));
+  if (budget === null) return byImages;
   const labels = Array.from({ length: MAX_GARMENT_FRAMES }, (_, i) => `F${i + 1}`);
   const words = renderVideoGarmentsUser(labels.map((label) => ({ label, atMs: 0 })))
     + labels.map((l) => `Picture ${l}:`).join('');
   const fixed = estimateRequestTokens(VIDEO_GARMENTS_SYSTEM, JSON.stringify(videoGarmentsSchema(labels)), words)
     + REQUEST_FRAME_TOKENS + GARMENT_OUTPUT_BASE;
-  return Math.max(1, Math.min(MAX_GARMENT_FRAMES, Math.floor((budget - fixed) / (FRAME_TOKENS_ESTIMATE + GARMENT_OUTPUT_PER_FRAME))));
+  return Math.max(1, Math.min(byImages, Math.floor((budget - fixed) / (FRAME_TOKENS_ESTIMATE + GARMENT_OUTPUT_PER_FRAME))));
 }
 
 /** One structured call standing for several: tokens and cost summed (an unknown cost makes the sum unknown). */
@@ -688,7 +696,7 @@ export async function runVideoGarments(
     throw new Error(`runVideoGarments takes 1 to ${MAX_GARMENT_FRAMES} frames; it was given ${frames.length}`);
   }
   const budget = requestTokenBudget();
-  const per = framesPerRequest(budget);
+  const per = framesPerRequest(budget, imagesPerRequest());
   const groups: VideoFrameInput[][] = [];
   for (let i = 0; i < frames.length; i += per) groups.push(frames.slice(i, i + per));
   const calls: StructuredCallResult[] = [];
