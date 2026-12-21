@@ -69,3 +69,10 @@
  */
 .fl-root[data-frame] .fl-top .fl-brand { display: none; }
 .fl-root[data-frame] .fl-top .fl-tabs { margin-left: 0; }
+
+/* A book row in the index prints its name and its chapter count. Sir's
+   file sets the row display:block with nothing on the count, so the two
+   run together ("Designs Act, 200030"). Name left, count right. */
+.fl-root .fl-bkt { display:flex; align-items:baseline; justify-content:space-between; gap:10px; }
+.fl-root .fl-bkt > span { min-width:0; }
+.fl-root .fl-bkt > small { flex:none; font-size:11px; font-weight:600; opacity:.7; font-variant-numeric:tabular-nums; }

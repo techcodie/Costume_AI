@@ -137,3 +137,25 @@
    wrap inside it, only where they do not fit. */
 .sv-ggp .sv-gg-hb { flex-wrap: wrap; row-gap: 6px; }
 .sv-ggp .sv-gg-hb .sv-gg-big { flex-wrap: wrap; max-width: 100%; }
+
+/* "Viewing as" with a long name: his switch kept the name on one line and ran past a phone's edge (the picture tour,
+   21 December 2026). The switch may take the row's width and the name wraps inside its button. */
+.sv-cup .sv-gf-as { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.sv-cup .sv-gf-sg2 { min-width: 0; max-width: 100%; }
+.sv-cup .sv-gf-sg2 button { min-width: 0; overflow-wrap: anywhere; }
+
+/* Freelance gigs on a phone: his `.sv-ggp .sv-sp-head{flex-wrap:nowrap!important}` outranked the phone rule above, so
+   the tabs and buttons stayed beside the title and it broke as "Freela / nce / gigs" (the picture tour, 21 December
+   2026). Only an important rule can answer an important one. */
+@media (max-width: 760px) {
+  .sv-root .sv-ggp .sv-sp-head { flex-wrap: wrap !important; }
+}
+
+/* Discussion room on a phone: the rooms list stacks above the chat, but the grid was given only what was left of the
+   page's column (235px), and the list, at `min-height:0`, gave all of it to the chat: Rooms, its search and the + to
+   make one were 1px tall, so nobody could open or start a room (the picture tour, 21 December 2026). On a phone the
+   grid is as tall as its two parts. */
+@media (max-width: 760px) {
+  .sv-cup .sv-gf-wrap > .sv-wa { flex: 0 0 auto; }
+  .sv-cup .sv-wa-l { min-height: 180px; }
+}
