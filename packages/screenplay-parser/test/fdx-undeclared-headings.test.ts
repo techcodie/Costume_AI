@@ -53,9 +53,47 @@ describe('an fdx with no Scene Heading paragraph', () => {
     const r = await parseScreenplay(source, { format: 'fdx' });
     // Pins WHERE THE PREMISE ENDS, not a claim that this outcome is right for
     // such a file: one declared heading keeps the file on its declared types,
-    // so the two headings typed as Action are lost here, exactly as they were
-    // before the fall-through existed. A file that mixes the two is not solved.
+    // so the two headings typed as Action start no scene, exactly as before
+    // the fall-through existed. A file that mixes the two is not solved —
+    // but it is no longer short in silence: the warning counts them.
     expect(r.scenes.map((s) => s.slug)).toEqual(["INT. VESNA'S FLAT - NIGHT"]);
+    const mixed = r.warnings.filter((w) => w.code === 'mixed_header_styles');
+    expect(mixed).toHaveLength(1);
+    expect(mixed[0]?.message).toMatch(/^2 paragraphs are typed as Action/);
+    // Named by line, never by text.
+    expect(mixed[0]?.message).not.toContain('TRUCK DEPOT');
+    const typedAsAction = r.lines
+      .filter((l) => l.declaredType === 'action' && /^(?:INT|EXT)\./.test(l.text))
+      .map((l) => l.index);
+    expect(typedAsAction).toHaveLength(2);
+    expect(mixed[0]?.lineIndex).toBe(typedAsAction[0]);
+  });
+
+  it('a file that declares every heading gets no such warning', async () => {
+    const source = (await readFile(FIXTURE, 'utf8')).replace(
+      /<Paragraph Type="Action">(\s*<Text>(?:INT|EXT)\.)/g,
+      '<Paragraph Type="Scene Heading">$1',
+    );
+    const r = await parseScreenplay(source, { format: 'fdx' });
+    expect(r.scenes).toHaveLength(3);
+    expect(r.warnings.map((w) => w.code)).not.toContain('mixed_header_styles');
+  });
+
+  it('counts a SCENE n heading typed as Action too', async () => {
+    const r = await parseScreenplay(fdx([
+      ['Scene Heading', 'INT. TRAM DEPOT OFFICE - NIGHT'],
+      ['Action', 'VESNA counts the tickets.'],
+      ['Character', 'VESNA'],
+      ['Dialogue', 'One short.'],
+      ['Action', 'SCENE 2 - EXT. TRUCK DEPOT - DAY'],
+      ['Action', 'ALEXEI waits by the gate.'],
+      ['Character', 'ALEXEI'],
+      ['Dialogue', 'Again.'],
+    ]), { format: 'fdx' });
+    expect(r.scenes).toHaveLength(1);
+    const mixed = r.warnings.filter((w) => w.code === 'mixed_header_styles');
+    expect(mixed).toHaveLength(1);
+    expect(mixed[0]?.message).toMatch(/^1 paragraph is typed as Action/);
   });
 });
 

@@ -29,6 +29,10 @@ import { assembleScenes, wholeDocumentScene } from './scenes.js';
 import { recogniseNonScreenplay } from './not-a-screenplay.js';
 import { creditJointCues } from './characters.js';
 import { buildShapeCounts, buildTextCounts, computeBodyRightEdge, profileDocument } from './profile.js';
+import { matchNonSplitter } from './rules/nonSplitters.js';
+import { slugIntextV1 } from './rules/slugIntext.js';
+import { slugSceneKeywordV1 } from './rules/slugSceneKeyword.js';
+import type { RuleContext } from './rules/types.js';
 
 /** US Letter is 8.5in wide; at 72pt per inch that is 612pt. */
 const LETTER_WIDTH_PT = 8.5 * 72;
@@ -268,7 +272,8 @@ function sniffFormat(text: string): SourceFormat {
  * it and by standing alone, and a Final Draft file records no blank lines, so
  * it does not vote here (ProfileOptions.separationRecorded). Declared cues
  * and dialogue are kept. A file that declares even one heading is read on its
- * declared types, as before.
+ * declared types, as before; warnHeadingsTypedAsAction says what that costs a
+ * file that mixes the two.
  *
  * An unformatted paste — every paragraph General — falls through too, and
  * ends as the whole-document scene with whole_document_one_scene: with no
@@ -280,6 +285,56 @@ function sniffFormat(text: string): SourceFormat {
 export function declaresSceneHeadings(lines: readonly { declaredType: ElementType | null }[]): boolean {
   if (isDisabled('fdx:undeclared-headings')) return true;
   return lines.some((line) => line.declaredType === 'slugline');
+}
+
+/**
+ * Say so when a Final Draft file that declares its headings also types some
+ * as Action.
+ *
+ * // A Final Draft scene heading is a Scene Heading paragraph. A file that
+ * // declares some headings that way and types others in the Action element
+ * // (a heading pasted in, or typed before the element was switched) is read
+ * // on its declared types, so every heading typed as Action starts no scene:
+ * // its scene is folded into the one before, with its cast.
+ *
+ * declaresSceneHeadings decides on ONE declared heading, which stands for
+ * "the declared types say where every scene starts" and is not the same
+ * claim. Where they come apart the declared reading is short, and it was
+ * short in silence. So the Action paragraphs that a rule reading a heading by
+ * its text would take — slug.intext.v1 (`INT. …`) or slug.scenekeyword.v1
+ * (`SCENE 12 …`) — are counted and named by line, never by text. The reading
+ * is not changed: a writer may type a heading-shaped line as Action on
+ * purpose, and the declared file is still the stronger evidence.
+ */
+function warnHeadingsTypedAsAction(
+  lines: ClassifiedLine[],
+  base: Omit<RuleContext, 'line' | 'index'>,
+  warn: (w: ParseWarning) => void,
+): void {
+  const typedAsAction: ClassifiedLine[] = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (!line || line.declaredType !== 'action') continue;
+    if (matchNonSplitter(line.text) !== null) continue;
+    const ctx: RuleContext = { ...base, line, index: i };
+    if (slugIntextV1.test(ctx) !== null || slugSceneKeywordV1.test(ctx) !== null) typedAsAction.push(line);
+  }
+  const first = typedAsAction[0];
+  if (first === undefined) return;
+  const n = typedAsAction.length;
+  const named = typedAsAction.slice(0, 10).map((l) => l.index).join(', ');
+  warn({
+    code: 'mixed_header_styles',
+    message:
+      `${n} paragraph${n === 1 ? ' is' : 's are'} typed as Action but read${n === 1 ? 's' : ''} like a scene heading ` +
+      `(line${n === 1 ? '' : 's'} ${named}${n > 10 ? ', …' : ''}). This Final Draft file declares its other ` +
+      `headings as Scene Heading paragraphs and is read on its declared types, so ${n === 1 ? 'that line starts' : 'those lines start'} ` +
+      `no scene and ${n === 1 ? 'its scene is' : 'their scenes are'} part of the scene before. If ${n === 1 ? 'it is a heading' : 'they are headings'}, ` +
+      'set them to Scene Heading in Final Draft and upload the file again.',
+    lineIndex: first.index,
+    page: first.page,
+    severity: 'warn',
+  });
 }
 
 const RE_INTEXT = /^(INT\.?\/EXT|EXT\.?\/INT|I\.?\/E|INT|EXT|EST)[.\s/]/i;
@@ -610,6 +665,16 @@ export async function parseScreenplay(
       declaredRuleId: format === 'fdx' ? 'declared.fdx' : 'declared.fountain',
       warn,
     });
+    if (format === 'fdx') {
+      warnHeadingsTypedAsAction(doc.lines, {
+        lines: doc.lines,
+        margins: margins?.profile ?? null,
+        textCounts,
+        shapeCounts,
+        ...(marginNumbers ? { marginNumbers } : {}),
+        ...(bodyRightEdge === undefined ? {} : { bodyRightEdge }),
+      }, warn);
+    }
   } else if (profiled.style === 'none') {
     /*
      * ── NOTHING FIRED IS NOT ONE SCENE. IT IS NO SCENES. ──
