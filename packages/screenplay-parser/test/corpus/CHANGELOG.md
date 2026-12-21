@@ -14,6 +14,29 @@ Fixture *additions* are not listed — only changes to an existing expectation.
 
 ---
 
+## 2026-12-21 — fdx-undeclared-no-headings ADDED, for the review of fdx:undeclared-headings
+
+NEW FIXTURE, not an edit to an existing expectation. **No existing file under
+`expected/` changed.** The expectation was written by hand from the fixture's
+construction before the parser was run on it, and passed as written.
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `fdx-undeclared-no-headings` | `custom:needs-separation` | A Final Draft file with no Scene Heading paragraph and no heading of any kind: `ACT ONE` typed as Action, two action paragraphs, cues and dialogue declared (VESNA, ALEXEI, DRAGUTIN MILOSAVLJEVIC). No scenes, style none, mustWarn `no_header_style_detected` |
+
+Found by review: once a file that declares no heading fell through to the
+boundary rules, slug.custom.v1 ran on Final Draft files for the first time.
+They record no blank lines, so only the first paragraph passed its separation
+test, and `ACT ONE` became the one heading of a one-scene document with no
+warning, where the same words as text return no scenes and a warning. The
+custom style no longer votes where the input records no blank line.
+
+**The pin.** `RECORDED` moved from `994f6b20…` to `13f9823f…` with NO version
+bump; the set without the new fixture still hashes to `994f6b20…` with the
+change in the tree.
+
+---
+
 ## 2026-12-21 — text-custom-timed-super ADDED, for the review of custom:timed-peer
 
 NEW FIXTURE, not an edit to an existing expectation. **No existing file under

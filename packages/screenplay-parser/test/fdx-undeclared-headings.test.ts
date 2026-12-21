@@ -17,9 +17,23 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { parseScreenplay } from '../src/index.js';
+import { withDisabled } from '../src/mutation.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(HERE, 'corpus', 'scripts', 'fdx-headings-as-action.fdx');
+const NO_HEADINGS = path.join(HERE, 'corpus', 'scripts', 'fdx-undeclared-no-headings.fdx');
+
+/** A Final Draft file of these paragraphs, in order. */
+function fdx(paragraphs: readonly (readonly [string, string])[]): string {
+  return [
+    '<?xml version="1.0" encoding="UTF-8" standalone="no"?>',
+    '<FinalDraft DocumentType="Script" Template="No" Version="5">',
+    '<Content>',
+    ...paragraphs.map(([type, text]) => `<Paragraph Type="${type}"><Text>${text}</Text></Paragraph>`),
+    '</Content>',
+    '</FinalDraft>',
+  ].join('\n');
+}
 
 describe('an fdx with no Scene Heading paragraph', () => {
   it('reads its headings from the rules, with the declared cues kept', async () => {
@@ -42,5 +56,76 @@ describe('an fdx with no Scene Heading paragraph', () => {
     // so the two headings typed as Action are lost here, exactly as they were
     // before the fall-through existed. A file that mixes the two is not solved.
     expect(r.scenes.map((s) => s.slug)).toEqual(["INT. VESNA'S FLAT - NIGHT"]);
+  });
+});
+
+/**
+ * THE FALL-THROUGH RUNS THE RULES THAT READ A HEADING BY ITS TEXT, NOT THE
+ * CUSTOM STYLE.
+ *
+ * slug.custom.v1 reads a bare heading by the blank line above it, and a Final
+ * Draft file records no blank lines: only the first paragraph passed, so a
+ * file with no heading at all came back as ONE scene headed by its first
+ * paragraph, at full confidence, with no warning. The same words as text come
+ * back with no scenes and a warning, and so must the fdx.
+ */
+describe('an fdx with no heading of any kind', () => {
+  it('comes back with no scenes and says no heading format was found', async () => {
+    const r = await parseScreenplay(await readFile(NO_HEADINGS, 'utf8'), { format: 'fdx' });
+    expect(r.profile.style).toBe('none');
+    expect(r.profile.candidateCounts.custom).toBe(0);
+    expect(r.scenes).toHaveLength(0);
+    expect(r.warnings.map((w) => w.code)).toContain('no_header_style_detected');
+  });
+
+  it('is the separation premise that keeps it so: disabled, the first paragraph heads one scene', async () => {
+    const r = await withDisabled('custom:needs-separation', async () =>
+      parseScreenplay(await readFile(NO_HEADINGS, 'utf8'), { format: 'fdx' }));
+    expect(r.profile.style).toBe('custom');
+    expect(r.scenes).toHaveLength(1);
+  });
+
+  it('the text form of the same words agrees: no scenes', async () => {
+    // The fixture's paragraphs, set as a text file with cues and dialogue at
+    // their margins and a blank line between paragraphs.
+    const source = await readFile(NO_HEADINGS, 'utf8');
+    const paragraphs = [...source.matchAll(/<Paragraph Type="([^"]+)">\s*<Text>([^<]*)<\/Text>/g)]
+      .map((m) => [m[1] ?? '', m[2] ?? ''] as const);
+    expect(paragraphs.length).toBeGreaterThan(4);
+    const text = paragraphs.map(([type, words]) =>
+      type === 'Character' ? `${' '.repeat(22)}${words}` : type === 'Dialogue' ? `${' '.repeat(10)}${words}\n` : `${words}\n`,
+    ).join('\n');
+    const r = await parseScreenplay(text, { format: 'text' });
+    expect(r.scenes).toHaveLength(0);
+  });
+});
+
+/**
+ * THE NAMED REFUSAL IS REACHABLE FROM AN FDX NOW. A file that declares no
+ * heading is no longer read on its declared types, so recogniseNonScreenplay
+ * runs on it as on a text file. A stage play pasted into Final Draft as
+ * Action paragraphs — speech after the speaker's name on the same line, ACT
+ * and SCENE divisions — is refused by name, with no scenes and no cast,
+ * where it came back with no scenes and no warning.
+ */
+describe('a stage play pasted into an fdx as Action paragraphs', () => {
+  it('is refused by name as a stage play', async () => {
+    const play = fdx([
+      ['Action', 'ACT ONE'],
+      ['Action', 'SCENE 1'],
+      ['Action', 'A drawing room. Evening.'],
+      ['Action', 'VESNA. You are late.'],
+      ['Action', 'ALEXEI. The trams were stopped at the bridge.'],
+      ['Action', 'VESNA. They are always stopped at the bridge.'],
+      ['Action', 'ALEXEI. Then I am always late.'],
+      ['Action', 'SCENE 2'],
+      ['Action', 'The same room. Later.'],
+      ['Action', 'VESNA. Still late.'],
+      ['Action', 'ALEXEI. Still the trams.'],
+    ]);
+    const r = await parseScreenplay(play, { format: 'fdx' });
+    expect(r.warnings.map((w) => w.code)).toContain('stage_play_script');
+    expect(r.scenes).toHaveLength(0);
+    expect(r.characters).toHaveLength(0);
   });
 });

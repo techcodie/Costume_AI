@@ -249,6 +249,11 @@ const DEC19_MUTATIONS: Mutation[] = [
     expectation: 'a Final Draft file whose headings are typed as Action comes back with no scenes',
   },
   {
+    id: 'custom:needs-separation',
+    label: 'profiling: slug.custom.v1 does not vote where the input records no blank lines (a Final Draft file)',
+    expectation: 'an fdx with no Scene Heading reads its short first paragraph as the one heading of a one-scene document',
+  },
+  {
     id: 'custom:timed-peer',
     label: 'slug.custom.v1: a LOCATION - TIME line is a peer of a recurring one at its column, whatever its length',
     expectation: 'custom-style places visited once, shorter or longer than the recurring heading, are read as action',

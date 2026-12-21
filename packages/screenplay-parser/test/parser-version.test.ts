@@ -248,8 +248,13 @@ describe('parser behaviour is pinned to its version', () => {
      * (text-custom-timed-super, for custom:timed-label, a timed on-screen card
      * inside a custom-style scene). The set without it still hashed to
      * 05e56d98…, the value this replaces, with the label refusal in the tree.
+     *
+     * UPDATED AGAIN 2026-12-21, SAME REASON: one Final Draft fixture joined
+     * the baseline (fdx-undeclared-no-headings, for custom:needs-separation).
+     * The set without it still hashed to 994f6b20…, the value this replaces,
+     * with the change in the tree.
      */
-    const RECORDED = '994f6b20f8c804be577b4c34f09189ee66d6bacb72d503fd341764fd41133aad';
+    const RECORDED = '13f9823f6b0dddecc0b2e8737f340e3398fe6003c4318e42f163424fbedc3bbe';
     expect(
       hash,
       `PARSER OUTPUT CHANGED.\n\n`

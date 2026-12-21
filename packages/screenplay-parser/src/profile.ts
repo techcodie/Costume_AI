@@ -104,6 +104,19 @@ export interface ProfileOptions {
   bodyRightEdge?: number;
   /** True when pageCount is a measurement, not an estimate. */
   pageCountMeasured?: boolean;
+  /**
+   * The input records the blank lines between its paragraphs. Default true.
+   *
+   * slug.custom.v1 has no keyword to read: it reads a bare location heading by
+   * the blank line above it (hasSeparationAbove) and by standing alone
+   * (lineShape). A Final Draft file records no blank lines — every paragraph
+   * is extracted with `blankBefore: 0` — so on one those signals are absent,
+   * and only the document's first line passes ("start of document counts as
+   * separated"). The custom style then read a title as the one heading of a
+   * one-scene document, with no warning. Where nothing is separated, the
+   * custom style's premise does not describe the input and it does not vote.
+   */
+  separationRecorded?: boolean;
 }
 
 /**
@@ -248,7 +261,7 @@ export function profileDocument(
   warn: (w: ParseWarning) => void,
   options: ProfileOptions = {},
 ): ProfileResult {
-  const { forceHeaderStyle, declared = false, pageCountMeasured = false, marginNumbers } = options;
+  const { forceHeaderStyle, declared = false, pageCountMeasured = false, marginNumbers, separationRecorded = true } = options;
   const bodyRightEdge = options.bodyRightEdge ?? computeBodyRightEdge(lines);
   const textCounts = buildTextCounts(lines);
   const shapeCounts = buildShapeCounts(lines);
@@ -279,6 +292,9 @@ export function profileDocument(
     // must not run there, because voting on a file that already told us the
     // answer is wrong in principle and not merely inaccurate.
     if (declared && rule.style === 'custom') continue;
+    // Nor where the input records no separation between paragraphs: see
+    // ProfileOptions.separationRecorded.
+    if (!separationRecorded && rule.style === 'custom' && !isDisabled('custom:needs-separation')) continue;
     if (isDisabled(`rule:${rule.id}`)) continue;
     const { hits, carryingIntExt } = candidateIndices(rule, lines, margins, textCounts, shapeCounts, marginNumbers, bodyRightEdge);
     candidateCounts[rule.style] += hits.length;

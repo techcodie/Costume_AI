@@ -261,9 +261,14 @@ function sniffFormat(text: string): SourceFormat {
  *
  * The declared path reads boundaries ONLY from declared headings, so on a file
  * that declares none it does not describe the input, and it answered "no
- * scenes" with no warning. Such a file falls through to the boundary rules,
- * which read its action paragraphs as they read a text file's lines. A file
- * that declares even one heading is read on its declared types, as before.
+ * scenes" with no warning. Such a file falls through to the boundary rules
+ * that read a heading by its TEXT: slug.intext.v1, slug.scenekeyword.v1 and
+ * slug.numbered.v1 read its action paragraphs as they read a text file's
+ * lines. NOT the custom style: it reads a bare heading by the blank line above
+ * it and by standing alone, and a Final Draft file records no blank lines, so
+ * it does not vote here (ProfileOptions.separationRecorded). Declared cues
+ * and dialogue are kept. A file that declares even one heading is read on its
+ * declared types, as before.
  */
 export function declaresSceneHeadings(lines: readonly { declaredType: ElementType | null }[]): boolean {
   if (isDisabled('fdx:undeclared-headings')) return true;
@@ -571,6 +576,9 @@ export async function parseScreenplay(
     // furniture, or (later) real PDF geometry. fdx SceneProperties Page counts
     // too. Anything else is an estimate and must not gate on density.
     pageCountMeasured: pageMeasured,
+    // Asked of the lines rather than of the format: true wherever any blank
+    // line was recorded. A Final Draft file records none (extract/fdx.ts).
+    separationRecorded: doc.lines.some((line) => line.blankBefore > 0),
     ...(options.forceHeaderStyle !== undefined
       ? { forceHeaderStyle: options.forceHeaderStyle }
       : {}),
