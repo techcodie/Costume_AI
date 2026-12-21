@@ -42,10 +42,12 @@ export async function GET(
   const q = new URL(request.url).searchParams;
   const scope = q.get('scope') ?? 'missing';
   const scene = q.get('scene') ?? '';
+  const limit = q.get('limit') ?? '';
   const result = await apiFetch<unknown>(
     session,
     `/v1/scripts/${id}/analyse/estimate?projectId=${session.projectId}&scope=${encodeURIComponent(scope)}`
-    + (scene === '' ? '' : `&scene=${encodeURIComponent(scene)}`),
+    + (scene === '' ? '' : `&scene=${encodeURIComponent(scene)}`)
+    + (limit === '' ? '' : `&limit=${encodeURIComponent(limit)}`),
   );
   return NextResponse.json(result.body, { status: result.status });
 }
@@ -61,10 +63,12 @@ export async function POST(
   const q = new URL(request.url).searchParams;
   const scope = q.get('scope') ?? 'missing';
   const scene = q.get('scene') ?? '';
+  const limit = q.get('limit') ?? '';
   const result = await apiFetch<unknown>(
     session,
     `/v1/scripts/${id}/analyse?projectId=${session.projectId}&scope=${encodeURIComponent(scope)}`
-    + (scene === '' ? '' : `&scene=${encodeURIComponent(scene)}`),
+    + (scene === '' ? '' : `&scene=${encodeURIComponent(scene)}`)
+    + (limit === '' ? '' : `&limit=${encodeURIComponent(limit)}`),
     { method: 'POST' },
   );
   return NextResponse.json(result.body, { status: result.status });
