@@ -42,7 +42,7 @@ import {
   AlreadyAnalysed, analyseScript, jobFor, projectCost, PROMPT_VERSION, ScriptCostCeiling,
   targetsFrom, type AnalysisScope,
 } from '../analyse.js';
-import { applyOperations, omittedMergeTargets } from '../breakdown/apply.js';
+import { applyOperations, omittedMergeTargets, sceneRefNamer } from '../breakdown/apply.js';
 import { appendOperation, readLog } from '../breakdown/store.js';
 import { breakdownKeyOf, loadBreakdown, sceneColumns, toScene, type SceneRow } from '../scene-dto.js';
 import { breakdownExport } from '../breakdown/export-view.js';
@@ -2986,7 +2986,8 @@ export function registerScripts(
         return reply.code(409).send({
           error: 'scene_omitted',
           message: 'An omitted scene keeps its number for the schedule and is never merged.',
-          detail: omitted.map((r) => (r.displayNumber === null ? r.slug : `${r.displayNumber} ${r.slug}`)).join(', '),
+          // Named as the breakdown on screen names them: a corrected heading as corrected (`sceneRefNamer`).
+          detail: omitted.map(sceneRefNamer(parsedScenes, current.scenes)).join(', '),
         });
       }
       body = { kind: 'merge', targets };

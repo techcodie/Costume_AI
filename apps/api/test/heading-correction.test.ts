@@ -287,3 +287,41 @@ describe('a view that reads scene ROWS finds a correction by the key each row de
     expect(headingLabelOf(c[0] ?? { slug: '', headingCorrection: null })).toBe('INT. WAR ROOM 1 - NIGHT');
   });
 });
+
+describe('a refusal names a scene by the heading the breakdown shows for it', () => {
+  // Scenes 2 and 3 merged, and the merged scene's heading corrected: every screen shows RADIO ROOM for it.
+  const merge = op(1, { kind: 'merge', targets: [ref(parse[1] as MergeableScene), ref(parse[2] as MergeableScene)] });
+  const mergedKey = breakdownKeyOf(applyOperations(parse, [merge]).scenes[1] ?? { id: '' });
+  const log = [merge, fix(2, mergedKey)];
+  const messageOf = (body: OperationBody): string => {
+    const result = applyOperations(parse, [...log, op(3, body)]);
+    const conflict = result.conflicts.find((c) => c.seq === 3);
+    expect(conflict, 'the operation was refused').toBeDefined();
+    return conflict?.message ?? '';
+  };
+
+  it('a merge that would break the corrected merged scene apart names it by the corrected heading, said as corrected', () => {
+    const message = messageOf({ kind: 'merge', targets: [ref(parse[1] as MergeableScene), ref(parse[0] as MergeableScene)] });
+    expect(message).toBe('Scene 2 INT. RADIO ROOM - DAY (corrected) is already part of a merged scene that this merge would have to break apart. Undo that merge first.');
+  });
+
+  it('an approval of the corrected scene\'s parts names the heading-bearing part as corrected, and a later part as the script prints it', () => {
+    expect(messageOf({ kind: 'approve', targets: [ref(parse[1] as MergeableScene)] }))
+      .toContain('2 INT. RADIO ROOM - DAY (corrected) is now part of a differently-composed scene');
+    const later = messageOf({ kind: 'approve', targets: [ref(parse[2] as MergeableScene)] });
+    expect(later).toContain('3 INT. WAR ROOM 3 - NIGHT is now part');
+    expect(later).not.toContain('corrected');
+  });
+
+  it('a scene that is no longer in the parse keeps the heading the log recorded: there is nothing on screen to correct', () => {
+    const gone = scene(9);
+    expect(messageOf({ kind: 'approve', targets: [ref(gone)] }))
+      .toBe('Scene 9 INT. WAR ROOM 9 - NIGHT is not in this parse, so it cannot be approved.');
+  });
+
+  it('with no correction anywhere, every name is the script\'s heading, as before', () => {
+    const result = applyOperations(parse, [merge, op(2, { kind: 'approve', targets: [ref(parse[1] as MergeableScene)] })]);
+    expect(result.conflicts.find((c) => c.seq === 2)?.message)
+      .toBe('The approved scene no longer exists as approved: 2 INT. WAR ROOM 2 - NIGHT is now part of a differently-composed scene. Approve the new one.');
+  });
+});
