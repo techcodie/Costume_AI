@@ -13553,6 +13553,17 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['costume_images', 'prompt_source', 'costume_images_points_changed_by_hand'],
     ['costume_images', 'scope', 'costume_images_points_changed_by_hand'],
     ['costume_images', 'points_changed', 'costume_images_points_changed_state_needs_a_state'],
+    // 0243 · the human assistant: one row, every column NOT NULL, so each CHECK is total.
+    ['human_assistant', 'key', 'human_assistant_one_row'],
+    ['human_assistant', 'name', 'human_assistant_name_usable'],
+    ['human_assistant', 'greeting', 'human_assistant_greeting_usable'],
+    ['human_assistant', 'quiet_line', 'human_assistant_quiet_usable'],
+    ['human_assistant', 'lang', 'human_assistant_lang_valid'],
+    ['human_assistant', 'voice', 'human_assistant_voice_shape'],
+    ['human_assistant', 'rate', 'human_assistant_rate_range'],
+    ['human_assistant', 'pitch', 'human_assistant_pitch_range'],
+    ['human_assistant', 'pause_ms', 'human_assistant_pause_range'],
+    ['human_assistant', 'patience_seconds', 'human_assistant_patience_range'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -13575,6 +13586,15 @@ describe('the NOT NULLs these constraints silently depend on', () => {
    */
   it('every CHECK in the schema has been audited for the NULL hole', async () => {
     const AUDITED = new Set([
+      /*
+       * 0243 · the human assistant. Ten, every one over a NOT NULL column (pinned in LOAD_BEARING above), so each is
+       * total: `length(btrim(...))` of a non-NULL text is never NULL, IN over a non-NULL text is TRUE or FALSE, and
+       * each range compares a non-NULL number. `voice_shape` is three comparisons of the one NOT NULL column. Each has
+       * a refusal test at the end of this file.
+       */
+      'human_assistant_one_row', 'human_assistant_name_usable', 'human_assistant_greeting_usable', 'human_assistant_quiet_usable',
+      'human_assistant_lang_valid', 'human_assistant_voice_shape', 'human_assistant_rate_range', 'human_assistant_pitch_range',
+      'human_assistant_pause_range', 'human_assistant_patience_range',
       /*
        * 0241 · `breakdown_operations_heading_is_authored_and_keyed`. Its first arm is `kind IS NOT NULL AND kind NOT
        * IN (...)`, total because `kind` is NOT NULL; the second leads with `created_by IS NOT NULL` and
@@ -18918,5 +18938,52 @@ describe('a CMS picture registered reference-only AFTER it was uploaded is no lo
     expect(f?.volatile).toBe('s');
     expect(f?.config).toEqual(['search_path=pg_catalog, public']);
     expect(f?.appCan).toBe(true);
+  });
+});
+
+describe('the human assistant (0243): one row with his defaults, and every CHECK refuses its bad row, by name', () => {
+  const set = (column: string, value: string, cast: string) => () =>
+    sql.unsafe(`update human_assistant set "${column}" = $1::${cast} where key = 'human'`, [value]);
+
+  it('the row this migration wrote is his tab 08, field for field', async () => {
+    const [h] = await sql<{ v: Record<string, unknown> }[]>`select app.human_assistant_json(h) as v from human_assistant h where key = 'human'`;
+    // Compared as numbers: numeric(3,2) reads back as 0.90.
+    expect({ ...h?.v, rate: Number(h?.v['rate']), pitch: Number(h?.v['pitch']) }).toEqual({
+      name: 'Meera',
+      greeting: 'Hello, I am {name}. Take your time. Ask me anything, or tell me what you would like to do.',
+      quietLine: 'Take your time. I am still here. I can say that again, make a PDF report, or connect you with our team.',
+      lang: 'en-IN', voice: '', rate: 0.9, pitch: 1, pauseMs: 600, patienceSeconds: 12,
+      mayOpen: true, mayReport: true, mayTeam: true, showText: true,
+    });
+  });
+
+  it('a second row, a blank or long name or line, another language, a voice with spaces around it, and numbers out of range are refused', async () => {
+    await expectCheckViolation('human_assistant_one_row', () => sql`insert into human_assistant (key) values ('another')`);
+    await expectCheckViolation('human_assistant_name_usable', set('name', '   ', 'text'));
+    await expectCheckViolation('human_assistant_name_usable', set('name', 'n'.repeat(41), 'text'));
+    await expectCheckViolation('human_assistant_greeting_usable', set('greeting', ' ', 'text'));
+    await expectCheckViolation('human_assistant_greeting_usable', set('greeting', 'g'.repeat(501), 'text'));
+    await expectCheckViolation('human_assistant_quiet_usable', set('quiet_line', '', 'text'));
+    await expectCheckViolation('human_assistant_quiet_usable', set('quiet_line', 'q'.repeat(501), 'text'));
+    for (const lang of ['hi-IN', 'en', 'EN-IN', '']) await expectCheckViolation('human_assistant_lang_valid', set('lang', lang, 'text'));
+    await expectCheckViolation('human_assistant_voice_shape', set('voice', ' Samantha', 'text'));
+    await expectCheckViolation('human_assistant_voice_shape', set('voice', 'v'.repeat(201), 'text'));
+    await expectCheckViolation('human_assistant_voice_shape', set('voice', 'Sam\nantha', 'text'));
+    await expectCheckViolation('human_assistant_rate_range', set('rate', '0.59', 'numeric'));
+    await expectCheckViolation('human_assistant_rate_range', set('rate', '1.21', 'numeric'));
+    await expectCheckViolation('human_assistant_pitch_range', set('pitch', '0.79', 'numeric'));
+    await expectCheckViolation('human_assistant_pitch_range', set('pitch', '1.21', 'numeric'));
+    await expectCheckViolation('human_assistant_pause_range', set('pause_ms', '-1', 'integer'));
+    await expectCheckViolation('human_assistant_pause_range', set('pause_ms', '3001', 'integer'));
+    await expectCheckViolation('human_assistant_patience_range', set('patience_seconds', '2', 'integer'));
+    await expectCheckViolation('human_assistant_patience_range', set('patience_seconds', '121', 'integer'));
+  });
+
+  it('a NULL in any column is refused by NOT NULL, never let through to a CHECK', async () => {
+    for (const column of ['name', 'greeting', 'quiet_line', 'lang', 'voice', 'rate', 'pitch', 'pause_ms', 'patience_seconds',
+      'may_open', 'may_report', 'may_team', 'show_text']) {
+      await expect(sql.unsafe(`update human_assistant set "${column}" = NULL where key = 'human'`), column)
+        .rejects.toMatchObject({ code: '23502', column_name: column });
+    }
   });
 });

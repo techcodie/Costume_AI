@@ -445,6 +445,8 @@ export function isPublicAuthPath(method: string, path: string): boolean {
   if (method === 'GET' && /^\/v1\/site\/words\/:?[a-z0-9-]+$/.test(path)) return true;
   // 0232 · sir's costume assistant: the chat corner's config and a question, for every visitor signed in or not.
   if ((method === 'GET' && path === '/v1/assistant/config') || (method === 'POST' && path === '/v1/assistant/chat')) return true;
+  // 0243 · the human assistant's settings (her name, her lines, how she sounds): the corner reads them for every visitor.
+  if (method === 'GET' && path === '/v1/human-assistant') return true;
   // 0216 · sir's Profile cards: each page's card design, read by those same pages for every visitor.
   if (method === 'GET' && path === '/v1/site/page-cards') return true;
   // 0174 · a CMS picture's permanent address, shown on those same public pages.

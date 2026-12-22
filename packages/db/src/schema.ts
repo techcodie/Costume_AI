@@ -9901,3 +9901,29 @@ export const assistantItems = pgTable('assistant_items', {
   uniqueIndex('assistant_items_source_once').on(t.source).where(sql`${t.source} is not null`),
   index('assistant_items_library').on(t.projectId, t.createdAt.desc()),
 ]);
+
+/**
+ * 0243 · THE HUMAN ASSISTANT (the client's assistant v2, tab 08): the voice at the bottom of the chat corner, her name,
+ * her lines, how she sounds and what she may do. One row, the platform's, like assistant_settings; every column NOT
+ * NULL with his default. Functions only: the corner reads app.human_assistant(), the admin app.cms_human_assistant*.
+ * The CHECKs are in the migration and proved in constraints.test.ts.
+ */
+export const humanAssistant = pgTable('human_assistant', {
+  key: text('key').primaryKey().default('human'),
+  name: text('name').notNull().default('Meera'),
+  greeting: text('greeting').notNull()
+    .default('Hello, I am {name}. Take your time. Ask me anything, or tell me what you would like to do.'),
+  quietLine: text('quiet_line').notNull()
+    .default('Take your time. I am still here. I can say that again, make a PDF report, or connect you with our team.'),
+  lang: text('lang').notNull().default('en-IN'),
+  voice: text('voice').notNull().default(''),
+  rate: numeric('rate', { precision: 3, scale: 2 }).notNull().default('0.9'),
+  pitch: numeric('pitch', { precision: 3, scale: 2 }).notNull().default('1'),
+  pauseMs: integer('pause_ms').notNull().default(600),
+  patienceSeconds: integer('patience_seconds').notNull().default(12),
+  mayOpen: boolean('may_open').notNull().default(true),
+  mayReport: boolean('may_report').notNull().default(true),
+  mayTeam: boolean('may_team').notNull().default(true),
+  showText: boolean('show_text').notNull().default(true),
+  updatedAt,
+});

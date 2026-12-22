@@ -99,6 +99,7 @@ import { registerScriptShelf } from './routes/script-shelf.js';
 import { registerSizeUniverse } from './routes/size-universe.js';
 import { registerAsk } from './routes/ask.js';
 import { registerSpeech } from './routes/speech.js';
+import { registerVoiceAdmin } from './routes/voice-admin.js';
 import { registerImageGenerations } from './routes/image-generations.js';
 import { registerHairstyles } from './routes/hairstyles.js';
 import { registerLookStudio } from './routes/look-studio.js';
@@ -126,6 +127,7 @@ import { registerDesignCustomizations } from './routes/design-customizations.js'
 import { registerCmsSite } from './routes/cms-site.js';
 import { registerAssistant } from './routes/assistant.js';
 import { registerAssistantMedia } from './routes/assistant-media.js';
+import { registerHumanAssistant } from './routes/human-assistant.js';
 import { registerCmsInvoices } from './routes/cms-invoices.js';
 import { registerCmsRegistrations } from './routes/cms-registrations.js';
 import { registerCmsScripts } from './routes/cms-scripts.js';
@@ -1175,6 +1177,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerAsk(app, orgRoute);
   // Sir's 20 December point: answers read aloud in a natural voice, behind aiVoice (0240).
   registerSpeech(app, orgRoute);
+  // The client's 22 December point: the admin sees which voice reads aloud and why, and can test it.
+  registerVoiceAdmin(app, orgRoute);
   // Sir's 7 December Video Analysis (0183): saved analyses, the model's three runs, and transcripts to import.
   registerVideoAnalyses(app, orgRoute, storage);
   registerVideoAnalysisCuration(app, orgRoute, storage);
@@ -1225,6 +1229,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerAssistant(app, orgRoute, sql, { throttle: options.throttle ?? { trustedProxyHops: undefined } });
   // Its pictures on notes (0235), for his Add data tab; the chat route sends them with the answers that quote a note.
   registerAssistantMedia(app, orgRoute);
+  // The human assistant (0243): her settings, read by the chat corner for anyone, and her tab in the assistant's admin.
+  registerHumanAssistant(app, orgRoute, sql);
   // Sir's 14 December additions: Scripts, Registrations, an order's tax invoice, Subscriptions, Team management.
   registerCmsScripts(app, orgRoute, { storage });
   registerCmsRegistrations(app, orgRoute);

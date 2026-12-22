@@ -254,6 +254,8 @@ describe('the enforcement flags themselves', () => {
       // 0232 · sir's assistant: read by app.assistant_snapshot and the app.cms_assistant_* functions only.
       assistant_settings: 'key', assistant_projects: 'name', assistant_menus: 'href', assistant_lanes: 'name',
       assistant_pages: 'match', assistant_items: 'kind',
+      // 0243 · the human assistant: read by app.human_assistant and app.cms_human_assistant*, written by the save only.
+      human_assistant: 'key',
     };
     const TWO_PARTY: Record<string, [string, string]> = {
       lead_applications: ['poster_org_id', 'applicant_org_id'],
