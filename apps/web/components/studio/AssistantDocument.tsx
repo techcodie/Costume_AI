@@ -4,7 +4,7 @@
  * THE CHAT, SAVED AS A PDF (sir's 19 December call: a long answer kept; lib/assistant-document.ts builds it).
  *
  * The button in the corner's top bar opens the conversation as a printed sheet, on top of the page: the questions,
- * the answers quoted with their [n], where each came from, and the quoted notes' pictures. "Print / Save as PDF" is
+ * the answers with their [n] (quoted, or written by AI from the library: the sheet says which), where each came from, and the notes' pictures. "Print / Save as PDF" is
  * the browser's own print, where "Save as PDF" is one of the printers; while the sheet is open, the page title is
  * the file's name and nothing but the sheet is printed. Nothing is uploaded or kept: the copy is the one on screen.
  *
@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 
-import { documentOf, hasConversation, QUOTED_LINE, type ChatDocument, type DocBlock } from '../../lib/assistant-document';
+import { documentOf, hasConversation, type ChatDocument, type DocBlock } from '../../lib/assistant-document';
 import { sourceMark } from '../../lib/assistant-media';
 import type { ChatEntry } from '../../lib/useAssistant';
 import { StudioIcon } from './StudioIcon';
@@ -54,7 +54,7 @@ function Turn({ b, bot }: { b: DocBlock; bot: string }): React.ReactElement {
           )}
           {b.sources.length === 0 ? null : (
             <div className="asst-doc__src">
-              <small>Quoted from</small>
+              <small>{b.written === true ? 'Written by AI from' : 'Quoted from'}</small>
               <ul data-testid="assistant-doc-sources">{b.sources.map((s) => <li key={s}>{s}</li>)}</ul>
             </div>
           )}
@@ -180,7 +180,7 @@ function Sheet({ doc, onClose, onPrinting }: { doc: ChatDocument; onClose: () =>
             <dt>Page</dt><dd data-testid="assistant-doc-page">{doc.page.name} · {doc.page.url}</dd>
             <dt>Saved</dt><dd data-testid="assistant-doc-saved">{doc.saved}</dd>
           </dl>
-          <p className="print-sheet__note">{QUOTED_LINE}</p>
+          <p className="print-sheet__note" data-testid="assistant-doc-how">{doc.how}</p>
         </header>
         <ol className="asst-doc__turns">
           {doc.blocks.map((b) => <Turn key={b.id} b={b} bot={doc.bot} />)}

@@ -22,9 +22,10 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { AssistantAsk, AssistantConfig, AssistantFile, AssistantReply, AssistantReplyKind, AssistantTalkAsk } from './assistant-contract';
+import type { AssistantAsk, AssistantConfig, AssistantFile, AssistantReply, AssistantReplyKind, AssistantTalkAsk, AssistantTurn } from './assistant-contract';
+import { answerText, PEOPLE_HINT, peopleOf, peopleText, sourceHref, writtenOf, type ShownPeople, type ShownWritten } from './assistant-answer';
 import { afterReply, attachProblem, formatBytes, isAssistantConfig, isAssistantReply, mimeOf, saysOff } from './assistant-chat';
-import { mediaOf, type ShownMedia } from './assistant-media';
+import { mediaOf, NO_MEDIA, type ShownMedia } from './assistant-media';
 import { assistantRoutes, useAssistantSite } from './assistant-site';
 import { newId } from './new-id';
 
@@ -41,11 +42,15 @@ export interface ShownReply {
   text: string;
   passages: { id: string; text: string; source: number }[];
   /** `own`: the customer's own attached file (`itemId` null). `page`: a PDF's page, null when the source names none. */
-  sources: { n: number; title: string; own: boolean; page: number | null }[];
+  sources: { n: number; title: string; own: boolean; page: number | null; href?: string }[];
   visit: { id: string; path: string; href: string }[];
   file: AssistantReply['file'];
   /** What Talk says for it, and the quoted notes' pictures (lib/assistant-media.ts). */
   media: ShownMedia;
+  /** 0245: written from the sources or the exact passages, long or not, its PDF (lib/assistant-answer.ts). */
+  written?: ShownWritten;
+  /** "What did someone do?", answered from the activity log by code: a signed-in member, in Costume AI only. */
+  people?: ShownPeople;
 }
 
 /** How one question ended, for Talk (lib/useTalk.ts): what the reply says aloud, the failure's words, or a new page. */
@@ -94,16 +99,38 @@ function base64Of(file: File): Promise<string> {
   });
 }
 
-function shown(reply: AssistantReply): ShownReply {
+function shown(reply: AssistantReply, question: string): ShownReply {
   return {
     kind: reply.kind,
     text: reply.text,
     passages: reply.passages.map((p) => ({ id: newId(), text: p.text, source: p.source })),
-    sources: reply.sources.map((s) => ({ n: s.n, title: s.title, own: s.itemId === null, page: s.page ?? null })),
+    sources: reply.sources.map((s) => {
+      const href = sourceHref(s);
+      return { n: s.n, title: s.title, own: s.itemId === null, page: s.page ?? null, ...(href === undefined ? {} : { href }) };
+    }),
     visit: reply.visit.map((v) => ({ id: newId(), path: v.path, href: v.href })),
     file: reply.file,
     media: mediaOf(reply, reply.sources),
+    written: writtenOf(question, reply, newId),
   };
+}
+
+/** A people answer as a reply: its words in `text` for Talk and a saved chat, drawn by AssistantAnswer.tsx. */
+function peopleReply(people: ShownPeople): ShownReply {
+  return { kind: 'answer', text: peopleText(people), passages: [], sources: [], visit: [], file: null, media: NO_MEDIA, people };
+}
+
+/** The turns shown before a question, oldest first, at most six, for a follow-up to be understood (0245). */
+function historyOf(entries: readonly ChatEntry[]): AssistantTurn[] {
+  const turns: AssistantTurn[] = [];
+  for (const e of entries) {
+    if (e.kind === 'asked') turns.push({ from: 'person', text: e.text });
+    else if (e.kind === 'reply') {
+      const text = e.reply.people === undefined ? answerText(e.reply) : e.reply.text;
+      if (text.trim() !== '') turns.push({ from: 'bot', text: text.slice(0, 4000) });
+    }
+  }
+  return turns.slice(-6);
 }
 
 export function useAssistant(path: string, typing: () => boolean): {
@@ -122,11 +149,15 @@ export function useAssistant(path: string, typing: () => boolean): {
   /** The human assistant's line, or a command spoken to her, shown in the chat (her settings' "show as text"). */
   voiced: (by: 'her' | 'person', name: string, text: string) => void;
 } {
-  const routes = assistantRoutes(useAssistantSite());
+  const site = useAssistantSite();
+  const routes = assistantRoutes(site);
+  const home = site === null;
   const configAt = routes.config;
   const chatAt = routes.chat;
   const [read, setRead] = useState<ConfigRead>({ status: 'loading' });
   const [entries, setEntries] = useState<ChatEntry[]>([]);
+  const entriesNow = useRef<ChatEntry[]>(entries);
+  entriesNow.current = entries;
   const [laneId, setLaneId] = useState<string | null>(null);
   const [attached, setAttached] = useState<Attached | null>(null);
   const misses = useRef(0);
@@ -231,6 +262,7 @@ export function useAssistant(path: string, typing: () => boolean): {
     const gen = generation.current;
     const looking = newId();
     const sending = attached;
+    const history = historyOf(entriesNow.current);
     setAttached(null);
     setEntries((e) => [...e, { id: newId(), kind: 'asked', text: q, file: sending?.name ?? null }, { id: looking, kind: 'looking' }]);
     const settle = (entry: ChatEntry, after: (() => void) | null): void => {
@@ -256,14 +288,26 @@ export function useAssistant(path: string, typing: () => boolean): {
           return;
         }
       }
+      /* In Costume AI, "what did <member> do this week?" is answered from the activity log, by code, for a member who
+         may read it (POST /api/activity-log/ask). Anybody else is refused there, and asks the library as before. */
+      if (home && file === undefined && PEOPLE_HINT.test(q)) {
+        const people = await fetch('/api/activity-log/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question: q }) })
+          .then(async (r) => (r.ok ? peopleOf(q, await r.json().catch(() => null)) : null))
+          .catch(() => null);
+        if (people !== null) {
+          settle({ id: looking, kind: 'reply', reply: peopleReply(people) }, () => { misses.current = 0; armIdle(); });
+          return;
+        }
+      }
       const body: AssistantAsk & AssistantTalkAsk = {
         question: q, path, ...(laneId === null ? {} : { laneId }), ...(file === undefined ? {} : { file }), ...(talk === undefined ? {} : { talk: true }),
+        ...(history.length === 0 ? {} : { history }),
       };
       try {
         const r = await fetch(chatAt, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
         const answer: unknown = await r.json().catch(() => null);
         if (r.ok && isAssistantReply(answer)) {
-          settle({ id: looking, kind: 'reply', reply: shown(answer) }, () => {
+          settle({ id: looking, kind: 'reply', reply: shown(answer, q) }, () => {
             const next = afterReply(answer.kind, misses.current);
             misses.current = next.misses;
             if (next.prompt) setEntries((e) => [...e, { id: newId(), kind: 'prompt', text: config.messages.confused, why: 'misses' }]);
@@ -278,7 +322,7 @@ export function useAssistant(path: string, typing: () => boolean): {
         settle({ id: looking, kind: 'failed', text: UNREACHED }, null);
       }
     })();
-  }, [config, attached, laneId, path, stopIdle, armIdle, chatAt]);
+  }, [config, attached, laneId, path, stopIdle, armIdle, chatAt, home]);
 
   const touched = useCallback((): void => { if (armed.current) armIdle(); }, [armIdle]);
 

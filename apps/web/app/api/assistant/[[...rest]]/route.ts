@@ -1,6 +1,6 @@
 /**
  * Forwards /api/assistant/… to /v1/assistant/… — sir's assistant (lib/assistant-contract.ts): the chat corner's
- * `GET config?path=` and `POST chat`.
+ * `GET config?path=` and `POST chat`, and since 0245 `POST pdf` (an answer as a PDF, passed as its bytes).
  *
  * The same pass-through as catchAll (lib/forward.ts) — the rest of the path and the query as they came, bodies and
  * status codes untouched, a 204 left empty — with two differences, both because these routes are for anybody:
@@ -37,6 +37,13 @@ async function pass(request: Request, method: 'GET' | 'POST', context: Context):
   if (upstream === null) return NextResponse.json({ error: 'The assistant could not be reached. Try again.' }, { status: 503 });
   // A 204 carries no body; writing `null` into one is a protocol violation.
   if (upstream.status === 204) return new Response(null, { status: 204 });
+  // 0245: an answer as a PDF (POST pdf) passes as the bytes it is, never through JSON.
+  if ((upstream.headers.get('content-type') ?? '').startsWith('application/pdf')) {
+    return new Response(await upstream.arrayBuffer(), {
+      status: upstream.status,
+      headers: { 'content-type': 'application/pdf', 'content-disposition': upstream.headers.get('content-disposition') ?? 'inline', 'cache-control': 'no-store' },
+    });
+  }
   const text = await upstream.text();
   let answer: unknown;
   try {

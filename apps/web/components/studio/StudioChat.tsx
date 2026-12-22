@@ -10,9 +10,11 @@
  * WHEN THE ASSISTANT IS ON (sir's /admin ▸ Site ▸ Assistant) AND ITS LIBRARY HAS SOMETHING TO QUOTE (the API's
  * assistant/config.ts: the switch alone is not enough), the corner is his assistant for everybody, signed in or not
  * (lib/useAssistant.ts): the page's opening line and its quick questions where his chips were, the lanes,
- * answers quoted from the library with [1] [2] and their sources, "You could also visit", the team-or-demo prompt
- * after silence or a second miss in a row, and one attached file. No model writes an answer; the corner says the
- * answers are quoted, and shows where each came from.
+ * answers from the library with [1] [2] and their sources, "You could also visit", the team-or-demo prompt
+ * after silence or a second miss in a row, and one attached file. With the website's "Write answers with AI" on
+ * (0245), an answer is written by AI from the passages found and says so; otherwise, and whenever AI cannot answer,
+ * the passages are quoted and the reply says that. Either way it shows where each part came from
+ * (AssistantAnswer.tsx draws what 0245 added: the written paragraphs, long answers, sharing, and people questions).
  *
  * WHEN IT IS OFF, OR ON WITH AN EMPTY LIBRARY (as a fresh database starts), or its settings cannot be read, the
  * corner is what it was: for the studio's members, the app's helper over the guides (lib/use-ask.ts); for a visitor
@@ -46,6 +48,9 @@ import { useAssistant, type ChatEntry, type ShownReply } from '../../lib/useAssi
 import { useServerVoice } from '../../lib/useServerVoice';
 import type { StudioIconName } from '../../lib/studio-icons';
 import { AskTurnView } from '../AskConversation';
+import { WRITTEN_HOW } from '../../lib/assistant-answer';
+import { QUOTED_LINE } from '../../lib/assistant-document';
+import { AnswerTools, ExactMarker, openAnswerPdf, PeopleAnswer, pdfRouteOf, WrittenAnswer } from './AssistantAnswer';
 import { SaveChat } from './AssistantDocument';
 import { AssistantPictures } from './AssistantPictures';
 import { HumanButton, HumanPanel, useHuman, VoiceChooser } from './HumanAssistant';
@@ -91,13 +96,30 @@ function TeamOrDemo({ contactHref, messages }: { contactHref: string; messages: 
 }
 
 /** One reply from the library: the passages with their [n], the sources they came from, and where else to look. */
-function Reply({ entryId, reply, messages, contactHref }: { entryId: string; reply: ShownReply; messages: AssistantMessages; contactHref: string }): React.ReactElement {
+/** What a reply needs from the corner since 0245 (AssistantAnswer.tsx). */
+interface ReplyFrame { bot: string; writes: boolean; member: boolean; pdfRoute: string }
+
+function Reply({ entryId, reply, messages, contactHref, frame }: {
+  entryId: string; reply: ShownReply; messages: AssistantMessages; contactHref: string; frame: ReplyFrame;
+}): React.ReactElement {
   const sourceId = (n: number): string => `${entryId}-src-${n}`;
   const show = (n: number): void => { document.getElementById(sourceId(n))?.focus({ preventScroll: false }); };
+  const written = reply.written;
+  const byAi = written?.by === 'ai' && written.paragraphs !== null;
+  const question = written?.question ?? reply.people?.question ?? '';
+  if (reply.people !== undefined) {
+    return (
+      <div className="sv-cm sv-bot sv-rich sv-asst-reply" data-testid="assistant-reply" data-kind="people">
+        <PeopleAnswer people={reply.people} />
+        <AnswerTools reply={reply} bot={frame.bot} question={question} member={frame.member} pdfRoute={frame.pdfRoute} />
+      </div>
+    );
+  }
   return (
-    <div className="sv-cm sv-bot sv-rich sv-asst-reply" data-testid="assistant-reply" data-kind={reply.kind}>
+    <div className="sv-cm sv-bot sv-rich sv-asst-reply" data-testid="assistant-reply" data-kind={reply.kind} data-written={written?.by ?? ''}>
       {reply.kind === 'answer' ? (
         <>
+          {byAi && written !== undefined ? <WrittenAnswer reply={reply} written={written} onCite={show} pdfRoute={frame.pdfRoute} /> : (
           <p className="sv-asst-quote" data-testid="assistant-quote">
             {reply.passages.map((p) => (
               <span key={p.id} data-testid="assistant-passage" data-source={p.source}>
@@ -106,16 +128,18 @@ function Reply({ entryId, reply, messages, contactHref }: { entryId: string; rep
               </span>
             ))}
           </p>
+          )}
+          {written?.by === 'extract' && frame.writes ? <ExactMarker /> : null}
           <AssistantPictures groups={reply.media.bySource} />
           {mediaLine(reply.media) === null ? null : <p className="sv-asst-fread" data-testid="assistant-pictures-unread">{mediaLine(reply.media)}</p>}
           {reply.sources.length === 0 ? null : (
             <div className="sv-asst-src">
-              <small id={`${entryId}-src`}>Quoted from</small>
+              <small id={`${entryId}-src`}>{byAi ? 'Written by AI from' : 'Quoted from'}</small>
               <ul aria-labelledby={`${entryId}-src`} data-testid="assistant-sources">
                 {reply.sources.map((s) => (
                   <li key={s.n} id={sourceId(s.n)} tabIndex={-1} data-testid="assistant-source" data-n={s.n} data-own={s.own ? 'yes' : 'no'}
                     data-page={s.page ?? undefined}>
-                    {sourceMark(s.n)} {s.title}{pageMark(s.page)}{s.own ? ' · your file' : ''}
+                    {sourceMark(s.n)} {s.href === undefined ? s.title : <Go href={s.href} testId="assistant-source-link">{s.title}</Go>}{pageMark(s.page)}{s.own ? ' · your file' : ''}
                   </li>
                 ))}
               </ul>
@@ -130,12 +154,13 @@ function Reply({ entryId, reply, messages, contactHref }: { entryId: string; rep
           {reply.visit.map((v) => <Go key={v.id} href={v.href} testId="assistant-visit-link">{v.path}</Go>)}
         </div>
       )}
-      {reply.kind === 'confused' ? <TeamOrDemo contactHref={contactHref} messages={messages} /> : null}
+      {reply.kind === 'confused' || written?.offerTeam === true ? <TeamOrDemo contactHref={contactHref} messages={messages} /> : null}
+      <AnswerTools reply={reply} bot={frame.bot} question={question} member={frame.member} pdfRoute={frame.pdfRoute} />
     </div>
   );
 }
 
-function Entry({ entry, messages, contactHref }: { entry: ChatEntry; messages: AssistantMessages; contactHref: string }): React.ReactElement {
+function Entry({ entry, messages, contactHref, frame }: { entry: ChatEntry; messages: AssistantMessages; contactHref: string; frame: ReplyFrame }): React.ReactElement {
   switch (entry.kind) {
     case 'asked':
       return (
@@ -147,7 +172,7 @@ function Entry({ entry, messages, contactHref }: { entry: ChatEntry; messages: A
     case 'looking': return <div className="sv-cm sv-bot sv-typing" data-testid="assistant-looking">Looking in our library…</div>;
     case 'line': return <div className="sv-cm sv-bot" data-testid="assistant-line">{entry.text}</div>;
     case 'note': return <div className={`sv-asst-note${entry.problem === null ? '' : ' sv-bad'}`} data-testid="assistant-note" data-problem={entry.problem ?? ''}>{entry.text}</div>;
-    case 'reply': return <Reply entryId={entry.id} reply={entry.reply} messages={messages} contactHref={contactHref} />;
+    case 'reply': return <Reply entryId={entry.id} reply={entry.reply} messages={messages} contactHref={contactHref} frame={frame} />;
     case 'prompt':
       return (
         <div className="sv-cm sv-bot sv-asst-cta" data-testid="assistant-prompt" data-why={entry.why}>
@@ -216,6 +241,20 @@ export function StudioChat({ page, pageName, me, care }: {
     ...(site === null ? {} : { site: { publicId: site.publicId, follow: site.follow } }),
   });
   const talk = human.talk;
+  /* "Put it in a PDF", said to her: the latest reply's own PDF on the website's letterhead when the website has set
+     one, and the chat's print sheet otherwise (AssistantDocument.tsx), as before 0245. */
+  const pdfRoute = pdfRouteOf(site);
+  const [printSignal, setPrintSignal] = useState(0);
+  const entriesNow = useRef(assistant.entries);
+  entriesNow.current = assistant.entries;
+  useEffect(() => {
+    if (human.reportSignal === 0) return;
+    const replies = entriesNow.current.filter((e) => e.kind === 'reply');
+    const latest = replies[replies.length - 1];
+    const pdf = latest?.kind === 'reply' ? latest.reply.written?.pdf ?? null : null;
+    if (pdf !== null && pdf.letterhead) void openAnswerPdf(pdfRoute, pdf, null);
+    else setPrintSignal((n) => n + 1);
+  }, [human.reportSignal, pdfRoute]);
 
   useEffect(() => { typed.current = question; }, [question]);
   /* Talk has the microphone to itself: the typing mic stops when Talk starts, and what it had half heard is dropped
@@ -297,6 +336,7 @@ export function StudioChat({ page, pageName, me, care }: {
   const typing = question.trim() !== '';
   const phone = care?.phone ?? null;
   const name = on === null ? 'Costume AI' : on.config.bot;
+  const frame = { bot: name, writes: on?.config.writes === true, member: me !== null && site === null, pdfRoute };
   const started = on === null ? turns.length > 0 : assistant.entries.length > 0;
   const opening = on === null ? '' : fillBot(on.config.opening.text, on.config.bot).trim();
   const lanes = on === null ? [] : on.config.lanes;
@@ -316,7 +356,7 @@ export function StudioChat({ page, pageName, me, care }: {
             <a className="sv-wa" href={`https://wa.me/${phone.replace(/[^0-9]/g, '')}`} target="_blank" rel="noopener noreferrer" title="Chat on WhatsApp" aria-label="Chat on WhatsApp"><WhatsAppIcon s={17} /></a>
           )}
           <span className="sv-gtm"><StudioIcon n="spark" s={12} sw={2} /> Assistant</span>
-          {on === null ? null : <SaveChat entries={assistant.entries} bot={name} pageName={pageName} path={path} openSignal={human.reportSignal} />}
+          {on === null ? null : <SaveChat entries={assistant.entries} bot={name} pageName={pageName} path={path} openSignal={printSignal} />}
           <button type="button" className="sv-mn" data-cmin="" title={`Close ${name}`} aria-label={`Close ${name}`} onClick={close} data-testid="ai-helper-close">
             <StudioIcon n="close" s={14} sw={2} />
           </button>
@@ -355,12 +395,12 @@ export function StudioChat({ page, pageName, me, care }: {
             <div className="sv-cw-hero" data-testid="ai-helper-hello">
               {site === null ? <small>TURN IDEAS INTO LOOKS</small> : null}
               <h2>How can I help <em>you</em> today?</h2>
-              <p className="sv-asst-how" data-testid="assistant-how">Answers are quoted from our library, with where each one comes from.</p>
+              <p className="sv-asst-how" data-testid="assistant-how" data-writes={on.config.writes === true ? 'yes' : 'no'}>{on.config.writes === true ? WRITTEN_HOW : QUOTED_LINE}</p>
             </div>
             {/* While Talk is on the voice reads each answer, so a screen reader is not asked to read it over the voice. */}
             <div ref={msgs} className="sv-cmsgs" data-cm="" aria-live={talk.on ? 'off' : 'polite'} data-testid="assistant-log">
               {opening === '' ? null : <div className="sv-cm sv-bot" data-testid="assistant-opening" data-page={on.config.opening.pageId ?? ''}>{opening}</div>}
-              {assistant.entries.map((e) => <Entry key={e.id} entry={e} messages={on.config.messages} contactHref={on.config.contactHref} />)}
+              {assistant.entries.map((e) => <Entry key={e.id} entry={e} messages={on.config.messages} contactHref={on.config.contactHref} frame={frame} />)}
             </div>
             <div className="sv-cchips" data-cc="" data-testid="ai-helper-chips">
               {open ? on.quick.map((q) => (

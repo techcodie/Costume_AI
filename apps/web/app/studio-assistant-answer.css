@@ -1,0 +1,33 @@
+/* What a reply adds since 0245 (components/studio/AssistantAnswer.tsx): the written answer's paragraphs, the long
+   answer's choice, the "Exact passages" marker, the share row, and a people answer. The corner's own tokens. */
+.sv-ans-body { overflow-wrap: anywhere; }
+.sv-ans-para { margin: 0 0 8px; }
+.sv-ans-para:last-of-type { margin-bottom: 0; }
+.sv-ans-para .sv-asst-cite { margin-right: 2px; }
+
+.sv-ans-long {
+  margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+  background: color-mix(in srgb, var(--sv-ac) 7%, #fff); border: 1px solid color-mix(in srgb, var(--sv-ac) 22%, #fff);
+}
+.sv-ans-long p { margin: 0 0 8px; font: 400 12px/1.45 var(--sv-fb); color: #3f3d56; }
+.sv-ans-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.sv-ans-row button, .sv-ans-tools button, .sv-ans-tools a {
+  font: 600 11.5px var(--sv-fb); padding: 5px 11px; border-radius: 999px; cursor: pointer; text-decoration: none;
+  background: #fff; color: #3f3d56; border: 1px solid #dcdaf0;
+}
+.sv-ans-row button:hover, .sv-ans-tools button:hover, .sv-ans-tools a:hover { border-color: var(--sv-ac); color: var(--sv-ac); }
+.sv-ans-row .sv-ans-main { background: var(--sv-ac); border-color: var(--sv-ac); color: #fff; }
+.sv-ans-row .sv-ans-main:hover { color: #fff; filter: brightness(1.06); }
+.sv-ans-row button:disabled, .sv-ans-tools button:disabled { opacity: .6; cursor: default; }
+
+.sv-ans-mark { margin: 6px 0 0 !important; font: 500 10.5px var(--sv-fm); color: #7d7aa0; letter-spacing: .02em; }
+.sv-ans-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 9px; padding-top: 8px; border-top: 1px dashed #e4e2f3; }
+.sv-ans-said { font: 400 11px var(--sv-fm); color: #2f7a4f; }
+.sv-ans-bad { font: 400 11px/1.4 var(--sv-fm); color: #b3261e; margin: 6px 0 0; }
+
+.sv-ans-people .sv-ans-head { margin: 0 0 6px; font-weight: 600; }
+.sv-ans-counts { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; font: 400 11.5px var(--sv-fm); color: #55536e; }
+.sv-ans-sub { display: block; font: 500 10px var(--sv-fm); color: #7d7aa0; letter-spacing: .04em; margin-bottom: 3px; }
+.sv-ans-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sv-ans-rows li { display: grid; gap: 2px; font: 400 12px/1.4 var(--sv-fb); color: #2b2a3d; }
+.sv-ans-rows time { font: 400 10.5px var(--sv-fm); color: #7d7aa0; }

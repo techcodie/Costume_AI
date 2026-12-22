@@ -15,13 +15,14 @@ import { forwardedHeaders } from '../../../../../lib/session-cookies';
 
 type Context = { params: Promise<{ siteId: string; part: string }> };
 
-const PARTS = new Set(['settings', 'messages']);
+// 0245: `pdf`, a reply's answer as a PDF, passed as its bytes.
+const PARTS = new Set(['settings', 'messages', 'pdf']);
 /** What the API reads to decide who is asking. */
 const ASKER = ['origin', 'referer', 'sec-fetch-site', 'authorization'] as const;
 /** What a browser reads from the answer, and what a busy answer says. */
 const ANSWER = [
   'access-control-allow-origin', 'access-control-allow-methods', 'access-control-allow-headers', 'access-control-max-age',
-  'vary', 'retry-after', 'cache-control',
+  'vary', 'retry-after', 'cache-control', 'content-disposition',
 ] as const;
 
 async function pass(request: Request, method: 'GET' | 'POST' | 'OPTIONS', context: Context): Promise<Response> {
@@ -61,6 +62,10 @@ async function pass(request: Request, method: 'GET' | 'POST' | 'OPTIONS', contex
   }
   // A 204 (a preflight) carries no body; writing `null` into one is a protocol violation.
   if (upstream.status === 204 || method === 'OPTIONS') return new Response(null, { status: upstream.status, headers: out });
+  if ((upstream.headers.get('content-type') ?? '').startsWith('application/pdf')) {
+    out.set('content-type', 'application/pdf');
+    return new Response(await upstream.arrayBuffer(), { status: upstream.status, headers: out });
+  }
   const text = await upstream.text();
   let answer: unknown;
   try {

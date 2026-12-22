@@ -4,7 +4,8 @@
  *
  * The document is the conversation as it was shown, in the order it was shown, and nothing else:
  * - each question;
- * - each answer's quoted passages with their [n], the sources they came from, and the pictures of the quoted notes;
+ * - each answer's passages with their [n] (quoted word for word, or written by AI from the library since 0245, and
+ *   the sheet says which), the sources they came from, and the pictures of the notes they came from;
  * - the corner's own lines.
  * A question that never got an answer says so; it is not left out. No count, date or number appears here that the
  * conversation did not hold, apart from when the copy was saved.
@@ -21,7 +22,9 @@ export interface DocLink { id: string; path: string; url: string }
 export type DocBlock =
   | { id: string; kind: 'asked'; text: string; file: string | null }
   /** An answer from the library: passages quoted word for word, each marked with the source it came from. */
-  | { id: string; kind: 'answer'; passages: { id: string; text: string; source: number }[]; sources: string[]; pictures: DocPicture[]; lines: string[]; visit: DocLink[] }
+  | { id: string; kind: 'answer'; passages: { id: string; text: string; source: number }[]; sources: string[]; pictures: DocPicture[]; lines: string[]; visit: DocLink[];
+      /** 0245: written by AI from the sources; absent when the passages are quoted word for word. */
+      written?: true }
   /** Any other reply: the admin's fixed line for it (nothing found, off topic…). */
   | { id: string; kind: 'said'; text: string; lines: string[]; visit: DocLink[] }
   /** The corner's own words: a file accepted or refused, a lane chosen, the team-or-demo offer. */
@@ -38,10 +41,23 @@ export interface ChatDocument {
   /** When this copy was saved, in words. */
   saved: string;
   blocks: DocBlock[];
+  /** How its answers were made: quoted, written by AI, or some of each (0245). */
+  how: string;
 }
 
 export const STILL_LOOKING = 'This question was still being answered when the conversation was saved.';
 export const QUOTED_LINE = 'Answers are quoted from our library, with where each one comes from.';
+/** 0245: what the saved chat says when AI wrote its answers, or some of them. */
+export const WRITTEN_LINE = 'Answers were written by AI from our library, with the sources each one rests on.';
+export const MIXED_LINE = 'Answers marked “Written by AI from” were written by AI from our library; the others are quoted from it word for word.';
+
+/** The line under a saved chat's title: quoted, written by AI, or some of each, as its answers were. */
+export function howLine(blocks: readonly DocBlock[]): string {
+  const answers = blocks.filter((b) => b.kind === 'answer');
+  const byAi = answers.filter((b) => b.kind === 'answer' && b.written === true).length;
+  if (byAi === 0) return QUOTED_LINE;
+  return byAi === answers.length ? WRITTEN_LINE : MIXED_LINE;
+}
 
 /** A source as the corner lists it: "[2] Kurta fit note · p. 3 · your file" — the same words, built the same way. */
 export function sourceLine(s: ShownReply['sources'][number]): string {
@@ -73,7 +89,8 @@ function replyBlock(id: string, r: ShownReply, origin: string): DocBlock {
   if (r.kind === 'answer' && pictures !== null) lines.push(pictures);
   if (r.file !== null) lines.push(fileReadLine(r.file));
   const visit = r.visit.map((v) => ({ id: v.id, path: v.path, url: fullUrl(v.href, origin) }));
-  if (r.kind !== 'answer') return { id, kind: 'said', text: r.text, lines, visit };
+  // A people answer (0245) is read from the activity log, not the library: its words, as said.
+  if (r.kind !== 'answer' || r.people !== undefined) return { id, kind: 'said', text: r.text, lines, visit };
   return {
     id,
     kind: 'answer',
@@ -82,6 +99,7 @@ function replyBlock(id: string, r: ShownReply, origin: string): DocBlock {
     pictures: r.media.bySource.flatMap((g) => g.pictures.map((p) => ({ key: pictureKey(p), url: pictureUrl(p.sha256), name: pictureName(p, g.title), n: g.n }))),
     lines,
     visit,
+    ...(r.written?.by === 'ai' && r.written.paragraphs !== null ? { written: true as const } : {}),
   };
 }
 
@@ -110,5 +128,6 @@ export function documentOf(entries: readonly ChatEntry[], o: { bot: string; page
     page: { name: o.pageName, url: fullUrl(o.path, o.origin) },
     saved: savedAt(o.at, o.timeZone),
     blocks,
+    how: howLine(blocks),
   };
 }
