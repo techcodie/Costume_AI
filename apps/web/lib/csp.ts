@@ -156,6 +156,16 @@ export function cspConfigOrNarrowest(env: Record<string, string | undefined>): C
   }
 }
 
+/**
+ * An origin a website's page is served from, as it may stand in `frame-ancestors`: https, or http on this machine,
+ * a host and an optional port, and nothing a header could be split on. 0242's CHECK allows no other shape; this
+ * holds the header to it whatever reaches it.
+ */
+export function isFramingOrigin(o: string): boolean {
+  return /^https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[0-9]{1,5})?$/.test(o)
+    || /^http:\/\/(localhost|127\.0\.0\.1)(:[0-9]{1,5})?$/.test(o);
+}
+
 /** A fresh nonce: 16 random bytes, base64. One per request, never reused. */
 export function newNonce(): string {
   const bytes = new Uint8Array(16);
@@ -165,8 +175,13 @@ export function newNonce(): string {
   return btoa(text);
 }
 
-/** The header's value. Each directive lists exactly what loads through it. */
-export function contentSecurityPolicy(config: CspConfig & { nonce: string }): string {
+/**
+ * The header's value. Each directive lists exactly what loads through it.
+ *
+ * `frameAncestors`: the other origins that may show this page in a frame, beside this app. Only /embed/<siteId>
+ * passes any (middleware.ts, from the website's own list, 0242); every other page is framed by this app alone.
+ */
+export function contentSecurityPolicy(config: CspConfig & { nonce: string; frameAncestors?: readonly string[] }): string {
   const storage = config.storageOrigin === null ? [] : [config.storageOrigin];
   const test = config.testOrigin === null ? [] : [config.testOrigin];
   const directives: readonly (readonly [string, readonly string[]])[] = [
@@ -184,7 +199,7 @@ export function contentSecurityPolicy(config: CspConfig & { nonce: string }): st
     ['object-src', ["'none'"]],
     ['base-uri', ["'self'"]],
     ['form-action', ["'self'"]],
-    ['frame-ancestors', ["'self'"]],
+    ['frame-ancestors', ["'self'", ...(config.frameAncestors ?? []).filter(isFramingOrigin)]],
   ];
   return directives.map(([name, values]) => `${name} ${values.join(' ')}`).join('; ');
 }

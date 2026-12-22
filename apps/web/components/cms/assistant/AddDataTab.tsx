@@ -195,7 +195,8 @@ export function AddDataTab({ s, write }: TabProps): React.ReactElement {
           </label>
           <span className={cx('sub')}>“Move here” gives an item the places ticked above, with no new upload.</span>
           <span className={cx('sp')} />
-          <Btn c="g sm" i="book" onClick={() => void importGuides()} disabled={busy !== null} title="Adds the app’s own help pages to the library, marked App guide" testId="cms-as-import-guides">Add the app’s help guides</Btn>
+          {/* The app's guides are about this app: they go to its own website's library, and are offered there alone. */}
+          {s.website.home ? <Btn c="g sm" i="book" onClick={() => void importGuides()} disabled={busy !== null} title="Adds the app’s own help pages to the library, marked App guide" testId="cms-as-import-guides">Add the app’s help guides</Btn> : null}
         </div>
         {/* Plain text, no label of its own: what is read aloud is what is on screen. */}
         {unstocked === null ? null : <Note><span data-testid="cms-as-unstocked">{unstocked}</span></Note>}

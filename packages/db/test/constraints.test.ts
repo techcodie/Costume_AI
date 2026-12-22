@@ -13489,7 +13489,7 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['law_reviews', 'status', 'law_reviews_lawyer_is_downloaded'],
     ['law_reviews', 'status', 'law_reviews_reply_iff_reviewed'],
     // 0232 · sir's assistant: every column its CHECKs read is NOT NULL, so each CHECK is total.
-    ['assistant_settings', 'key', 'assistant_settings_one_row'],
+    // (0242 dropped `key` and its one-row CHECK: the settings row is now one per website, keyed on `website_id`.)
     ['assistant_settings', 'bot', 'assistant_settings_bot_usable'],
     ['assistant_settings', 'idle_seconds', 'assistant_settings_idle_range'],
     ['assistant_settings', 'contact_href', 'assistant_settings_contact_path'],
@@ -13531,6 +13531,25 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['assistant_items', 'passages', 'assistant_items_pages_iff_pdf'],
     ['assistant_items', 'kind', 'assistant_items_cleaned_iff_file'],
     ['assistant_items', 'status', 'assistant_items_cleaned_iff_file'],
+    // 0242 · the websites the assistant serves, and their published versions.
+    ['assistant_websites', 'public_id', 'assistant_websites_public_id_shape'],
+    ['assistant_websites', 'name', 'assistant_websites_name_usable'],
+    ['assistant_websites', 'home', 'assistant_websites_address_shape'],
+    ['assistant_websites', 'origins', 'assistant_websites_origins_list'],
+    ['assistant_websites', 'home', 'assistant_websites_origins_list'],
+    ['assistant_websites', 'status', 'assistant_websites_status_valid'],
+    ['assistant_websites', 'daily_limit', 'assistant_websites_daily_limit_range'],
+    ['assistant_websites', 'usage_count', 'assistant_websites_usage_counted'],
+    ['assistant_websites', 'position', 'assistant_websites_position_valid'],
+    ['assistant_website_versions', 'version', 'assistant_website_versions_version_positive'],
+    ['assistant_website_versions', 'digest', 'assistant_website_versions_digest_shape'],
+    ['assistant_website_versions', 'config', 'assistant_website_versions_config_whole'],
+    // The website of every row the CHECKs and the trigger keep apart.
+    ['assistant_settings', 'website_id', 'assistant_settings_pkey'],
+    ['assistant_projects', 'website_id', 'assistant_projects_website_id_fk'],
+    ['assistant_menus', 'website_id', 'assistant_menus_website_id_fk'],
+    ['assistant_lanes', 'website_id', 'assistant_menus_on_one_website'],
+    ['assistant_pages', 'website_id', 'assistant_pages_menu_on_website_fk'],
     // 0233 · the breakdown sent to the director for approval, and the director's decisions.
     ['breakdown_approvals', 'version', 'breakdown_approvals_version_positive'],
     ['breakdown_approvals', 'document', 'breakdown_approvals_document_shape'],
@@ -16486,7 +16505,8 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        *   compared while NULL.
        * Each has a refusal test at the end of this file.
        */
-      'assistant_settings_one_row', 'assistant_settings_bot_usable', 'assistant_settings_idle_range', 'assistant_settings_contact_path',
+      // `assistant_settings_one_row` went with the `key` column in 0242 (one settings row per website).
+      'assistant_settings_bot_usable', 'assistant_settings_idle_range', 'assistant_settings_contact_path',
       'assistant_settings_file_range', 'assistant_settings_topic_short', 'assistant_settings_messages_whole',
       'assistant_projects_name_usable', 'assistant_projects_position_valid',
       'assistant_menus_path_usable', 'assistant_menus_keywords_short', 'assistant_menus_href_path', 'assistant_menus_position_valid',
@@ -16497,6 +16517,26 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'assistant_items_everywhere_alone', 'assistant_items_bytes_range', 'assistant_items_source_shape', 'assistant_items_body_bounded',
       'assistant_items_passages_iff_indexed', 'assistant_items_passages_list', 'assistant_items_pages_iff_pdf',
       'assistant_items_cleaned_iff_file',
+      /*
+       * 0242 · the websites the assistant serves, and their published versions. Twelve.
+       * Over NOT NULL columns (pinned in LOAD_BEARING): `public_id_shape`, `name_usable`, `status_valid`,
+       *   `daily_limit_range`, `position_valid`, `version_positive`, `digest_shape`: each total.
+       * `address_shape` is over the nullable `address`: a CASE decides `address IS NULL` first (then the NOT NULL
+       *   `home`); past it, app.assistant_is_origin is STRICT and meets a non-NULL text, so it is TRUE or FALSE.
+       * `origins_list` decides one dimension first in its CASE (an empty array's ndims is NULL, coalesced to 1), then
+       *   the empty list (the NOT NULL `home`); app.assistant_are_origins refuses a NULL element with array_position.
+       * `key_whole` is over three nullable columns: its CASE's condition is a chain of IS NULL tests (total), whose
+       *   arm asks all three IS NULL; the ELSE arm reads them only once none is NULL.
+       * `usage_counted` decides the nullable `usage_day` IS NULL first; `usage_count` is NOT NULL.
+       * `config_whole` coalesces each part's jsonb_typeof, so a missing key is FALSE, never UNKNOWN, and reads the
+       *   lanes' length only in the ELSE arm, once they are known to be an array.
+       * Each has a refusal test in the 0242 block.
+       */
+      'assistant_websites_public_id_shape', 'assistant_websites_name_usable', 'assistant_websites_address_shape',
+      'assistant_websites_origins_list', 'assistant_websites_status_valid', 'assistant_websites_key_whole',
+      'assistant_websites_daily_limit_range', 'assistant_websites_usage_counted', 'assistant_websites_position_valid',
+      'assistant_website_versions_version_positive', 'assistant_website_versions_digest_shape',
+      'assistant_website_versions_config_whole',
       /*
        * 0233 · the breakdown sent to the director for approval. Nine.
        * `version_positive`, `kind_valid` and `as_role_valid` are over NOT NULL columns (pinned in LOAD_BEARING), so
@@ -18142,7 +18182,8 @@ describe("the assistant's pictures on a note (0235): every CHECK refuses its bad
 
   let note = '';
   beforeAll(async () => {
-    const project = (await sql<{ id: string }[]>`insert into assistant_projects (name, position) values ('Pictures check project', 70) returning id`)[0]?.id ?? '';
+    const project = (await sql<{ id: string }[]>`insert into assistant_projects (website_id, name, position)
+      select id, 'Pictures check project', 70 from assistant_websites where home returning id`)[0]?.id ?? '';
     note = (await sql<{ id: string }[]>`insert into assistant_items (project_id, title, kind, everywhere, status, bytes, body, passages)
       values (${project}::uuid, 'A pictured note', 'note', true, 'indexed', 17, 'Twill is a weave.', '{"Twill is a weave."}') returning id`)[0]?.id ?? '';
   });
@@ -18183,10 +18224,13 @@ describe("the assistant's pictures on a note (0235): every CHECK refuses its bad
 describe("sir's costume assistant (0232): every CHECK refuses its bad row, by name", () => {
   let project = '';
   let menu = '';
+  /** 0242 · this app's own website, which every row 0232 made belongs to. */
+  let home = '';
   const UUID_A = '0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f';
   beforeAll(async () => {
-    project = (await sql<{ id: string }[]>`insert into assistant_projects (name, position) values ('Checks project', 50) returning id`)[0]?.id ?? '';
-    menu = (await sql<{ id: string }[]>`insert into assistant_menus (path, keywords, href, position) values ('Check › Menu', 'check', '/check', 50) returning id`)[0]?.id ?? '';
+    home = (await sql<{ id: string }[]>`select id from assistant_websites where home`)[0]?.id ?? '';
+    project = (await sql<{ id: string }[]>`insert into assistant_projects (website_id, name, position) values (${home}::uuid, 'Checks project', 50) returning id`)[0]?.id ?? '';
+    menu = (await sql<{ id: string }[]>`insert into assistant_menus (website_id, path, keywords, href, position) values (${home}::uuid, 'Check › Menu', 'check', '/check', 50) returning id`)[0]?.id ?? '';
   });
   afterAll(async () => {
     await sql`delete from assistant_items where project_id = ${project}::uuid`;
@@ -18197,19 +18241,19 @@ describe("sir's costume assistant (0232): every CHECK refuses its bad row, by na
   });
 
   const settings = (column: string, value: string, cast: string) => () =>
-    sql.unsafe(`update assistant_settings set "${column}" = $1::${cast} where key = 'assistant'`, [value]);
+    sql.unsafe(`update assistant_settings set "${column}" = $1::${cast} where website_id = $2::uuid`, [value, home]);
   const menuRow = (over: { path?: string; keywords?: string; href?: string; position?: number }) => () => sql`
-    insert into assistant_menus (path, keywords, href, position)
-    values (${over.path ?? 'Check › Another'}, ${over.keywords ?? ''}, ${over.href ?? '/check-another'}, ${over.position ?? 51})`;
+    insert into assistant_menus (website_id, path, keywords, href, position)
+    values (${home}::uuid, ${over.path ?? 'Check › Another'}, ${over.keywords ?? ''}, ${over.href ?? '/check-another'}, ${over.position ?? 51})`;
   const laneRow = (over: { name?: string; everything?: boolean; menuIds?: string; position?: number }) => () => sql`
-    insert into assistant_lanes (name, everything, menu_ids, position)
-    values (${over.name ?? 'Check lane'}, ${over.everything ?? false}, ${over.menuIds ?? `{${menu}}`}::text::uuid[], ${over.position ?? 51})`;
+    insert into assistant_lanes (website_id, name, everything, menu_ids, position)
+    values (${home}::uuid, ${over.name ?? 'Check lane'}, ${over.everything ?? false}, ${over.menuIds ?? `{${menu}}`}::text::uuid[], ${over.position ?? 51})`;
   let pages = 0;
   const pageRow = (over: { name?: string; match?: string; opening?: string; quick?: string; position?: number }) => () => {
     pages += 1;
     return sql`
-      insert into assistant_pages (name, match, opening, quick, position)
-      values (${over.name ?? 'Check page'}, ${over.match ?? `/check-${pages}`}, ${over.opening ?? 'Hello from the check page.'},
+      insert into assistant_pages (website_id, name, match, opening, quick, position)
+      values (${home}::uuid, ${over.name ?? 'Check page'}, ${over.match ?? `/check-${pages}`}, ${over.opening ?? 'Hello from the check page.'},
         ${over.quick ?? '{"What is twill?"}'}::text::text[], ${over.position ?? 51})`;
   };
   /** `pages` a PDF's page list, NULL by default; `cleaned` a read file's two counts, both NULL by default (a note's). */
@@ -18225,9 +18269,18 @@ describe("sir's costume assistant (0232): every CHECK refuses its bad row, by na
   const PDF = { kind: 'pdf', pages: '{1}', cleaned: [0, 0] } as const;
 
   it('the settings row: a second row, a blank or long name, silence out of 3–600, an address that is not this app’s, a file limit out of 1–5, long topic words', async () => {
-    await expectCheckViolation('assistant_settings_one_row', () => sql`
-      insert into assistant_settings (key, bot, idle_seconds, contact_href, max_file_mb, topic_words, on_site, messages)
-      select 'another', bot, idle_seconds, contact_href, max_file_mb, topic_words, on_site, messages from assistant_settings where key = 'assistant'`);
+    // 0242: one settings row PER WEBSITE, so a second for the same website is refused by the key, not a CHECK.
+    let second: unknown;
+    try {
+      await sql`
+        insert into assistant_settings (website_id, bot, idle_seconds, contact_href, max_file_mb, topic_words, on_site, messages)
+        select website_id, bot, idle_seconds, contact_href, max_file_mb, topic_words, on_site, messages from assistant_settings where website_id = ${home}::uuid`;
+    } catch (error) {
+      second = error;
+    }
+    expect(second, 'a second settings row for one website was ACCEPTED').toBeDefined();
+    expect((second as { code?: string }).code).toBe('23505');
+    expect((second as { constraint_name?: string }).constraint_name).toBe('assistant_settings_pkey');
     await expectCheckViolation('assistant_settings_bot_usable', settings('bot', '   ', 'text'));
     await expectCheckViolation('assistant_settings_bot_usable', settings('bot', 'b'.repeat(61), 'text'));
     await expectCheckViolation('assistant_settings_idle_range', settings('idle_seconds', '2', 'integer'));
@@ -18242,15 +18295,15 @@ describe("sir's costume assistant (0232): every CHECK refuses its bad row, by na
 
   it('messages that are not all eleven lines as words — not an object, a key missing, a number, a null — are refused by assistant_settings_messages_whole', async () => {
     await expectCheckViolation('assistant_settings_messages_whole', settings('messages', '[]', 'jsonb'));
-    await expectCheckViolation('assistant_settings_messages_whole', () => sql`update assistant_settings set messages = messages - 'greet' where key = 'assistant'`);
-    await expectCheckViolation('assistant_settings_messages_whole', () => sql`update assistant_settings set messages = messages || '{"fileSize": 5}'::jsonb where key = 'assistant'`);
-    await expectCheckViolation('assistant_settings_messages_whole', () => sql`update assistant_settings set messages = messages || '{"team": null}'::jsonb where key = 'assistant'`);
+    await expectCheckViolation('assistant_settings_messages_whole', () => sql`update assistant_settings set messages = messages - 'greet' where website_id = ${home}::uuid`);
+    await expectCheckViolation('assistant_settings_messages_whole', () => sql`update assistant_settings set messages = messages || '{"fileSize": 5}'::jsonb where website_id = ${home}::uuid`);
+    await expectCheckViolation('assistant_settings_messages_whole', () => sql`update assistant_settings set messages = messages || '{"team": null}'::jsonb where website_id = ${home}::uuid`);
   });
 
   it('a project with a blank or long name, or a negative position, is refused by name', async () => {
-    await expectCheckViolation('assistant_projects_name_usable', () => sql`insert into assistant_projects (name, position) values ('  ', 60)`);
-    await expectCheckViolation('assistant_projects_name_usable', () => sql`insert into assistant_projects (name, position) values (${'n'.repeat(81)}, 61)`);
-    await expectCheckViolation('assistant_projects_position_valid', () => sql`insert into assistant_projects (name, position) values ('Check negative', -1)`);
+    await expectCheckViolation('assistant_projects_name_usable', () => sql`insert into assistant_projects (website_id, name, position) values (${home}::uuid, '  ', 60)`);
+    await expectCheckViolation('assistant_projects_name_usable', () => sql`insert into assistant_projects (website_id, name, position) values (${home}::uuid, ${'n'.repeat(81)}, 61)`);
+    await expectCheckViolation('assistant_projects_position_valid', () => sql`insert into assistant_projects (website_id, name, position) values (${home}::uuid, 'Check negative', -1)`);
   });
 
   it('a menu with no path, long keywords, a link that is not an address in this app, or a negative position, is refused by name', async () => {
@@ -18353,8 +18406,8 @@ describe("sir's costume assistant (0232): every CHECK refuses its bad row, by na
   });
 
   it('a good row of each is accepted, so each refusal above is its CHECK', async () => {
-    await expect(sql`update assistant_settings set bot = 'Costume assistant' where key = 'assistant'`).resolves.toBeDefined();
-    await expect(sql`insert into assistant_projects (name, position) values ('Check good', 62)`).resolves.toBeDefined();
+    await expect(sql`update assistant_settings set bot = 'Costume assistant' where website_id = ${home}::uuid`).resolves.toBeDefined();
+    await expect(sql`insert into assistant_projects (website_id, name, position) values (${home}::uuid, 'Check good', 62)`).resolves.toBeDefined();
     await expect(menuRow({ href: '/' })()).resolves.toBeDefined();
     await expect(menuRow({ href: '/marketplace?mode=rent', path: 'Check › Rentals' })()).resolves.toBeDefined();
     await expect(laneRow({})()).resolves.toBeDefined();
@@ -18372,6 +18425,229 @@ describe("sir's costume assistant (0232): every CHECK refuses its bad row, by na
     await expect(itemRow({ ...PDF, passages: '{"Twill is a weave.","It has ribs."}', pages: '{3,47}', cleaned: [398, 3] })()).resolves.toBeDefined();
     await expect(itemRow({ kind: 'txt', cleaned: [0, 1] })()).resolves.toBeDefined();
     await expect(itemRow({ kind: 'word', cleaned: [5, 0] })()).resolves.toBeDefined();
+  });
+});
+
+describe('the websites the assistant serves (0242): every CHECK refuses its bad row, by name, and websites stay apart', () => {
+  let home = '';
+  let homeMenu = '';
+  let n = 0;
+  const HASH = 'a'.repeat(64);
+  const publicId = (): string => `site_${randomUUID().replace(/-/g, '')}`;
+  beforeAll(async () => {
+    home = (await sql<{ id: string }[]>`select id from assistant_websites where home`)[0]?.id ?? '';
+    homeMenu = (await sql<{ id: string }[]>`insert into assistant_menus (website_id, path, keywords, href, position)
+      values (${home}::uuid, 'Sites check › Home menu', 'check', '/sites-check', 80) returning id`)[0]?.id ?? '';
+  });
+  afterAll(async () => {
+    await sql`delete from assistant_items where title like 'Sites check%'`;
+    await sql`delete from assistant_projects where name like 'Sites check%'`;
+    await sql`delete from assistant_websites where name like 'Sites check%'`;
+    await sql`delete from assistant_menus where path like 'Sites check ›%'`;
+  });
+
+  type Site = { publicId?: string; name?: string; address?: string | null; origins?: string; home?: boolean; status?: string;
+    keyHash?: string | null; keyHint?: string | null; keyMadeAt?: string | null; dailyLimit?: number; usageDay?: string | null;
+    usageCount?: number; position?: number };
+  const siteRow = (over: Site) => () => {
+    n += 1;
+    return sql<{ id: string }[]>`
+      insert into assistant_websites (public_id, name, address, origins, home, status, key_hash, key_hint, key_made_at, daily_limit,
+        usage_day, usage_count, position)
+      values (${over.publicId ?? publicId()}, ${over.name ?? `Sites check ${n}`},
+        ${over.address === undefined ? 'https://shop.example.com' : over.address},
+        ${over.origins ?? '{https://shop.example.com}'}::text::text[], ${over.home ?? false}, ${over.status ?? 'active'},
+        ${over.keyHash ?? null}, ${over.keyHint ?? null}, ${over.keyMadeAt ?? null}::timestamptz, ${over.dailyLimit ?? 1000},
+        ${over.usageDay ?? null}::date, ${over.usageCount ?? 0}, ${over.position ?? 10})
+      returning id`;
+  };
+  const site = async (over: Site = {}): Promise<string> => (await siteRow(over)())[0]?.id ?? '';
+  const CONFIG = { settings: { bot: 'Shop assistant' }, messages: { greet: 'Hi' }, menus: [], lanes: [{ name: 'Ask anything' }], pages: [] };
+  const versionRow = (website: string, over: { version?: number; config?: unknown; digest?: string }) => () => sql`
+    insert into assistant_website_versions (website_id, version, config, digest)
+    values (${website}::uuid, ${over.version ?? 1}, ${JSON.stringify(over.config ?? CONFIG)}::text::jsonb, ${over.digest ?? HASH})`;
+
+  /** A refusal by a key rather than a CHECK: the code and the constraint's own name. */
+  async function expectRefusedBy(code: string, name: string, run: () => Promise<unknown>): Promise<void> {
+    let caught: unknown;
+    try {
+      await run();
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught, `the row was ACCEPTED — ${name} did not refuse it`).toBeDefined();
+    const e = caught as { code?: string; constraint_name?: string; message?: string };
+    expect(e.code, `expected ${code} from ${name}, got ${e.code}: ${e.message}`).toBe(code);
+    expect(e.constraint_name, 'refused, but by a different constraint').toBe(name);
+  }
+
+  it('the migration made ONE website, this app, and every row 0232 seeded is its', async () => {
+    const sites = await sql<{ name: string; address: string | null; origins: string[]; status: string; key_hash: string | null }[]>`
+      select name, address, origins, status, key_hash from assistant_websites where home`;
+    expect(sites).toEqual([{ name: 'Costume AI', address: null, origins: [], status: 'active', key_hash: null }]);
+    const [counts] = await sql<{ settings: number; project: number; menus: number; lanes: number; pages: number }[]>`
+      select (select count(*)::int from assistant_settings where website_id = ${home}::uuid) as settings,
+        (select count(*)::int from assistant_projects where website_id = ${home}::uuid and name = 'CostumeAI Studio') as project,
+        (select count(*)::int from assistant_menus where website_id = ${home}::uuid and path not like 'Sites check%') as menus,
+        (select count(*)::int from assistant_lanes where website_id = ${home}::uuid) as lanes,
+        (select count(*)::int from assistant_pages where website_id = ${home}::uuid) as pages`;
+    // 0232's seed: one settings row, its project, nine menus, four lanes, six page openings.
+    expect(counts).toEqual({ settings: 1, project: 1, menus: 9, lanes: 4, pages: 6 });
+  });
+
+  it('a public id that is not `site_` and 32 hex digits, and a blank or long name, are refused by name', async () => {
+    for (const id of ['site_ABC', 'shop', `site_${'a'.repeat(31)}`, `site_${'A'.repeat(32)}`]) {
+      await expectCheckViolation('assistant_websites_public_id_shape', siteRow({ publicId: id }));
+    }
+    await expectCheckViolation('assistant_websites_name_usable', siteRow({ name: '   ' }));
+    await expectCheckViolation('assistant_websites_name_usable', siteRow({ name: 's'.repeat(81) }));
+  });
+
+  it('no address on a website that is not this app, or an address that is not a bare origin, is refused by assistant_websites_address_shape', async () => {
+    for (const address of [null, 'http://shop.example.com', 'https://shop.example.com/', 'https://Shop.example.com',
+      'https://shop.example.com/shop', 'https://shop.example.com?x=1', 'ftp://shop.example.com', 'https://user@shop.example.com',
+      'shop.example.com', 'https://-shop.example.com', `https://${'s'.repeat(300)}.com`]) {
+      await expectCheckViolation('assistant_websites_address_shape', siteRow({ address }));
+    }
+  });
+
+  it('origins that are empty off this app, hold a NULL, are two-dimensional, more than twenty, or not origins, are refused by assistant_websites_origins_list', async () => {
+    const many = `{${Array.from({ length: 21 }, (_, i) => `https://s${i}.example.com`).join(',')}}`;
+    for (const origins of ['{}', '{NULL}', '{https://shop.example.com,NULL}', '{{https://a.example.com},{https://b.example.com}}', many,
+      '{https://shop.example.com/}', '{http://shop.example.com}', '{*.example.com}']) {
+      await expectCheckViolation('assistant_websites_origins_list', siteRow({ origins }));
+    }
+  });
+
+  it('a status it does not know, part of a key, a bad hash or hint, a daily limit out of range, a count with no day, or a negative position, is refused by name', async () => {
+    await expectCheckViolation('assistant_websites_status_valid', siteRow({ status: 'live' }));
+    const at = '2026-12-22T10:00:00Z';
+    for (const key of [{ keyHash: HASH }, { keyHint: 'ab12' }, { keyMadeAt: at }, { keyHash: HASH, keyHint: 'ab12' },
+      { keyHash: 'abc', keyHint: 'ab12', keyMadeAt: at }, { keyHash: HASH.toUpperCase(), keyHint: 'ab12', keyMadeAt: at },
+      { keyHash: HASH, keyHint: 'ab1', keyMadeAt: at }, { keyHash: HASH, keyHint: 'ab 1', keyMadeAt: at }]) {
+      await expectCheckViolation('assistant_websites_key_whole', siteRow(key));
+    }
+    await expectCheckViolation('assistant_websites_daily_limit_range', siteRow({ dailyLimit: 0 }));
+    await expectCheckViolation('assistant_websites_daily_limit_range', siteRow({ dailyLimit: 1000001 }));
+    await expectCheckViolation('assistant_websites_usage_counted', siteRow({ usageCount: 3 }));
+    await expectCheckViolation('assistant_websites_usage_counted', siteRow({ usageDay: '2026-12-22', usageCount: -1 }));
+    await expectCheckViolation('assistant_websites_position_valid', siteRow({ position: -1 }));
+  });
+
+  it('a second home, a second website of one name, or a public id used twice, is refused by its index', async () => {
+    await expectRefusedBy('23505', 'assistant_websites_one_home', siteRow({ home: true, address: null, origins: '{}' }));
+    const id = publicId();
+    await site({ name: 'Sites check named', publicId: id });
+    await expectRefusedBy('23505', 'assistant_websites_name_once', siteRow({ name: ' sites CHECK named ' }));
+    await expectRefusedBy('23505', 'assistant_websites_public_id_once', siteRow({ publicId: id }));
+  });
+
+  it('a version numbered 0, a digest that is not a sha256, or a config missing a part or a lane, is refused by name', async () => {
+    const shop = await site();
+    await expectCheckViolation('assistant_website_versions_version_positive', versionRow(shop, { version: 0 }));
+    await expectCheckViolation('assistant_website_versions_digest_shape', versionRow(shop, { digest: 'abc' }));
+    await expectCheckViolation('assistant_website_versions_digest_shape', versionRow(shop, { digest: HASH.toUpperCase() }));
+    const { settings, messages, menus, lanes, pages } = CONFIG;
+    for (const config of [[], {}, 'text', { messages, menus, lanes, pages }, { settings: [], messages, menus, lanes, pages },
+      { settings, messages: 'Hi', menus, lanes, pages }, { settings, messages, lanes, pages }, { settings, messages, menus, pages },
+      { settings, messages, menus, lanes: {}, pages }, { settings, messages, menus, lanes: [], pages }, { settings, messages, menus, lanes, pages: null }]) {
+      await expectCheckViolation('assistant_website_versions_config_whole', versionRow(shop, { config }));
+    }
+  });
+
+  it("a lane or an item ticking another website's menu is refused by assistant_menus_on_one_website, and a page's menu by its key", async () => {
+    const shop = await site();
+    const project = (await sql<{ id: string }[]>`insert into assistant_projects (website_id, name, position)
+      values (${shop}::uuid, 'Sites check shop', 0) returning id`)[0]?.id ?? '';
+    const shopMenu = (await sql<{ id: string }[]>`insert into assistant_menus (website_id, path, keywords, href, position)
+      values (${shop}::uuid, 'Sites check › Shoes', 'shoes', '/shoes', 0) returning id`)[0]?.id ?? '';
+    const lane = (ids: string) => () => sql`insert into assistant_lanes (website_id, name, everything, menu_ids, position)
+      values (${shop}::uuid, 'Sites check lane', false, ${ids}::text::uuid[], 0)`;
+    const item = (ids: string) => () => sql`insert into assistant_items (project_id, title, kind, everywhere, menu_ids, status, bytes, body, passages)
+      values (${project}::uuid, 'Sites check item', 'note', false, ${ids}::text::uuid[], 'indexed', 10, 'Shoes run small.', '{"Shoes run small."}')`;
+    await expectCheckViolation('assistant_menus_on_one_website', lane(`{${homeMenu}}`));
+    await expectCheckViolation('assistant_menus_on_one_website', lane(`{${shopMenu},${homeMenu}}`));
+    await expectCheckViolation('assistant_menus_on_one_website', item(`{${homeMenu}}`));
+    // An id that is no menu at all is not a menu of this website either.
+    await expectCheckViolation('assistant_menus_on_one_website', lane('{0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f}'));
+    // The list's own CHECK still answers for a list it refuses, by its own name.
+    await expectCheckViolation('assistant_lanes_menus_list', lane(`{${shopMenu},NULL}`));
+    await expect(lane(`{${shopMenu}}`)()).resolves.toBeDefined();
+    await expect(item(`{${shopMenu}}`)()).resolves.toBeDefined();
+    // Moving a lane, or an item's project, to another website carries its menus there: refused.
+    await expectCheckViolation('assistant_menus_on_one_website',
+      () => sql`update assistant_lanes set website_id = ${home}::uuid where website_id = ${shop}::uuid`);
+    const homeProject = (await sql<{ id: string }[]>`select id from assistant_projects where website_id = ${home}::uuid order by position, id limit 1`)[0]?.id ?? '';
+    await expectCheckViolation('assistant_menus_on_one_website',
+      () => sql`update assistant_items set project_id = ${homeProject}::uuid where project_id = ${project}::uuid`);
+    await expectRefusedBy('23503', 'assistant_pages_menu_on_website_fk', () => sql`
+      insert into assistant_pages (website_id, name, match, menu_id, opening, quick, position)
+      values (${shop}::uuid, 'Sites check page', '/', ${homeMenu}::uuid, 'Hello.', '{}', 0)`);
+  });
+
+  it("two websites may each open on / and each name a project alike; deleting a menu empties only a page's menu; deleting a website takes its rows", async () => {
+    const a = await site();
+    const b = await site({ address: 'http://127.0.0.1:4599', origins: '{http://127.0.0.1:4599,http://localhost:4599}' });
+    const menu = (await sql<{ id: string }[]>`insert into assistant_menus (website_id, path, keywords, href, position)
+      values (${a}::uuid, 'Sites check › Bags', 'bags', '/bags', 0) returning id`)[0]?.id ?? '';
+    for (const w of [a, b]) {
+      await sql`insert into assistant_pages (website_id, name, match, menu_id, opening, quick, position)
+        values (${w}::uuid, 'Home page', '/', ${w === a ? menu : null}::uuid, 'Hello.', '{}', 0)`;
+      await sql`insert into assistant_projects (website_id, name, position) values (${w}::uuid, 'Sites check library', 0)`;
+    }
+    await expectRefusedBy('23505', 'assistant_pages_match_once', () => sql`
+      insert into assistant_pages (website_id, name, match, opening, quick, position) values (${a}::uuid, 'Again', '/', 'Hi.', '{}', 1)`);
+    await expectRefusedBy('23505', 'assistant_projects_name_once', () => sql`
+      insert into assistant_projects (website_id, name, position) values (${a}::uuid, ' SITES check library', 1)`);
+    await sql`delete from assistant_menus where id = ${menu}::uuid`;
+    const [page] = await sql<{ website_id: string; menu_id: string | null }[]>`select website_id, menu_id from assistant_pages where website_id = ${a}::uuid`;
+    expect(page).toEqual({ website_id: a, menu_id: null });
+    await versionRow(b, {})();
+    await sql`delete from assistant_websites where id = ${b}::uuid`;
+    const [left] = await sql<{ n: number }[]>`
+      select (select count(*) from assistant_pages where website_id = ${b}::uuid) + (select count(*) from assistant_projects where website_id = ${b}::uuid)
+        + (select count(*) from assistant_website_versions where website_id = ${b}::uuid) as n`;
+    expect(Number(left?.n)).toBe(0);
+  });
+
+  it("app.assistant_site_count takes one question at a time up to the day's limit, and starts again the next day", async () => {
+    const shop = await site({ dailyLimit: 2 });
+    const take = async () => (await sql<{ r: { ok: boolean; used: number; limit: number } }[]>`select app.assistant_site_count(${shop}::uuid) as r`)[0]?.r;
+    expect(await take()).toEqual({ ok: true, used: 1, limit: 2 });
+    expect(await take()).toEqual({ ok: true, used: 2, limit: 2 });
+    expect(await take()).toEqual({ ok: false, used: 2, limit: 2 });
+    await sql`update assistant_websites set usage_day = usage_day - 1 where id = ${shop}::uuid`;
+    expect(await take()).toEqual({ ok: true, used: 1, limit: 2 });
+  });
+
+  it("app.assistant_site answers for a public id with no key's hash in it, says whether a key matches, and reads no library while nothing is published", async () => {
+    const id = publicId();
+    const shop = await site({ publicId: id, keyHash: HASH, keyHint: 'ab12', keyMadeAt: '2026-12-22T10:00:00Z' });
+    const project = (await sql<{ id: string }[]>`insert into assistant_projects (website_id, name, position)
+      values (${shop}::uuid, 'Sites check site', 0) returning id`)[0]?.id ?? '';
+    await sql`insert into assistant_items (project_id, title, kind, everywhere, menu_ids, status, bytes, body, passages)
+      values (${project}::uuid, 'Sites check passage', 'note', true, '{}', 'indexed', 10, 'Bags ship in two days.', '{"Bags ship in two days."}')`;
+    const read = async (key: string | null) =>
+      (await sql<{ r: { keyOk: boolean | null; version: number | null; items: unknown[]; stocked: boolean } | null }[]>`
+        select app.assistant_site(${id}, ${key}, true) as r`)[0]?.r;
+    expect(await read(null)).toMatchObject({ keyOk: null, version: null, items: [], stocked: true });
+    expect(await read('b'.repeat(64))).toMatchObject({ keyOk: false });
+    expect(await read(HASH)).toMatchObject({ keyOk: true });
+    expect(JSON.stringify(await read(HASH))).not.toContain(HASH);
+    await versionRow(shop, {})();
+    expect((await read(null))?.version).toBe(1);
+    expect((await read(null))?.items).toHaveLength(1);
+    expect((await sql<{ r: unknown }[]>`select app.assistant_site(${publicId()}, ${null}, true) as r`)[0]?.r).toBeNull();
+  });
+
+  it('a good row of each is accepted, so each refusal above is its CHECK', async () => {
+    await expect(site({})).resolves.toBeTruthy();
+    await expect(site({ address: 'http://localhost:3740', origins: '{http://localhost:3740}' })).resolves.toBeTruthy();
+    await expect(site({ address: 'https://shop-1.example.co.in:8443', origins: '{https://shop-1.example.co.in:8443,https://www.example.co.in}' })).resolves.toBeTruthy();
+    await expect(site({ keyHash: HASH, keyHint: 'A_-9', keyMadeAt: '2026-12-22T10:00:00Z', usageDay: '2026-12-22', usageCount: 5 })).resolves.toBeTruthy();
+    const shop = await site();
+    await expect(versionRow(shop, {})()).resolves.toBeDefined();
+    await expect(versionRow(shop, { version: 2, config: { ...CONFIG, letterhead: { company: 'Later' } } })()).resolves.toBeDefined();
   });
 });
 

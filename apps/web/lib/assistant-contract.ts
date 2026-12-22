@@ -35,6 +35,10 @@
  *     DELETE /v1/admin/cms/assistant/items/:id   → { removed: true }
  *     POST   /v1/admin/cms/assistant/import-guides → { added: number, updated: number }
  *
+ *   Every admin route above takes `?website=<id>` (0242): the website whose settings, lines, menus, lanes, pages and
+ *   library it reads or changes. With none it is this app's own website ("Costume AI"), as before websites existed.
+ *   The websites themselves, and the public API every website uses, are at the end of this file.
+ *
  * Errors are `{ error: string }` with a 4xx status, worded for the person reading them.
  */
 
@@ -115,6 +119,12 @@ export interface AssistantFile { name: string; type: string; data: string }
 export interface AssistantFileInput { projectId: string; places: AssistantPlaces; file: AssistantFile }
 
 export interface AssistantAdminState {
+  /** 0242 · the website this state is of, with its published versions. */
+  website: AssistantWebsiteDetail;
+  /** Every website, for the picker, in their order. */
+  websites: AssistantWebsite[];
+  /** This app's own address (PUBLIC_WEB_URL): what the embed line loads from, and the home website's address. */
+  appAddress: string;
   projects: AssistantProject[];
   menus: AssistantMenu[];
   lanes: AssistantLane[];
@@ -232,3 +242,137 @@ export interface AssistantPictureInput { sha256: string; caption: string | null 
 /** A note takes four pictures at most; a caption is one line, 200 characters at most. */
 export const ASSISTANT_NOTE_PICTURES = 4;
 export const ASSISTANT_CAPTION_MAX = 200;
+
+/* ── ONE ASSISTANT, MANY WEBSITES (0242; sir's RAG blueprint §11, and his call of 22 December 2026) ──────────────────
+ *
+ * The same chatbot for another website: only its address and its content change. A website has its own settings,
+ * lines, menus, lanes, page openings and library (every admin route above, with `?website=`). "Publish" freezes its
+ * setup as version N; the public API answers from the latest version and the live library. The first website is this
+ * app ("Costume AI", `home`): its own chat corner reads its LIVE rows, as before.
+ *
+ *   for a platform admin
+ *     POST   /v1/admin/cms/assistant/websites                 AssistantWebsiteInput → AssistantWebsiteKeyed (201; the key, once)
+ *     PUT    /v1/admin/cms/assistant/websites/:id             AssistantWebsiteEdit → AssistantWebsite
+ *     POST   /v1/admin/cms/assistant/websites/:id/key         → AssistantWebsiteKeyed (a new key; the old one stops at once)
+ *     POST   /v1/admin/cms/assistant/websites/:id/publish     → AssistantPublished (201; 409 when nothing changed)
+ *     GET    /v1/admin/cms/assistant/websites/:id/versions/:n → AssistantVersion (the JSON of one version)
+ *     DELETE /v1/admin/cms/assistant/websites/:id             → { removed: true } (409 for this app, or while it has items)
+ *     POST   /v1/admin/cms/assistant/websites/:id/sitemap     { text } → AssistantSiteMap (read what was pasted)
+ *     POST   /v1/admin/cms/assistant/websites/:id/sitemap/fetch → AssistantSiteMap (its sitemap.xml, fetched by the server)
+ *     POST   /v1/admin/cms/assistant/websites/:id/menus/import { rows: AssistantSiteMapPick[] } → AssistantMenusImported
+ *
+ *   for a website's visitors and its own server, with no session
+ *     GET     /v1/sites/:siteId/settings?path=<pathname>       → AssistantSiteSettings
+ *     POST    /v1/sites/:siteId/messages  AssistantSiteAsk     → AssistantSiteReply
+ *     GET     /v1/sites/:siteId/frame                          → { origins: string[] } (who may show /embed/<siteId>)
+ *     OPTIONS /v1/sites/:siteId/settings, …/messages           (a browser's preflight)
+ *
+ *   A browser call is answered when its Origin is one of the website's origins (CORS is sent for those alone), or is
+ *   this app itself (the /embed/<siteId> window). A server sends `Authorization: Bearer <secret key>` instead. The
+ *   key lives on that server, never in a web page. 403 for anything else, for a paused website, and for one with
+ *   nothing published yet; 429 past a visitor's questions a minute or the website's questions a day.
+ *
+ * The embed line, for any page of the website:
+ *   <script src="<appAddress>/embed.js" data-site="<publicId>" async></script>
+ */
+
+export type AssistantWebsiteStatus = 'active' | 'paused';
+
+/** A website the assistant serves. Its key is never sent: its last four characters, and when it was made. */
+export interface AssistantWebsite {
+  id: string;
+  /** The embed line's `data-site`: `site_` and 32 hex digits, which say nothing about the website. */
+  publicId: string;
+  name: string;
+  /** An origin, such as https://shop.example.com. Null for this app, whose address is `appAddress`. */
+  address: string | null;
+  /** The origins allowed to show the chat and call the API from a browser. Empty for this app. */
+  origins: string[];
+  home: boolean;
+  /** `paused`: the public API refuses it at once. This app's own corner does not read it. */
+  status: AssistantWebsiteStatus;
+  keyHint: string | null;
+  keyMadeAt: string | null;
+  /** Questions the public API answers for it in one day (UTC), and how many it has today. */
+  dailyLimit: number;
+  usedToday: number;
+  position: number;
+  /** Its latest published version; null while nothing is published. */
+  version: number | null;
+}
+export interface AssistantWebsiteVersion { version: number; publishedAt: string; digest: string; publishedBy: string | null }
+export interface AssistantWebsiteDetail extends AssistantWebsite {
+  /** Newest first. */
+  versions: AssistantWebsiteVersion[];
+  /** Its setup differs from its latest version, or nothing is published yet. */
+  changed: boolean;
+}
+
+/** A new website: its name, its address, and who may show it (its address alone when none are given). */
+export interface AssistantWebsiteInput { name: string; address: string; origins: string[]; contactHref?: string }
+export interface AssistantWebsiteEdit { name: string; address: string | null; origins: string[]; status: AssistantWebsiteStatus; dailyLimit: number }
+/** The secret key, shown this once: only its sha256 is kept. */
+export interface AssistantWebsiteKeyed { website: AssistantWebsite; key: string }
+export interface AssistantPublished { version: number; publishedAt: string; digest: string }
+
+/** What a version freezes: the website's chatbot as its rows stood. A later settings group adds a key. */
+export interface AssistantPublishedConfig {
+  settings: AssistantSettings;
+  messages: AssistantMessages;
+  menus: AssistantMenu[];
+  lanes: AssistantLane[];
+  pages: AssistantPage[];
+}
+export interface AssistantVersion extends AssistantPublished { config: AssistantPublishedConfig }
+
+/**
+ * A site map read into menu rows (sir's blueprint, step 3): a sitemap.xml, a list of addresses, or a menu outline
+ * ("Group › Page | /link", one a line, indented lines under a group). Only addresses on the website's own address
+ * are kept. Each row is compared with the website's menus by its LINK and its PATH, never by position: `unchanged`
+ * both match one menu, `changed` one of them does (a rename, or a moved link), `new` neither. `gone` are menus the
+ * list does not name. Rows that look like an account, a basket, a policy or a file are suggested `skip`.
+ */
+export interface AssistantSiteMapRow {
+  /** Its identity on this screen, minted by the server: the same link is never two rows. */
+  key: string;
+  path: string;
+  href: string;
+  keywords: string;
+  suggest: 'tick' | 'skip';
+  why: string | null;
+  status: 'new' | 'unchanged' | 'changed';
+  /** The menu it matched, for `unchanged` and `changed`. */
+  menuId: string | null;
+}
+export interface AssistantSiteMap {
+  kind: 'sitemap' | 'index' | 'addresses' | 'outline';
+  rows: AssistantSiteMapRow[];
+  gone: { id: string; path: string; href: string }[];
+  /** Lines or addresses left out, and why (another website, not an address). */
+  refused: { text: string; why: string }[];
+  /** A sitemap index names other sitemaps rather than pages: their addresses, to fetch or paste next. */
+  sitemaps: string[];
+  /** More than 500 rows were found; the first 500 are here. */
+  truncated: boolean;
+  /** Where a fetched site map came from. */
+  fetched?: string;
+}
+export interface AssistantSiteMapPick { path: string; keywords: string; href: string; laneId: string | null }
+export interface AssistantMenusImported { added: number; existing: number; laned: number }
+
+/** The corner's config for a website's page, from its latest version, with links on the website's own address. */
+export interface AssistantSiteSettings extends AssistantConfig {
+  site: { id: string; name: string; address: string; version: number };
+}
+/** A question from a website: `lane` or `laneId` picks a lane; `session` is the caller's own, given back. */
+export interface AssistantSiteAsk {
+  question: string;
+  lane?: string;
+  laneId?: string;
+  session?: string;
+  path?: string;
+  file?: AssistantFile;
+  talk?: boolean;
+}
+/** The in-app chat's reply, with the website's version and, when one was sent, the caller's session. */
+export type AssistantSiteReply = AssistantReply & AssistantReplyMedia & { version: number; session?: string };
