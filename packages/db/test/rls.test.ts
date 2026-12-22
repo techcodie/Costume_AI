@@ -252,8 +252,11 @@ describe('the enforcement flags themselves', () => {
       // 0227 · the reference-only register: written and read only by 0227's triggers, never by the app role.
       reference_only_pictures: 'sha256',
       // 0232 · sir's assistant: read by app.assistant_snapshot and the app.cms_assistant_* functions only.
-      assistant_settings: 'key', assistant_projects: 'name', assistant_menus: 'href', assistant_lanes: 'name',
+      // 0242: the settings row is one per website and its `key` column is gone, so its policy reads `contact_href`.
+      assistant_settings: 'contact_href', assistant_projects: 'name', assistant_menus: 'href', assistant_lanes: 'name',
       assistant_pages: 'match', assistant_items: 'kind',
+      // 0242 · the websites the assistant serves, and their published versions: functions only.
+      assistant_websites: 'public_id', assistant_website_versions: 'digest',
     };
     const TWO_PARTY: Record<string, [string, string]> = {
       lead_applications: ['poster_org_id', 'applicant_org_id'],
