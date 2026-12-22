@@ -9960,12 +9960,13 @@ export const assistantItems = pgTable('assistant_items', {
 
 /**
  * 0243 · THE HUMAN ASSISTANT (the client's assistant v2, tab 08): the voice at the bottom of the chat corner, her name,
- * her lines, how she sounds and what she may do. One row, the platform's, like assistant_settings; every column NOT
- * NULL with his default. Functions only: the corner reads app.human_assistant(), the admin app.cms_human_assistant*.
- * The CHECKs are in the migration and proved in constraints.test.ts.
+ * her lines, how she sounds and what she may do. One row per website, as assistant_settings (0242): every website has
+ * one from the moment it is made (a trigger on assistant_websites), and loses it with the website. Every other column
+ * NOT NULL with his default. Functions only: the corner reads app.human_assistant(website), the admin
+ * app.cms_human_assistant*. The CHECKs are in the migration and proved in constraints.test.ts.
  */
 export const humanAssistant = pgTable('human_assistant', {
-  key: text('key').primaryKey().default('human'),
+  websiteId: uuid('website_id').primaryKey().references(() => assistantWebsites.id, { onDelete: 'cascade' }),
   name: text('name').notNull().default('Meera'),
   greeting: text('greeting').notNull()
     .default('Hello, I am {name}. Take your time. Ask me anything, or tell me what you would like to do.'),

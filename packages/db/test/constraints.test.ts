@@ -13572,8 +13572,7 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['costume_images', 'prompt_source', 'costume_images_points_changed_by_hand'],
     ['costume_images', 'scope', 'costume_images_points_changed_by_hand'],
     ['costume_images', 'points_changed', 'costume_images_points_changed_state_needs_a_state'],
-    // 0243 · the human assistant: one row, every column NOT NULL, so each CHECK is total.
-    ['human_assistant', 'key', 'human_assistant_one_row'],
+    // 0243 · the human assistant: one row per website, every column NOT NULL, so each CHECK is total.
     ['human_assistant', 'name', 'human_assistant_name_usable'],
     ['human_assistant', 'greeting', 'human_assistant_greeting_usable'],
     ['human_assistant', 'quiet_line', 'human_assistant_quiet_usable'],
@@ -13606,12 +13605,12 @@ describe('the NOT NULLs these constraints silently depend on', () => {
   it('every CHECK in the schema has been audited for the NULL hole', async () => {
     const AUDITED = new Set([
       /*
-       * 0243 · the human assistant. Ten, every one over a NOT NULL column (pinned in LOAD_BEARING above), so each is
+       * 0243 · the human assistant. Nine, every one over a NOT NULL column (pinned in LOAD_BEARING above), so each is
        * total: `length(btrim(...))` of a non-NULL text is never NULL, IN over a non-NULL text is TRUE or FALSE, and
        * each range compares a non-NULL number. `voice_shape` is three comparisons of the one NOT NULL column. Each has
-       * a refusal test at the end of this file.
+       * a refusal test at the end of this file. One row per website is the primary key's, not a CHECK's.
        */
-      'human_assistant_one_row', 'human_assistant_name_usable', 'human_assistant_greeting_usable', 'human_assistant_quiet_usable',
+      'human_assistant_name_usable', 'human_assistant_greeting_usable', 'human_assistant_quiet_usable',
       'human_assistant_lang_valid', 'human_assistant_voice_shape', 'human_assistant_rate_range', 'human_assistant_pitch_range',
       'human_assistant_pause_range', 'human_assistant_patience_range',
       /*
@@ -19217,24 +19216,69 @@ describe('a CMS picture registered reference-only AFTER it was uploaded is no lo
   });
 });
 
-describe('the human assistant (0243): one row with his defaults, and every CHECK refuses its bad row, by name', () => {
+describe('the human assistant (0243): one row per website with his defaults, and every CHECK refuses its bad row, by name', () => {
+  let home = '';
+  beforeAll(async () => {
+    home = (await sql<{ id: string }[]>`select id from assistant_websites where home`)[0]?.id ?? '';
+    expect(home, '0242 made no home website').not.toBe('');
+  });
+  afterAll(async () => {
+    await sql`delete from assistant_websites where name like 'Human check%'`;
+  });
   const set = (column: string, value: string, cast: string) => () =>
-    sql.unsafe(`update human_assistant set "${column}" = $1::${cast} where key = 'human'`, [value]);
-
-  it('the row this migration wrote is his tab 08, field for field', async () => {
-    const [h] = await sql<{ v: Record<string, unknown> }[]>`select app.human_assistant_json(h) as v from human_assistant h where key = 'human'`;
+    sql.unsafe(`update human_assistant set "${column}" = $1::${cast} where website_id = $2::uuid`, [value, home]);
+  const website = async (name: string): Promise<string> => (await sql<{ id: string }[]>`
+    insert into assistant_websites (public_id, name, address, origins, home, status, daily_limit, usage_count, position)
+    values (${`site_${randomUUID().replace(/-/g, '')}`}, ${name}, 'https://shop.example.com', '{https://shop.example.com}'::text[], false,
+      'active', 1000, 0, 50)
+    returning id`)[0]?.id ?? '';
+  const her = async (id: string): Promise<Record<string, unknown> | undefined> => {
+    const [h] = await sql<{ v: Record<string, unknown> }[]>`select app.human_assistant_json(h) as v from human_assistant h where website_id = ${id}::uuid`;
     // Compared as numbers: numeric(3,2) reads back as 0.90.
-    expect({ ...h?.v, rate: Number(h?.v['rate']), pitch: Number(h?.v['pitch']) }).toEqual({
-      name: 'Meera',
-      greeting: 'Hello, I am {name}. Take your time. Ask me anything, or tell me what you would like to do.',
-      quietLine: 'Take your time. I am still here. I can say that again, make a PDF report, or connect you with our team.',
-      lang: 'en-IN', voice: '', rate: 0.9, pitch: 1, pauseMs: 600, patienceSeconds: 12,
-      mayOpen: true, mayReport: true, mayTeam: true, showText: true,
-    });
+    return h === undefined ? undefined : { ...h.v, rate: Number(h.v['rate']), pitch: Number(h.v['pitch']) };
+  };
+  const DEFAULTS = {
+    name: 'Meera',
+    greeting: 'Hello, I am {name}. Take your time. Ask me anything, or tell me what you would like to do.',
+    quietLine: 'Take your time. I am still here. I can say that again, make a PDF report, or connect you with our team.',
+    lang: 'en-IN', voice: '', rate: 0.9, pitch: 1, pauseMs: 600, patienceSeconds: 12,
+    mayOpen: true, mayReport: true, mayTeam: true, showText: true,
+  };
+
+  it('the home website has her row, his tab 08 field for field, and it is the only row a website has', async () => {
+    expect(await her(home)).toEqual(DEFAULTS);
+    const [c] = await sql<{ rows: number; sites: number }[]>`
+      select (select count(*)::int from human_assistant) as rows, (select count(*)::int from assistant_websites) as sites`;
+    expect(c?.rows, 'every website has exactly one row').toBe(c?.sites);
   });
 
-  it('a second row, a blank or long name or line, another language, a voice with spaces around it, and numbers out of range are refused', async () => {
-    await expectCheckViolation('human_assistant_one_row', () => sql`insert into human_assistant (key) values ('another')`);
+  it('a website added later has her row from the moment it is made, and loses it with the website', async () => {
+    const id = await website('Human check added');
+    expect(id).not.toBe('');
+    expect(await her(id)).toEqual(DEFAULTS);
+    await sql`delete from assistant_websites where id = ${id}::uuid`;
+    const [c] = await sql<{ n: number }[]>`select count(*)::int as n from human_assistant where website_id = ${id}::uuid`;
+    expect(c?.n, 'her row outlived its website').toBe(0);
+  });
+
+  it('a second row for a website, and a row for no website, are refused by their keys, by name', async () => {
+    for (const [code, name, run] of [
+      ['23505', 'human_assistant_pkey', () => sql`insert into human_assistant (website_id) values (${home}::uuid)`],
+      ['23503', 'human_assistant_website_id_fk', () => sql`insert into human_assistant (website_id) values (${randomUUID()}::uuid)`],
+    ] as const) {
+      let caught: unknown;
+      try {
+        await run();
+      } catch (error) {
+        caught = error;
+      }
+      const e = caught as { code?: string; constraint_name?: string } | undefined;
+      expect(e?.code, `${name} did not refuse the row`).toBe(code);
+      expect(e?.constraint_name, 'refused, but by a different constraint').toBe(name);
+    }
+  });
+
+  it('a blank or long name or line, another language, a voice with spaces around it, and numbers out of range are refused', async () => {
     await expectCheckViolation('human_assistant_name_usable', set('name', '   ', 'text'));
     await expectCheckViolation('human_assistant_name_usable', set('name', 'n'.repeat(41), 'text'));
     await expectCheckViolation('human_assistant_greeting_usable', set('greeting', ' ', 'text'));
@@ -19258,7 +19302,7 @@ describe('the human assistant (0243): one row with his defaults, and every CHECK
   it('a NULL in any column is refused by NOT NULL, never let through to a CHECK', async () => {
     for (const column of ['name', 'greeting', 'quiet_line', 'lang', 'voice', 'rate', 'pitch', 'pause_ms', 'patience_seconds',
       'may_open', 'may_report', 'may_team', 'show_text']) {
-      await expect(sql.unsafe(`update human_assistant set "${column}" = NULL where key = 'human'`), column)
+      await expect(sql.unsafe(`update human_assistant set "${column}" = NULL where website_id = $1::uuid`, [home]), column)
         .rejects.toMatchObject({ code: '23502', column_name: column });
     }
   });

@@ -360,9 +360,36 @@ export interface AssistantSiteMap {
 export interface AssistantSiteMapPick { path: string; keywords: string; href: string; laneId: string | null }
 export interface AssistantMenusImported { added: number; existing: number; laned: number }
 
-/** The corner's config for a website's page, from its latest version, with links on the website's own address. */
+/**
+ * 0243 · the human assistant (the client's assistant v2, tab 08): her name, lines, how she sounds and what she may do.
+ * One row per website, and LIVE: saved in her tab, heard by that website's visitors next, with no version.
+ */
+export interface AssistantHumanSettings {
+  name: string;
+  greeting: string;
+  quietLine: string;
+  lang: 'en-IN' | 'en-GB' | 'en-US';
+  /** '' is "Automatic (a clear, calm voice)"; else a browser voice's name. */
+  voice: string;
+  rate: number;
+  pitch: number;
+  pauseMs: number;
+  patienceSeconds: number;
+  mayOpen: boolean;
+  mayReport: boolean;
+  mayTeam: boolean;
+  showText: boolean;
+}
+
+/**
+ * The corner's config for a website's page, from its latest version, with links on the website's own address; and
+ * the website's human assistant as she is now (0243), so the corner in its frame speaks as that website's, with the
+ * version's menus she may open when asked ("take me to delivery"), each on the website's own address.
+ */
 export interface AssistantSiteSettings extends AssistantConfig {
   site: { id: string; name: string; address: string; version: number };
+  human: AssistantHumanSettings;
+  menus: { path: string; href: string }[];
 }
 /** A question from a website: `lane` or `laneId` picks a lane; `session` is the caller's own, given back. */
 export interface AssistantSiteAsk {

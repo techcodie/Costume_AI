@@ -11,6 +11,7 @@
  * No service is called: the fake transcriber (TRANSCRIBE_PROVIDER=fake reads a `FAKE-SPEECH:` clip), and a local
  * stand-in on port 0 for OpenAI, named by SPEECH_API_BASE.
  */
+import { randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -56,7 +57,7 @@ const ids = { boss: '', analyst: '', member: '', guest: '', busy: '' };
 type Who = keyof typeof ids;
 const orgOf: Record<Who, string> = { boss: HOME, analyst: HOME, member: STUDIO, guest: STUDIO, busy: BUSY };
 
-const call = (who: Who | null, method: 'GET' | 'POST' | 'PUT', url: string, payload?: unknown) => app.inject({
+const call = (who: Who | null, method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: unknown) => app.inject({
   method, url,
   headers: who === null ? {} : { authorization: `Bearer ${app.jwt.sign({ sub: ids[who] })}`, 'x-org-id': orgOf[who] },
   ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
@@ -334,6 +335,40 @@ describe('the human assistant\'s settings (0243)', () => {
       expect((r.json() as { error: string }).error).toMatch(said);
     }
     expect((await call(null, 'GET', '/v1/human-assistant')).json()).toEqual(DEFAULTS);
+  });
+
+  it('each website has her own row: saved for one, the others keep theirs; a website that is not there is 404', async () => {
+    const add = await call('boss', 'POST', '/v1/admin/cms/assistant/websites',
+      { name: 'Voice check shop', address: 'https://voice-shop.example.com', origins: ['https://voice-shop.example.com'] });
+    expect(add.statusCode, add.body).toBe(201);
+    const site = (add.json() as { website: { id: string } }).website.id;
+    try {
+      // Made with the website: his tab 08 as it ships.
+      expect((await call('boss', 'GET', `/v1/admin/cms/assistant/human?website=${site}`)).json()).toMatchObject(DEFAULTS);
+      const theirs = { ...DEFAULTS, name: 'Priya', patienceSeconds: 30 };
+      const saved = await call('boss', 'PUT', `/v1/admin/cms/assistant/human?website=${site}`, theirs);
+      expect(saved.statusCode, saved.body).toBe(200);
+      expect((await call('boss', 'GET', `/v1/admin/cms/assistant/human?website=${site}`)).json()).toMatchObject(theirs);
+      // This app's own row, by no website and by its id, is untouched.
+      expect((await call(null, 'GET', '/v1/human-assistant')).json()).toEqual(DEFAULTS);
+      const [home] = await owner<{ id: string }[]>`select id from assistant_websites where home`;
+      expect((await call('boss', 'GET', `/v1/admin/cms/assistant/human?website=${home?.id ?? ''}`)).json()).toMatchObject(DEFAULTS);
+      const [audit] = await owner<{ n: number }[]>`select count(*)::int as n from admin_audit
+        where action = 'assistant.human_save' and "after" ->> 'websiteId' = ${site}`;
+      expect(audit?.n, 'the save names its website in the audit log').toBe(1);
+      for (const bad of [randomUUID(), 'not-a-website']) {
+        for (const [method, body] of [['GET', undefined], ['PUT', DEFAULTS]] as const) {
+          const r = await call('boss', method, `/v1/admin/cms/assistant/human?website=${bad}`, body);
+          expect(r.statusCode, `${method} ${bad}: ${r.body}`).toBe(404);
+          expect((r.json() as { error: string }).error).toBe('There is no such website.');
+        }
+      }
+    } finally {
+      const gone = await call('boss', 'DELETE', `/v1/admin/cms/assistant/websites/${site}`);
+      expect(gone.statusCode, gone.body).toBe(200);
+    }
+    const [left] = await owner<{ n: number }[]>`select count(*)::int as n from human_assistant where website_id = ${site}::uuid`;
+    expect(left?.n, 'her row went with its website').toBe(0);
   });
 
   it('her tab needs the CMS\'s Content permission: a member and an analyst are refused', async () => {
