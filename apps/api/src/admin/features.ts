@@ -19,7 +19,8 @@
  * `aiImages`: either one off stops it, and the parent is checked first, so
  * the answer names the broader switch when both are off. It starts OFF.
  *
- * `aiVoice` (0240) — answers read aloud in OpenAI's voice (routes/speech.ts)
+ * `aiVoice` (0240) — answers read aloud in a natural voice, OpenAI's or another
+ * service's such as Groq's (routes/speech.ts; speech/provider.ts)
  * — stands on its own: Talk quotes the library and writes nothing, so AI text
  * off is no reason for the voice to stop. It starts OFF: nothing has been
  * spoken through it yet (no key on the machine it was built on), and every
@@ -40,7 +41,7 @@ export const FEATURE_NAMES: Readonly<Record<FeatureKey, string>> = {
   signUps: 'Sign-ups',
   emailSending: 'Sending email',
   aiBoardImages: 'AI pictures from mood-board notes',
-  aiVoice: 'Natural voice for answers read aloud (OpenAI)',
+  aiVoice: 'Natural voice for answers read aloud (Groq or OpenAI, as the server is set up)',
 };
 
 /** A switch that sits under another: both must be on. */
@@ -71,6 +72,8 @@ export const FEATURE_ROUTES: Readonly<Record<FeatureKey, readonly (readonly [str
   ],
   transcription: [
     ['POST', '/v1/transcripts/:id/transcribe'],
+    // 22 December: a few seconds of speech, for the chat corner's voice mode in a browser that cannot listen itself.
+    ['POST', '/v1/speech/hear'],
   ],
   publicBoards: [
     ['GET', '/v1/leads/board'],

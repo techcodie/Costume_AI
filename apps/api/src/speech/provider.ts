@@ -42,6 +42,37 @@
  * (images/image-provider.ts). Read by name; the value goes only into the request's header, and any echo of it in the
  * service's words is masked to its last four characters.
  *
+ * ── ANOTHER SPEECH SERVICE: GROQ'S FREE NATURAL VOICE (22 December) ──
+ *
+ * The client asked for a human voice "by default, without fail", and the OpenAI key has no credit. Groq lists a
+ * text-to-speech model on the free plan, and its speech endpoint is OpenAI's older `POST <base>/audio/speech` shape.
+ * So SPEECH_BASE_URL, in TRANSCRIBE_BASE_URL's style (transcription/config.ts): unset, or OpenAI's own address, is the
+ * OpenAI voice above; any other address is provider `compat`, sent `{model, input, voice, response_format}` there.
+ *
+ *   SPEECH_BASE_URL                    e.g. https://api.groq.com/openai/v1
+ *   SPEECH_MODEL                       required there (Groq: canopylabs/orpheus-v1-english)
+ *   SPEECH_VOICE                       required there (Orpheus: autumn, diana, hannah, austin, daniel or troy)
+ *   SPEECH_API_KEY                     required there, and NEVER OPENAI_API_KEY: the OpenAI key is not sent elsewhere
+ *   SPEECH_FORMAT                      optional, wav (the default; Orpheus answers nothing else) or mp3
+ *   SPEECH_MAX_INPUT_CHARS             optional, default 200: the most one request reads (Orpheus's limit)
+ *   SPEECH_PRICE_PER_MILLION_CHARS_USD optional; unset is UNKNOWN (null), never 0; `0` declares a free plan
+ *
+ * Read on 2026-12-22 from Groq's own pages: https://console.groq.com/docs/text-to-speech/orpheus ("The input text
+ * length is limited to 200 characters"; "The only supported format is "wav""; English voices Autumn, Diana, Hannah,
+ * Austin, Daniel and Troy), https://console.groq.com/docs/model/canopylabs/orpheus-v1-english ($22.00 per million
+ * characters on a paid plan; [cheerful]-style directions in square brackets), and https://console.groq.com/docs/
+ * rate-limits (its base limits row: 10 requests a minute, 100 a day, 1.2K tokens a minute, 3.6K a day).
+ *
+ * A longer text is cut at sentences into pieces the service takes, asked one after another, and joined into one clip
+ * (speech/wav.ts). Square brackets are taken out first: Orpheus reads "[cheerful]" as a direction, not as words, and
+ * the voice says what the library says, nothing it did not.
+ *
+ * A speech engine reads the text it is given; it is not a model that may answer it instead. So its audio carries no
+ * transcript (`transcript` null) and is not checked by `faithful`, which exists for gpt-audio-1.5.
+ *
+ * What goes wrong there is named, for the admin (speech/status.ts): a model whose terms the Groq account's owner has
+ * not accepted (`model_terms_required`), a rate limit (429), a refused key (401).
+ *
  * ── THE FAKE ──
  *
  * SPEECH_PROVIDER=fake, never under production: a short clip of real MP3 silence, a transcript that is the text, and
@@ -50,6 +81,7 @@
 import process from 'node:process';
 
 import { providerWords } from '../images/provider.js';
+import { isWav, joinWav } from './wav.js';
 
 /** The model that speaks, the voice it speaks in, and the format it answers in. */
 export const SPEECH_MODEL = 'gpt-audio-1.5';
@@ -201,16 +233,25 @@ export function faithful(text: string, transcript: string): Faithfulness {
 /* ── the interface ──────────────────────────────────────────────────────── */
 
 export interface Spoken {
-  /** MP3 bytes. */
+  /** MP3 or WAV bytes, as `contentType` says. */
   audio: Uint8Array;
-  contentType: 'audio/mpeg';
-  /** What the service says the audio says. */
-  transcript: string;
+  contentType: 'audio/mpeg' | 'audio/wav';
+  /** What the service says the audio says; null from a speech engine, which reads and does not answer. */
+  transcript: string | null;
   model: string;
+  /** For a service priced by the character (`compat`), `inputTokens` is the characters sent and `outputTokens` 0. */
   usage: SpeechUsage;
   /** NULL is UNKNOWN: a model with no price on file. */
   costUsd: number | null;
 }
+
+/**
+ * What went wrong, as the admin needs to know it:
+ *   terms  the service's account has not accepted the model's terms (Groq's `model_terms_required`)
+ *   limit  the service's rate limit (HTTP 429)
+ *   other  anything else
+ */
+export type SpeechProblem = 'terms' | 'limit' | 'other';
 
 /**
  *   spoken       the audio, with its transcript, tokens and cost
@@ -221,12 +262,15 @@ export interface Spoken {
  */
 export type SpeakOutcome =
   | { kind: 'spoken'; spoken: Spoken }
-  | { kind: 'failed'; reason: string; status: number | null }
+  | { kind: 'failed'; reason: string; status: number | null; problem: SpeechProblem; code: string | null; retryAfterSeconds: number | null }
   | { kind: 'unavailable'; reason: string };
 
 export interface SpeechProvider {
-  readonly name: 'openai' | 'fake';
+  readonly name: 'openai' | 'compat' | 'fake';
+  /** Who speaks, for the admin and for the line every page that reads aloud shows: OpenAI, Groq, or the host. */
+  readonly service: string;
   readonly model: string;
+  readonly voice: string;
   speak(text: string): Promise<SpeakOutcome>;
 }
 
@@ -278,7 +322,7 @@ interface ChatAudioBody {
     prompt_tokens_details?: { audio_tokens?: unknown };
     completion_tokens_details?: { text_tokens?: unknown; audio_tokens?: unknown };
   };
-  error?: { message?: unknown };
+  error?: { message?: unknown; code?: unknown };
 }
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : 0);
@@ -290,7 +334,9 @@ function openAiProvider(env: NodeJS.ProcessEnv): SpeechProvider {
   const base = speechBase(env);
   return {
     name: 'openai',
+    service: 'OpenAI',
     model: SPEECH_MODEL,
+    voice: SPEECH_VOICE,
     async speak(text: string): Promise<SpeakOutcome> {
       if (text.trim() === '') throw new Error('an empty text is a caller mistake, not a silence to pay for');
       let response: Response;
@@ -310,7 +356,7 @@ function openAiProvider(env: NodeJS.ProcessEnv): SpeechProvider {
         const why = error instanceof Error && error.name === 'TimeoutError'
           ? `no answer within ${SPEECH_TIMEOUT_MS / 1000} seconds`
           : providerWords(error instanceof Error ? error.message : String(error), key);
-        return { kind: 'failed', status: null, reason: `The speech service could not be reached: ${why}.` };
+        return { kind: 'failed', status: null, reason: `The speech service could not be reached: ${why}.`, problem: 'other', code: null, retryAfterSeconds: null };
       }
       const raw = await response.text().catch(() => '');
       let body: ChatAudioBody = {};
@@ -320,14 +366,16 @@ function openAiProvider(env: NodeJS.ProcessEnv): SpeechProvider {
         return { kind: 'unavailable', reason: `The speech service refused the key (HTTP 401): check SPEECH_API_KEY, or OPENAI_API_KEY when SPEECH_API_KEY is not set. It said: ${providerWords(said, key)}` };
       }
       if (!response.ok) {
-        return { kind: 'failed', status: response.status, reason: `The speech service answered HTTP ${response.status}: ${providerWords(said, key) || 'with no reason given'}` };
+        return failedAnswer(response, said, typeof body.error?.code === 'string' ? body.error.code : null, key);
       }
       const audio = body.choices?.[0]?.message?.audio;
       if (typeof audio?.data !== 'string' || audio.data === '') {
-        return { kind: 'failed', status: response.status, reason: 'The speech service answered without audio.' };
+        return { kind: 'failed', status: response.status, reason: 'The speech service answered without audio.', problem: 'other', code: null, retryAfterSeconds: null };
       }
       const bytes = new Uint8Array(Buffer.from(audio.data, 'base64'));
-      if (!isMp3(bytes)) return { kind: 'failed', status: response.status, reason: 'The speech service answered with something that is not MP3.' };
+      if (!isMp3(bytes)) {
+        return { kind: 'failed', status: response.status, reason: 'The speech service answered with something that is not MP3.', problem: 'other', code: null, retryAfterSeconds: null };
+      }
       const usage: SpeechUsage = {
         inputTokens: count(body.usage?.prompt_tokens),
         outputTokens: count(body.usage?.completion_tokens),
@@ -360,7 +408,9 @@ export function silentMp3(frames: number): Uint8Array {
 function fakeProvider(): SpeechProvider {
   return {
     name: 'fake',
+    service: 'the fake voice',
     model: FAKE_SPEECH_MODEL,
+    voice: 'none',
     async speak(text: string): Promise<SpeakOutcome> {
       if (text.trim() === '') throw new Error('an empty text is a caller mistake, not a silence to pay for');
       // About as long as the text would take to say, at 15 characters a second, between a tenth of a second and a minute.
@@ -379,7 +429,268 @@ function fakeProvider(): SpeechProvider {
   };
 }
 
-/** The provider SPEECH_PROVIDER names, ready to speak. Throws SpeechUnavailable naming what is missing; nothing is sent. */
+/* ── what the service said, when it said no ─────────────────────────────── */
+
+/** Seconds from a Retry-After header, when it gives a number of them. */
+function retryAfter(response: Response): number | null {
+  const raw = (response.headers.get('retry-after') ?? '').trim();
+  const n = Number(raw);
+  return raw !== '' && Number.isFinite(n) && n >= 0 ? Math.ceil(n) : null;
+}
+
+/** Whether a refusal is the account not having accepted the model's terms (Groq: 400 `model_terms_required`). */
+export function isTermsRefusal(status: number, code: string | null, said: string): boolean {
+  if (code !== null && /terms/i.test(code)) return true;
+  return (status === 400 || status === 403) && /\bterms\b/i.test(said) && /\baccept/i.test(said);
+}
+
+/** A failed answer from the service, named: terms, limit or other, with its own words masked and cut. */
+function failedAnswer(response: Response, said: string, code: string | null, key: string): SpeakOutcome {
+  const words = providerWords(said, key) || 'with no reason given';
+  const problem: SpeechProblem = isTermsRefusal(response.status, code, said) ? 'terms' : response.status === 429 ? 'limit' : 'other';
+  return {
+    kind: 'failed', status: response.status, problem, code, retryAfterSeconds: retryAfter(response),
+    reason: `The speech service answered HTTP ${response.status}${code === null ? '' : ` (${code})`}: ${words}`,
+  };
+}
+
+/* ── the settings ───────────────────────────────────────────────────────── */
+
+export const OPENAI_SPEECH_BASE = 'https://api.openai.com/v1';
+/** Orpheus reads at most 200 characters a request (Groq's page, read 2026-12-22): another service's default. */
+export const COMPAT_MAX_INPUT_CHARS = 200;
+/** One request to another service: Orpheus answers 200 characters in a second or two. */
+export const COMPAT_TIMEOUT_MS = 20_000;
+/** A model id or voice name another service is sent: letters, digits and . _ - / only. */
+const NAME = /^[A-Za-z0-9._/-]{1,100}$/;
+
+export interface SpeechConfig {
+  provider: 'openai' | 'compat' | 'fake';
+  /** Who speaks, by name: OpenAI, Groq, or the address's host. */
+  service: string;
+  /** `compat` only: where `/audio/speech` is, without a trailing slash. */
+  baseUrl: string;
+  model: string;
+  voice: string;
+  format: 'mp3' | 'wav';
+  /** The most one request to the service reads; a longer text is cut and joined. */
+  maxInputChars: number;
+  /** `compat` only: the declared price, or null (UNKNOWN). OpenAI's comes from SPEECH_PRICES. */
+  pricePerMillionCharsUsd: number | null;
+  /** Set when the settings cannot speak at all, naming the variables (never a value). */
+  unavailable: string | null;
+}
+
+/** The service's name for the admin and the pages: Groq by its host, OpenAI by its, anything else by the host itself. */
+export function serviceName(host: string): string {
+  if (host === 'api.groq.com') return 'Groq';
+  if (host === 'api.openai.com') return 'OpenAI';
+  return host;
+}
+
+/**
+ * How the voice is set up, read from the environment. Never throws: a setting that cannot speak says why in
+ * `unavailable`, by the variables' names.
+ */
+export function readSpeechConfig(env: NodeJS.ProcessEnv = process.env): SpeechConfig {
+  const openai = (unavailable: string | null): SpeechConfig => ({
+    provider: 'openai', service: 'OpenAI', baseUrl: OPENAI_SPEECH_BASE, model: SPEECH_MODEL, voice: SPEECH_VOICE, format: 'mp3',
+    maxInputChars: SPEECH_MAX_CHARS, pricePerMillionCharsUsd: null, unavailable,
+  });
+  let name: 'openai' | 'fake';
+  try {
+    name = speechProviderNameFrom(env);
+  } catch (error) {
+    return openai(error instanceof Error ? error.message : String(error));
+  }
+  if (name === 'fake') {
+    return { ...openai(null), provider: 'fake', service: 'the fake voice', model: FAKE_SPEECH_MODEL, voice: 'none' };
+  }
+  const raw = (env['SPEECH_BASE_URL'] ?? '').trim().replace(/\/+$/, '');
+  if (raw === '') {
+    const key = (env['SPEECH_API_KEY'] ?? '').trim() || (env['OPENAI_API_KEY'] ?? '').trim();
+    return openai(key === '' ? new SpeechUnavailable().message : null);
+  }
+  let host: string;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('not http');
+    host = url.host;
+  } catch {
+    return { ...openai('SPEECH_BASE_URL is not an http(s) address, such as https://api.groq.com/openai/v1.'), provider: 'compat', service: raw };
+  }
+  if (host === 'api.openai.com') {
+    const key = (env['SPEECH_API_KEY'] ?? '').trim() || (env['OPENAI_API_KEY'] ?? '').trim();
+    return openai(key === '' ? new SpeechUnavailable().message : null);
+  }
+
+  const model = (env['SPEECH_MODEL'] ?? '').trim();
+  const voice = (env['SPEECH_VOICE'] ?? '').trim().toLowerCase();
+  const formatRaw = (env['SPEECH_FORMAT'] ?? '').trim().toLowerCase() || 'wav';
+  const maxRaw = (env['SPEECH_MAX_INPUT_CHARS'] ?? '').trim();
+  const priceRaw = (env['SPEECH_PRICE_PER_MILLION_CHARS_USD'] ?? '').trim();
+  const compat = (unavailable: string | null, over: Partial<SpeechConfig> = {}): SpeechConfig => ({
+    provider: 'compat', service: serviceName(host), baseUrl: raw, model, voice, format: 'wav',
+    maxInputChars: COMPAT_MAX_INPUT_CHARS, pricePerMillionCharsUsd: null, unavailable, ...over,
+  });
+  const missing = ['SPEECH_MODEL', 'SPEECH_VOICE', 'SPEECH_API_KEY'].filter((k) => (env[k] ?? '').trim() === '');
+  if (missing.length > 0) {
+    return compat(`SPEECH_BASE_URL points at ${host}, so ${missing.join(', ').replace(/, ([^,]*)$/, ' and $1')} must be set too (the OpenAI key is never sent to another service).`);
+  }
+  if (!NAME.test(model) || !NAME.test(voice)) {
+    return compat('SPEECH_MODEL and SPEECH_VOICE may use letters, digits, dots, slashes, underscores and hyphens only, at most 100 of them.');
+  }
+  if (formatRaw !== 'wav' && formatRaw !== 'mp3') return compat('SPEECH_FORMAT is wav or mp3.');
+  const format: 'wav' | 'mp3' = formatRaw;
+  const max = maxRaw === '' ? COMPAT_MAX_INPUT_CHARS : Number(maxRaw);
+  if (!Number.isInteger(max) || max < 50 || max > SPEECH_MAX_CHARS) {
+    return compat(`SPEECH_MAX_INPUT_CHARS is a whole number of characters from 50 to ${SPEECH_MAX_CHARS}.`, { format });
+  }
+  let price: number | null = null;
+  if (priceRaw !== '') {
+    price = Number(priceRaw);
+    if (!Number.isFinite(price) || price < 0) {
+      return compat('SPEECH_PRICE_PER_MILLION_CHARS_USD is not a number of US dollars a million characters (0 or more).', { format, maxInputChars: max });
+    }
+  }
+  return compat(null, { format, maxInputChars: max, pricePerMillionCharsUsd: price });
+}
+
+/* ── another service ────────────────────────────────────────────────────── */
+
+/** A sentence's end, a clause's end: where a long text is cut for a service that reads only so much at a time. */
+const SENTENCE_END = /[.!?…।]["'”’)]*$/;
+const CLAUSE_END = /[,;:]["'”’)]*$/;
+
+function groupWords(words: readonly string[], ends: RegExp): string[] {
+  const out: string[] = [];
+  let cur: string[] = [];
+  for (const w of words) {
+    cur.push(w);
+    if (ends.test(w)) { out.push(cur.join(' ')); cur = []; }
+  }
+  if (cur.length > 0) out.push(cur.join(' '));
+  return out;
+}
+
+function packUpTo(pieces: readonly string[], max: number): string[] {
+  const out: string[] = [];
+  let cur = '';
+  for (const p of pieces) {
+    if (cur === '') cur = p;
+    else if (cur.length + 1 + p.length <= max) cur = `${cur} ${p}`;
+    else { out.push(cur); cur = p; }
+  }
+  if (cur !== '') out.push(cur);
+  return out;
+}
+
+/**
+ * The text cut into pieces of at most `max` characters: whole sentences where they fit, else at commas, else between
+ * words, and a single word longer than `max` cut where it must be. Joined with single spaces, the pieces are the text
+ * with its whitespace collapsed (apart from such a word, split in two).
+ */
+export function speechPieces(text: string, max: number): string[] {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  if (flat === '') return [];
+  const out: string[] = [];
+  for (const sentence of groupWords(flat.split(' '), SENTENCE_END)) {
+    if (sentence.length <= max) { out.push(sentence); continue; }
+    for (const clause of groupWords(sentence.split(' '), CLAUSE_END)) {
+      if (clause.length <= max) { out.push(clause); continue; }
+      for (const w of clause.split(' ')) {
+        for (let i = 0; i < w.length; i += max) out.push(w.slice(i, i + max));
+      }
+    }
+  }
+  return packUpTo(out, max);
+}
+
+/** The text as a speech engine is sent it: no square brackets, which Orpheus reads as directions, not words. */
+export function forSpeechEngine(text: string): string {
+  return text.replace(/[[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function compatProvider(config: SpeechConfig, env: NodeJS.ProcessEnv): SpeechProvider {
+  // Another service never gets the OpenAI key: readSpeechConfig refuses to run without its own.
+  const key = (env['SPEECH_API_KEY'] ?? '').trim();
+  return {
+    name: 'compat',
+    service: config.service,
+    model: config.model,
+    voice: config.voice,
+    async speak(text: string): Promise<SpeakOutcome> {
+      if (text.trim() === '') throw new Error('an empty text is a caller mistake, not a silence to pay for');
+      const pieces = speechPieces(forSpeechEngine(text), config.maxInputChars);
+      if (pieces.length === 0) throw new Error('a text of brackets only is a caller mistake, not a silence to pay for');
+      const clips: Uint8Array[] = [];
+      let chars = 0;
+      for (const input of pieces) {
+        let response: Response;
+        try {
+          response = await fetch(`${config.baseUrl}/audio/speech`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+            body: JSON.stringify({ model: config.model, input, voice: config.voice, response_format: config.format }),
+            signal: AbortSignal.timeout(COMPAT_TIMEOUT_MS),
+          });
+        } catch (error) {
+          const why = error instanceof Error && error.name === 'TimeoutError'
+            ? `no answer within ${COMPAT_TIMEOUT_MS / 1000} seconds`
+            : providerWords(error instanceof Error ? error.message : String(error), key);
+          return { kind: 'failed', status: null, reason: `The speech service could not be reached: ${why}.`, problem: 'other', code: null, retryAfterSeconds: null };
+        }
+        if (!response.ok) {
+          const raw = await response.text().catch(() => '');
+          let body: { error?: { message?: unknown; code?: unknown } } = {};
+          try { body = JSON.parse(raw) as typeof body; } catch { body = {}; }
+          const said = typeof body.error?.message === 'string' ? body.error.message : raw;
+          if (response.status === 401) {
+            return { kind: 'unavailable', reason: `The speech service refused the key (HTTP 401): check SPEECH_API_KEY. It said: ${providerWords(said, key)}` };
+          }
+          return failedAnswer(response, said, typeof body.error?.code === 'string' ? body.error.code : null, key);
+        }
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        const fits = config.format === 'wav' ? isWav(bytes) : isMp3(bytes);
+        if (!fits) {
+          return { kind: 'failed', status: response.status, reason: `The speech service answered with something that is not ${config.format.toUpperCase()}.`, problem: 'other', code: null, retryAfterSeconds: null };
+        }
+        clips.push(bytes);
+        chars += input.length;
+      }
+      let audio: Uint8Array | null;
+      if (clips.length === 1) audio = clips[0] ?? null;
+      else if (config.format === 'wav') audio = joinWav(clips);
+      else {
+        // MP3 is frame after frame: clips one after another play as one.
+        audio = new Uint8Array(clips.reduce((n, c) => n + c.length, 0));
+        let at = 0;
+        for (const c of clips) { audio.set(c, at); at += c.length; }
+      }
+      if (audio === null) {
+        return { kind: 'failed', status: 200, reason: 'The speech service answered pieces of WAV laid out differently, so they could not be joined.', problem: 'other', code: null, retryAfterSeconds: null };
+      }
+      const usage: SpeechUsage = { inputTokens: chars, outputTokens: 0, inputAudioTokens: null, outputTextTokens: null, outputAudioTokens: null };
+      return {
+        kind: 'spoken',
+        spoken: {
+          audio, contentType: config.format === 'wav' ? 'audio/wav' : 'audio/mpeg', transcript: null, model: config.model, usage,
+          costUsd: config.pricePerMillionCharsUsd === null ? null : (chars * config.pricePerMillionCharsUsd) / 1e6,
+        },
+      };
+    },
+  };
+}
+
+/**
+ * The provider the settings name, ready to speak. Throws SpeechUnavailable naming what is missing; nothing is sent.
+ * SPEECH_PROVIDER=fake first (never under production); then SPEECH_BASE_URL: unset or OpenAI's is OpenAI's voice, any
+ * other address another service.
+ */
 export function speechProviderFor(env: NodeJS.ProcessEnv = process.env): SpeechProvider {
-  return speechProviderNameFrom(env) === 'fake' ? fakeProvider() : openAiProvider(env);
+  if (speechProviderNameFrom(env) === 'fake') return fakeProvider();
+  const config = readSpeechConfig(env);
+  if (config.provider !== 'compat') return openAiProvider(env);
+  if (config.unavailable !== null) throw new SpeechUnavailable(config.unavailable);
+  return compatProvider(config, env);
 }
