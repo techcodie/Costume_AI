@@ -42,7 +42,7 @@ import type { NetDeps } from '../moodboards/link-import/net.js';
 import type { OrgTx } from '../org-context.js';
 import { notePictures, replyMedia } from './assistant-media.js';
 import { sealerFor } from '../assistant/answer.js';
-import { answer, call, callJson, idOf, NO_WEBSITE, obj, PDFS_PER_MINUTE, readAsk, sendAnswerPdf, written, type Snapshot } from './assistant.js';
+import { answer, call, callJson, idOf, NO_WEBSITE, obj, outputsOf, PDFS_PER_MINUTE, readAsk, sendAnswerPdf, written, type Snapshot } from './assistant.js';
 import { isReply } from './cms.js';
 import { humanAssistantOf } from './human-assistant.js';
 
@@ -293,8 +293,10 @@ export function registerAssistantSites(app: FastifyInstance, orgRoute: OrgRouteW
     const path = typeof q['path'] === 'string' && q['path'].length <= 2000 ? q['path'] : '/';
     const s = snapshotFor(a.site);
     const config = configOf(s, path);
+    const outputs = await outputsOf(sql, a.site.website.id);
     const out: AssistantSiteSettings = {
       ...config,
+      writes: outputs.aiAnswers && !outputs.capReached,
       // "Talk to our team" and "Book a demo" open the WEBSITE's contact page, not this app's.
       contactHref: onWebsite(s.address, config.contactHref),
       site: { id: a.site.website.publicId, name: a.site.website.name, address: s.address, version: s.version },

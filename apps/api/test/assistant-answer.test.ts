@@ -100,7 +100,7 @@ describe('composeReply: falls back to the exact passages, never to a blank', () 
   });
 
   it('with no AI service set up: the extractive reply', async () => {
-    const d = deps(writer(new ProviderUnavailableError('no key')).write);
+    const d = deps(writer(new ProviderUnavailableError('compat', 'no key')).write);
     const r = await composeReply(input(), d.deps);
     expect(r.writtenBy).toBe('extract');
     expect(r.kind).toBe('answer');
@@ -226,6 +226,11 @@ describe('composeReply: the written answer', () => {
     expect(opened?.paragraphs).toEqual([{ text: 'Returned on inspection.', sources: [1] }]);
     expect(opened?.websiteId).toBe('w-1');
     expect(opened?.writtenBy).toBe('ai');
+    // No company on the letterhead: the voice's "Put it in a PDF" keeps the chat's print.
+    expect(r.pdf?.letterhead).toBe(false);
+    const branded = await composeReply(input({}, { letterhead: { ...LETTERHEAD, company: 'Example Studio' } }),
+      deps(writer({ paragraphs: [{ text: 'Returned on inspection.', sources: ['S1'] }], unanswerable: false }).write).deps);
+    expect(branded.pdf?.letterhead).toBe(true);
 
     const hindi = await composeReply(input(), deps(writer({ paragraphs: [{ text: 'जमा राशि लौटाई जाती है।', sources: ['S1'] }], unanswerable: false }).write).deps);
     expect(hindi.writtenBy).toBe('ai');

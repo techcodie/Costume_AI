@@ -155,6 +155,12 @@ export interface AssistantConfig {
   lanes: { id: string; name: string }[];
   opening: { pageId: string | null; name: string; text: string; quick: string[] };
   messages: AssistantMessages;
+  /**
+   * 0245: the website's "Write answers with AI" is on and its month's cap not reached, so an answer is written by AI
+   * from the library, with its sources; each reply still says when it is the exact passages instead (`writtenBy`).
+   * Absent from an API before 0245, read as false.
+   */
+  writes?: boolean;
 }
 
 /**
@@ -189,7 +195,7 @@ export interface AssistantReply {
 
 /* ── ANSWERS WRITTEN FROM THE SOURCES, AND LONG ONES AS A PDF (0245; sir's assistant v2, tabs 07 and 13) ─────────────
  *
- * With the website's "Write answers with AI" on, an answer is written by the model from the passages found, and
+ * With the website's "Write answers with AI" on, an answer is written by AI from the passages found, and
  * every paragraph names the sources it rests on (packages/llm `runAssistantAnswer`). `passages` then holds those
  * paragraphs, each pointing at its first source, so a caller that reads only `passages` still reads the answer.
  * When the model cannot be used — switched off, the month's cap reached, no AI service, or an answer it refused —
@@ -215,8 +221,11 @@ export interface AssistantWritten {
   paragraphs?: { text: string; sources: number[] }[];
   /** Set on a long answer: how this website delivers it. */
   long?: { as: AssistantLongAs };
-  /** The answer as a PDF can print it, sealed by the server; absent when it cannot be printed (a script the PDF has no font for). */
-  pdf?: { doc: string; seal: string };
+  /**
+   * The answer as a PDF can print it, sealed by the server; absent when it cannot be printed (a script the PDF has no
+   * font for). `letterhead`: the website has set its letterhead (a company name), so the PDF is on its paper.
+   */
+  pdf?: { doc: string; seal: string; letterhead: boolean };
   /** The model said the library does not answer this: the not-found line, with the team's button. */
   offerTeam?: true;
 }

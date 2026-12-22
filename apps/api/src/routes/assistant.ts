@@ -285,7 +285,8 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
     const q = obj(request.query);
     const path = typeof q['path'] === 'string' && q['path'].length <= 2000 ? q['path'] : '/';
     const [row] = await sql<SnapshotRow[]>`select app.assistant_snapshot(${null}::uuid, ${null}::uuid, false) as v`;
-    return reply.header('cache-control', 'no-store').send(configOf(snapshotOf(row), path));
+    const outputs = await outputsOf(sql, null);
+    return reply.header('cache-control', 'no-store').send({ ...configOf(snapshotOf(row), path), writes: outputs.aiAnswers && !outputs.capReached });
   });
 
   app.post('/v1/assistant/chat', { bodyLimit: FILE_BODY_LIMIT }, async (request, reply) => {

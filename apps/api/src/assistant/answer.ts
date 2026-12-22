@@ -178,10 +178,11 @@ function sealed(deps: ComposeDeps, outputs: SiteOutputs, bot: string, question: 
     : reply.passages.map((p) => ({ text: p.text, sources: [p.source] }));
   const all = [question, bot, ...paragraphs.map((p) => p.text), ...reply.sources.map((s) => s.title)];
   if (all.some((t) => pdfText(t) === null)) return undefined;
-  return deps.sealer.seal({
+  const sealedAnswer = deps.sealer.seal({
     v: 1, websiteId: outputs.websiteId, bot, question, at: (deps.now?.() ?? new Date()).toISOString(), writtenBy, paragraphs,
     sources: reply.sources.map((s) => ({ n: s.n, title: s.title, ...(s.page === undefined ? {} : { page: s.page }), ...(s.href === undefined ? {} : { href: s.href }) })),
   });
+  return { ...sealedAnswer, letterhead: outputs.letterhead.company.trim() !== '' };
 }
 
 /** The extractive reply, marked as such, with its PDF. A fixed line goes as it is. */

@@ -326,7 +326,10 @@ describe('the ways in are exactly these', () => {
     // creates no person or tenant.
     // 0242 · a question to a website's own assistant: answered only for the website's origins, this app's embed
     // window, or a server with its secret key; it stores nothing but the day's count (assistant-sites.test.ts).
-    expect(unauthenticated).toEqual(['/v1/assistant/chat', '/v1/auth/demo', '/v1/auth/forgot', '/v1/auth/login', '/v1/auth/refresh', '/v1/auth/reset', '/v1/auth/signup', '/v1/auth/verify', '/v1/billing/webhooks/razorpay', '/v1/breakdown-links/:token/decisions', '/v1/breakdown-links/:token/opened', '/v1/courier-updates/:connectionId', '/v1/marketing/unsubscribe/:token', '/v1/sites/:siteId/messages']);
+    // 0245 · a reply's answer as a PDF, for the same callers as a question: it prints only an answer this server sealed
+    // (an HMAC over the answer, keyed from the server's secret), writes nothing, and has its own rate limit
+    // (assistant-outputs.test.ts refuses a forged one).
+    expect(unauthenticated).toEqual(['/v1/assistant/chat', '/v1/assistant/pdf', '/v1/auth/demo', '/v1/auth/forgot', '/v1/auth/login', '/v1/auth/refresh', '/v1/auth/reset', '/v1/auth/signup', '/v1/auth/verify', '/v1/billing/webhooks/razorpay', '/v1/breakdown-links/:token/decisions', '/v1/breakdown-links/:token/opened', '/v1/courier-updates/:connectionId', '/v1/marketing/unsubscribe/:token', '/v1/sites/:siteId/messages', '/v1/sites/:siteId/pdf']);
     // And the workshop's link, which is its own credential (Update 3, Prompt 4b), is the only other.
     expect(routes.some((r) => r.method === 'POST' && r.url === '/v1/tailor/enter')).toBe(true);
   });
