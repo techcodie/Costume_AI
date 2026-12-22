@@ -151,7 +151,8 @@ test('with writing off, the corner says its answers are quoted, and they are the
     const reply = corner.locator('[data-testid="assistant-reply"][data-written="extract"]');
     await expect(reply).toHaveCount(1);
     await expect(reply.getByTestId('assistant-paragraph')).toHaveCount(0);
-    await expect(reply.getByTestId('assistant-passage').first()).toContainText(`The ${WORD} rule`);
+    // Word for word from the library; the page's own text may be quoted before it (0244 reads the page first).
+    await expect(reply.getByTestId('assistant-passage').filter({ hasText: `The ${WORD} rule` }).first()).toBeVisible();
     await expect(reply.locator('.sv-asst-src small')).toHaveText('Quoted from');
     await expect(reply.getByTestId('assistant-tools').getByTestId('assistant-copy')).toBeVisible();
   } finally {
