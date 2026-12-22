@@ -721,6 +721,25 @@ yet, and reckons under an hour for the whole set.
 - Ask by voice, and the answer is said aloud.
 - A quoted note's pictures come with it.
 
+**The human assistant** (**lands with `web/assistant-voice-first`**; the
+client's assistant v2, tab 08; `human-assistant.spec.ts`), in a browser with
+no site data, so the first question is asked:
+
+1. The corner asks "Do you want answers in voice or text?". Voice: her panel
+   opens at the bottom of the chat, she greets by name and listens.
+2. Say "what did I ask", "slower", "stop" (she waits: press Speak), "read the
+   summary" after an answer, "put it in a PDF", and "contact us kholo": each
+   does what it says, and the page she opens has her listening again,
+   without a second greeting.
+3. At 390 px wide, the chooser and her panel stay inside the screen.
+4. Reload: not asked again. Back to chat: the corner opens as a chat from
+   then on, with "Human assistant" one tap away.
+5. In Firefox (no recogniser), signed in: she records a clip, and "Done
+   speaking" sends it.
+6. `/admin` ▸ Assistant ▸ Human assistant: rename her, save, and the corner
+   calls her by the new name. Settings ▸ Feature flags, beside the
+   natural-voice switch: the voice in use and why; Test voice.
+
 **The chat, saved as a PDF** (**lands with `web/assistant-voice`**; the
 document the client asked for on the 19 December call):
 
