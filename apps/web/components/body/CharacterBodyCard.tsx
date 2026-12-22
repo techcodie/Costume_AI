@@ -35,7 +35,7 @@ import { standInKindOfBuild } from '../../lib/stand-ins';
 import type { MeasurementUnit } from '../../lib/units';
 import { BodyFigure, BodyOutlineEmpty } from './BodyFigure';
 import { ShowSwitch, ViewSwitch, useBodyShow } from './BodySwitches';
-import { useLiveBody } from './LiveBody';
+import { sendBuildChoice, useLiveBody } from './LiveBody';
 import { StandInPhoto } from './StandInPhoto';
 
 /** The three bodies a person may choose, in the order they are offered, and what each button says. */
@@ -87,7 +87,9 @@ export function CharacterBodyCard({ characterId, name, numbers, storedBuild, gen
   const shown = live?.numbers ?? numbers;
   const unsaved = live?.unsaved ?? false;
 
-  const chosen = useMemo(() => chosenBuild(picked ?? storedBuild, gender), [picked, storedBuild, gender]);
+  /* Chosen here and stored, until the refresh brings it back; else the form's draft; else the page's read. */
+  const draftBuild = live?.build ?? null;
+  const chosen = useMemo(() => chosenBuild(picked ?? draftBuild ?? storedBuild, gender), [picked, draftBuild, storedBuild, gender]);
   const drawing = useMemo(() => bodyDrawing(shown, chosen, view), [shown, chosen, view]);
   const kind = chosen === null ? null : standInKindOfBuild(chosen.build);
   const photo = kind !== null && show === 'photo' && (drawing.state === 'drawn' || drawing.state === 'unmeasured');
@@ -99,8 +101,18 @@ export function CharacterBodyCard({ characterId, name, numbers, storedBuild, gen
   }, [failedReason, shown]);
 
   const choose = async (next: FigureBuild): Promise<void> => {
-    setBusy(true);
     setError(null);
+    if (unsaved) {
+      /* The form below holds typing nobody saved, and storing this choice would
+         refresh the page and start that form again from the saved numbers. So
+         the choice goes into its draft, tagged Unsaved with the rest, and its
+         Save keeps both (LiveBody.ts). */
+      setPicked(null);
+      setChanging(false);
+      sendBuildChoice(characterId, next);
+      return;
+    }
+    setBusy(true);
     try {
       const r = await fetch(`/api/characters/${characterId}/build`, {
         method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ build: next }),

@@ -161,6 +161,59 @@ test.describe('the body on a character\'s Measurements tab', () => {
     }
   });
 
+  /*
+   * The Body view beside the form used to take a choice made with typing
+   * unsaved into the form's draft, saved with the numbers. The card stores a
+   * choice by itself and refreshes the page, which starts the form again from
+   * the saved numbers — so with typing unsaved it must hand the choice to the
+   * form instead, or the typing is gone.
+   */
+  test('a body chosen in the card while the form below holds unsaved numbers keeps them, and Save stores both', async ({ page, context, browser }) => {
+    const org = await seedOrg('body-view-build-unsaved');
+    await useSession(context, org);
+    const id = await seedCharacter(org, 'Vesna', null);
+    await openMeasurements(page, id);
+    const card = bodyCard(page);
+    await expect(card).toHaveAttribute('data-state', 'choose');
+
+    let buildPuts = 0;
+    page.on('request', (r) => { if (r.url().includes(`/api/characters/${id}/build`) && r.method() === 'PUT') buildPuts += 1; });
+
+    await page.getByTestId('field-chestCm').pressSequentially('96');
+    await page.getByTestId('field-waistCm').pressSequentially('78');
+    await expect(card.getByTestId('body-unsaved')).toBeVisible();
+
+    await card.getByTestId('pc-body-show-woman').click();
+    await expect(card.getByTestId('pc-body-build')).toHaveAttribute('data-build', 'woman');
+    await expect(card.getByTestId('body-figure')).toHaveAttribute('data-build', 'woman');
+    await expect(page.getByTestId('body-view')).toHaveAttribute('data-state', 'drawn');
+    await expect(page.getByTestId('field-chestCm')).toHaveValue('96');
+    await expect(page.getByTestId('field-waistCm')).toHaveValue('78');
+    await expect(card.getByTestId('body-unsaved')).toBeVisible();
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurements') && r.request().method() === 'PUT' && r.ok()),
+      page.getByTestId('save-measurements').click(),
+    ]);
+    await expect(page.getByTestId('saved')).toBeVisible();
+    await expect(card.getByTestId('body-unsaved')).toHaveCount(0);
+    // The choice went with the numbers, in the form's own save; nothing stored it separately.
+    expect(buildPuts).toBe(0);
+
+    // Both were stored: a second visitor sees the woman's build and the typed numbers.
+    const second = await browser.newContext();
+    try {
+      await useSession(second, org);
+      const other = await second.newPage();
+      await openMeasurements(other, id);
+      await expect(bodyCard(other).getByTestId('pc-body-build')).toHaveAttribute('data-build', 'woman');
+      await expect(other.getByTestId('field-chestCm')).toHaveValue('96');
+      await expect(other.getByTestId('field-waistCm')).toHaveValue('78');
+    } finally {
+      await second.close();
+    }
+  });
+
   test('the view switch is one tab stop, moved with the arrow keys', async ({ page, context }) => {
     const org = await seedOrg('body-view-keys');
     await useSession(context, org);

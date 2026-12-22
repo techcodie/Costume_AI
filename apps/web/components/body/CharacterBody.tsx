@@ -34,7 +34,8 @@ export function CharacterBody({ characterId, initial, gender, copiedFrom, action
    * False where the page shows the body elsewhere (the Measurements tab's card):
    * the panel beside the form is then its readings only, and what the form
    * holds as typed is said to that card (LiveBody.ts) so the one body moves
-   * with the keystroke.
+   * with the keystroke. A body chosen in the card while this form is unsaved
+   * comes back here, into the draft, and is saved with the typing.
    */
   figure?: boolean;
 }): React.ReactElement {
@@ -45,7 +46,10 @@ export function CharacterBody({ characterId, initial, gender, copiedFrom, action
       initial={initial}
       aside={(live) => (
         <>
-        {figure ? null : <BroadcastLiveBody characterId={characterId} numbers={live.numbers} unsaved={live.dirty} />}
+        {figure ? null : (
+          <BroadcastLiveBody characterId={characterId} numbers={live.numbers} unsaved={live.dirty} build={live.build}
+            onChooseBuild={live.chooseBuild} />
+        )}
         <BodyView
           figure={figure}
           whose="character"
