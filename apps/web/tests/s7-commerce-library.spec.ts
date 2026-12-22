@@ -4,8 +4,11 @@
  * the app writes them; folders are found by identity (data-folder), and counts are compared with counts read from
  * the database in this test.
  */
+import { randomUUID } from 'node:crypto';
+
 import { expect, test } from '@playwright/test';
 
+import type { AskAnswer, LibraryIndex } from '../lib/fashion-law/contract';
 import { pageReady, seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 
@@ -61,4 +64,44 @@ test('My Library: folders from their tables, a folder opened, his filters and se
   // The folders the page showed before are one link away.
   await page.getByTestId('library-saved-link').click();
   await expect(page.getByTestId('library')).toBeVisible();
+});
+
+test('My Library ▸ Fashion law: an answer saved in the law library is there, and Open goes to its Saved tab', async ({ page, context }) => {
+  test.setTimeout(90_000);
+  const org = await seedOrg('s7-library-law');
+  await useSession(context, org);
+  const request = page.request;
+  // Asked and saved as the law library's page asks and saves (fashion-law-data.spec.ts), in the book that holds DA-4.
+  const lib = await request.get('/api/fashion-law/library');
+  expect(lib.status(), await lib.text()).toBe(200);
+  const book = ((await lib.json()) as LibraryIndex).books.find((b) => b.chapters.some((c) => c.code === 'DA-4'));
+  if (book === undefined) throw new Error('no book of the library holds DA-4');
+  const question = 'How long does a registered design last?';
+  const asked = await request.post('/api/fashion-law/ask', { data: { question, tags: ['DA-4'], book: book.id, everyBook: false, matterId: null } });
+  expect(asked.status(), await asked.text()).toBe(200);
+  const a = (await asked.json()) as AskAnswer;
+  const id = randomUUID();
+  const saved = await request.post('/api/fashion-law/answers', { data: {
+    id, question, answer: a.answer, chapters: a.chapters, matter: '', writtenBy: a.writtenBy, modelLabel: a.modelLabel, askedOn: '2026-12-22',
+  } });
+  expect(saved.status(), await saved.text()).toBe(201);
+
+  await page.goto('/library');
+  await pageReady(page);
+  const law = page.locator('[data-testid="library-folder"][data-folder="fashion-law"]');
+  await expect(law.getByTestId('library-folder-count')).toHaveText(/^1\s*file$/);
+  await expect(law).toContainText(`Answer · ${question}`);
+  // It sits with the other documents: the Documents filter keeps it.
+  await page.getByRole('button', { name: 'Documents', exact: true }).click();
+  await expect(law).toBeVisible();
+  await page.getByRole('button', { name: 'All', exact: true }).click();
+
+  await law.click();
+  const view = page.locator('[data-testid="library-folder-view"][data-folder="fashion-law"]');
+  const row = view.locator(`[data-entry="${id}"]`);
+  await expect(row).toContainText(`Answer · ${question}`);
+  await expect(view.locator('[data-entry]')).toHaveCount(1);
+  await row.getByRole('button', { name: 'Open', exact: true }).click();
+  await page.waitForURL(/\/fashion-law#saved$/);
+  await expect(page.locator(`[data-testid="fl-saved-answer"][data-answer="${id}"]`)).toContainText(question);
 });

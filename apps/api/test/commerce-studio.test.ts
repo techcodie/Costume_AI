@@ -252,6 +252,50 @@ describe('My Library', () => {
     expect(other.folders.find((f) => f.key === 'uploads')).toMatchObject({ files: 0 });
   });
 
+  it('keeps the Fashion law library’s work in its own folder: one person’s, as its Saved tab lists it', async () => {
+    const [seller, teammate] = [users.seller, users.teammate];
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+    await owner`insert into law_answers (id, org_id, user_id, question, answer, chapters, written_by, asked_on, saved_at)
+      values (gen_random_uuid(), ${ORG}, ${seller}::uuid, ${'  Can a print be registered as a design?'}, 'Yes, as a design applied to an article.', '{DA-1}', 'library', current_date, ${ago(50)}),
+             (gen_random_uuid(), ${ORG}, ${teammate}::uuid, 'Is a cut protected?', 'Only as part of a design.', '{DA-2}', 'library', current_date, ${ago(45)})`;
+    await owner`insert into law_matters (id, org_id, user_id, matter, put_aside_at)
+      values (gen_random_uuid(), ${ORG}, ${seller}::uuid, ${owner.json({ name: 'Lotus cape' })}, ${ago(40)})`;
+    await owner`insert into law_reviews (org_id, user_id, recipient, matter_name, dossier, status, sent_at)
+      values (${ORG}, ${seller}::uuid, 'styleit', 'Night market jacket', '{}'::jsonb, 'sent', ${ago(30)}),
+             (${ORG}, ${seller}::uuid, 'lawyer', 'Night market jacket', '{}'::jsonb, 'downloaded', ${ago(20)})`;
+    // The seller's dossier has a title; the teammate's has neither a title nor a matter name, so it is not yet a thing kept.
+    await owner`insert into law_drafts (org_id, user_id, kind, body, updated_at)
+      values (${ORG}, ${seller}::uuid, 'dossier', ${owner.json({ title: 'Night market jacket', matter: { name: 'Night market' } })}, ${ago(10)}),
+             (${ORG}, ${teammate}::uuid, 'dossier', ${owner.json({ title: ' ', matter: { name: '' } })}, ${ago(5)}),
+             (${ORG}, ${seller}::uuid, 'letter', ${owner.json({ title: 'Not a dossier' })}, ${ago(1)})`;
+
+    const read = async (who: Who) => {
+      const o = (await call(who, 'GET', '/v1/library/overview')).json() as { folders: { key: string; name: string; group: string; files: number; recent: string[] }[] };
+      const f = await call(who, 'GET', '/v1/library/folders/fashion-law');
+      expect(f.statusCode, f.body).toBe(200);
+      return { folder: o.folders.find((x) => x.key === 'fashion-law'), files: (f.json() as { files: { name: string; source: string; href: string | null }[] }).files };
+    };
+    const mine = await read('seller');
+    expect(mine.folder).toMatchObject({ name: 'Fashion law', group: 'Documents', files: 5,
+      recent: ['Design dossier · Night market jacket', 'Downloaded for a lawyer · Night market jacket', 'Sent for review · Night market jacket'] });
+    expect(mine.files.map((x) => [x.name, x.source])).toEqual([
+      ['Design dossier · Night market jacket', 'Created'],
+      ['Downloaded for a lawyer · Night market jacket', 'Created'],
+      ['Sent for review · Night market jacket', 'Created'],
+      ['Matter · Lotus cape', 'Created'],
+      ['Answer · Can a print be registered as a design?', 'Saved'],
+    ]);
+    // Every row opens the place that lists it.
+    expect(new Set(mine.files.map((x) => x.href))).toEqual(new Set(['/fashion-law#saved']));
+    // A colleague in the same studio reads only their own; another studio reads none.
+    const theirs = await read('teammate');
+    expect(theirs.folder?.files).toBe(1);
+    expect(theirs.files.map((x) => x.name)).toEqual(['Answer · Is a cut protected?']);
+    const elsewhere = await read('renter');
+    expect(elsewhere.folder?.files).toBe(0);
+    expect(elsewhere.files).toEqual([]);
+  });
+
   it('saves a listing in a folder with its own words, moves it, and removes it', async () => {
     const save = await call('renter', 'POST', '/v1/library/saves', { kind: 'public_listing', refId: ids['bothPub'], folder: 'Wishlist', title: 'Not this title' });
     expect(save.statusCode, save.body).toBe(201);

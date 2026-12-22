@@ -30,7 +30,7 @@ type Sort = 'recent' | 'name' | 'size' | 'files';
 
 /** His six folder colours (`PAL`), in his order: app/studio-commerce.css `.sv-lbc0` … `.sv-lbc5`. */
 const PAL_CLASSES = 6;
-const ICON_NAMES: readonly StudioIconName[] = ['film', 'list', 'mic', 'image', 'spark', 'shirt', 'pinI', 'send', 'notepad', 'plus', 'headset', 'upload', 'file', 'clip', 'ruler', 'layers', 'gem', 'cart', 'bookmark', 'users', 'calc'];
+const ICON_NAMES: readonly StudioIconName[] = ['film', 'list', 'mic', 'image', 'spark', 'shirt', 'pinI', 'send', 'notepad', 'plus', 'headset', 'upload', 'file', 'clip', 'ruler', 'layers', 'gem', 'cart', 'bookmark', 'users', 'calc', 'book'];
 const iconOf = (n: string): StudioIconName => ICON_NAMES.find((x) => x === n) ?? 'folder';
 /** What Research takes (apps/api research-documents RESEARCH_TYPES): the rest goes to Uploads. */
 const RESEARCH = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'image/png', 'image/jpeg', 'image/webp'];
