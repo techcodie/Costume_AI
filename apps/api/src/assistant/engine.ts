@@ -84,6 +84,13 @@ export interface EngineItem {
    * null for an item with no pages to name — a note, a Word or text file.
    */
   pages?: readonly number[] | null;
+  /**
+   * 0244: added to a passage's score when it scored at all — the page the question was asked on is read first, so on
+   * the same words its passage wins. Absent for the library.
+   */
+  boost?: number;
+  /** 0244: 'page' for the visible text of the page the question was asked on; absent for anything else. */
+  from?: 'page';
 }
 
 /** The page of an item's `at`-th passage, or null when the item names no pages. */
@@ -165,6 +172,7 @@ export function search(question: string, items: readonly EngineItem[], page: Eng
       const kt = new Set(toks(`${text} ${item.title}`));
       const hit = words.filter((w) => kt.has(w));
       let score = hit.length;
+      if (score > 0 && item.boost !== undefined) score += item.boost;
       if (score > 0 && page !== null && page.menuId !== null && item.places.includes(page.menuId)) score += 0.5;
       if (score >= 1) scored.push({ item, text, page: pageOf(item, at), score, hit });
     });
@@ -207,6 +215,12 @@ export interface AskInput {
   library: readonly EngineItem[];
   /** The customer's own file, for this one question: searched with the library, whatever the lane. */
   attached: EngineItem | null;
+  /**
+   * 0244: the page's own text and the visitor's saved files, searched before the library whatever the lane; with
+   * `libraryOff` ("only this page"), the library is not searched at all.
+   */
+  extra?: readonly EngineItem[];
+  libraryOff?: boolean;
 }
 
 export interface Outcome {
@@ -225,7 +239,8 @@ export function ask(input: AskInput): Outcome {
   if (isGreeting(q)) return { kind: 'greet', words: uniq(toks(q)), ...none };
   const items = [
     ...(input.attached === null ? [] : [input.attached]),
-    ...input.library.filter((it) => it.projectId === input.projectId && inLane(it, input.lane)),
+    ...(input.extra ?? []),
+    ...(input.libraryOff === true ? [] : input.library.filter((it) => it.projectId === input.projectId && inLane(it, input.lane))),
   ];
   const r = search(q, items, input.page);
   if (r.used.length === 0) {
@@ -261,12 +276,13 @@ function numbered(used: readonly UsedPassage[]): { cited: { used: UsedPassage; s
   const cited: { used: UsedPassage; source: number }[] = [];
   const seen = new Map<string, number>();
   for (const u of used) {
-    const key = `${u.item.id === null ? 'attached' : `item:${u.item.id}`} page:${u.page ?? 'none'}`;
+    // The items with no id (an attached file, the page, a saved file) are told apart by their titles.
+    const key = `${u.item.id === null ? `attached:${u.item.title}` : `item:${u.item.id}`} page:${u.page ?? 'none'}`;
     let at = seen.get(key);
     if (at === undefined) {
       at = sources.length + 1;
       seen.set(key, at);
-      sources.push({ n: at, title: u.item.title, itemId: u.item.id, ...(u.page === null ? {} : { page: u.page }) });
+      sources.push({ n: at, title: u.item.title, itemId: u.item.id, ...(u.page === null ? {} : { page: u.page }), ...(u.item.from === undefined ? {} : { from: u.item.from }) });
     }
     cited.push({ used: u, source: at });
   }

@@ -202,6 +202,12 @@ export interface Storage {
   /** A URL the BROWSER uses. The API never sees the bytes on this path. */
   presignUpload(orgId: string, projectId: string, sha256: string): PresignedUpload;
   /**
+   * A URL the BROWSER PUTs one file to, at a key the caller names (0244: a visitor's file in a saved chat, under
+   * `assistant-chats/`, which belongs to no organisation). Optional and additive: a Storage without it cannot take
+   * a visitor's file, and the route says so.
+   */
+  presignUploadAt?(storageKey: string): PresignedUpload;
+  /**
    * A URL the BROWSER reads from directly — an `<img src>`, not a fetch this
    * process makes. Short-lived like every read here; that is fine for an
    * image tag, which resolves the URL once on mount rather than holding it
@@ -270,6 +276,10 @@ export function createS3Storage(config: StorageConfig): Storage {
         storageKey,
         expiresInSeconds: UPLOAD_URL_TTL_SECONDS,
       };
+    },
+
+    presignUploadAt(storageKey) {
+      return { url: presign(config, 'PUT', storageKey, UPLOAD_URL_TTL_SECONDS), storageKey, expiresInSeconds: UPLOAD_URL_TTL_SECONDS };
     },
 
     // The TTL parameter is optional and additive (moodboards build): only a
