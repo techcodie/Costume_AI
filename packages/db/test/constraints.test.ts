@@ -13550,6 +13550,34 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['assistant_menus', 'website_id', 'assistant_menus_website_id_fk'],
     ['assistant_lanes', 'website_id', 'assistant_menus_on_one_website'],
     ['assistant_pages', 'website_id', 'assistant_pages_menu_on_website_fk'],
+    // 0244 · saved chats, a visitor's files and their passages: every column these CHECKs read bare is NOT NULL.
+    ['assistant_chat_settings', 'chats_per', 'assistant_chat_settings_chats_per_valid'],
+    ['assistant_chat_settings', 'keep_days', 'assistant_chat_settings_keep_days_range'],
+    ['assistant_chat_settings', 'files_on', 'assistant_chat_settings_files_on_valid'],
+    ['assistant_chat_settings', 'answer_from', 'assistant_chat_settings_answer_from_valid'],
+    ['assistant_chat_settings', 'visitor_file_mb', 'assistant_chat_settings_file_mb_range'],
+    ['assistant_chat_settings', 'member_file_mb', 'assistant_chat_settings_file_mb_range'],
+    ['assistant_chat_settings', 'look', 'assistant_chat_settings_look_object'],
+    ['assistant_chats', 'page_key', 'assistant_chats_page_key_shape'],
+    ['assistant_chats', 'title', 'assistant_chats_title_usable'],
+    ['assistant_chats', 'expires_at', 'assistant_chats_expires_later'],
+    ['assistant_chats', 'created_at', 'assistant_chats_expires_later'],
+    ['assistant_chat_messages', 'position', 'assistant_chat_messages_position_valid'],
+    ['assistant_chat_messages', 'role', 'assistant_chat_messages_role_valid'],
+    ['assistant_chat_messages', 'text', 'assistant_chat_messages_text_bounded'],
+    ['assistant_chat_messages', 'role', 'assistant_chat_messages_sources_iff_bot'],
+    ['assistant_chat_files', 'page_key', 'assistant_chat_files_page_key_shape'],
+    ['assistant_chat_files', 'name', 'assistant_chat_files_name_usable'],
+    ['assistant_chat_files', 'kind', 'assistant_chat_files_kind_valid'],
+    ['assistant_chat_files', 'bytes', 'assistant_chat_files_bytes_range'],
+    ['assistant_chat_files', 'storage_key', 'assistant_chat_files_storage_key_shape'],
+    ['assistant_chat_files', 'status', 'assistant_chat_files_status_valid'],
+    ['assistant_chat_files', 'status', 'assistant_chat_files_reason_iff_failed'],
+    ['assistant_chat_files', 'pages_done', 'assistant_chat_files_pages_counted'],
+    ['assistant_chat_files', 'passages', 'assistant_chat_files_passages_counted'],
+    ['assistant_chat_chunks', 'position', 'assistant_chat_chunks_position_valid'],
+    ['assistant_chat_chunks', 'page_no', 'assistant_chat_chunks_page_valid'],
+    ['assistant_chat_chunks', 'text', 'assistant_chat_chunks_text_usable'],
     // 0233 · the breakdown sent to the director for approval, and the director's decisions.
     ['breakdown_approvals', 'version', 'breakdown_approvals_version_positive'],
     ['breakdown_approvals', 'document', 'breakdown_approvals_document_shape'],
@@ -16518,6 +16546,31 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'assistant_website_versions_version_positive', 'assistant_website_versions_digest_shape',
       'assistant_website_versions_config_whole',
       /*
+       * 0244 · saved chats, a visitor's files and their passages. Twenty-two.
+       * Over NOT NULL columns only (pinned in LOAD_BEARING), so each is total: the six of assistant_chat_settings,
+       *   `page_key_shape`, `title_usable` and `expires_later` of assistant_chats, `position_valid`, `role_valid` and
+       *   `text_bounded` of its messages, `page_key_shape`, `name_usable`, `kind_valid`, `bytes_range`,
+       *   `storage_key_shape`, `status_valid` and `passages_counted` of its files, and the three of its chunks.
+       * Over nullable columns, each deciding the NULL case first:
+       *   `assistant_chats_one_owner` is two arms of IS NULL / IS NOT NULL only, which are total;
+       *   `assistant_chats_visitor_hash_shape` opens on its own `visitor_hash IS NULL` arm;
+       *   `assistant_chat_messages_sources_iff_bot` reads the NOT NULL `role` and `sources IS NULL` / `IS NOT NULL`
+       *     before jsonb_typeof, so a bot line with no sources is FALSE, never UNKNOWN;
+       *   `assistant_chat_files_reason_iff_failed` reads the NOT NULL `status` and `reason IS NOT NULL` before its
+       *     length, and `reason IS NULL` in the other arm;
+       *   `assistant_chat_files_pages_counted` opens its second half on `pages_total IS NULL`.
+       * Each has a refusal test in the 0244 block.
+       */
+      'assistant_chat_settings_chats_per_valid', 'assistant_chat_settings_keep_days_range', 'assistant_chat_settings_files_on_valid',
+      'assistant_chat_settings_answer_from_valid', 'assistant_chat_settings_file_mb_range', 'assistant_chat_settings_look_object',
+      'assistant_chats_one_owner', 'assistant_chats_visitor_hash_shape', 'assistant_chats_page_key_shape', 'assistant_chats_title_usable',
+      'assistant_chats_expires_later', 'assistant_chat_messages_position_valid', 'assistant_chat_messages_role_valid',
+      'assistant_chat_messages_text_bounded', 'assistant_chat_messages_sources_iff_bot', 'assistant_chat_files_page_key_shape',
+      'assistant_chat_files_name_usable', 'assistant_chat_files_kind_valid', 'assistant_chat_files_bytes_range',
+      'assistant_chat_files_storage_key_shape', 'assistant_chat_files_status_valid', 'assistant_chat_files_reason_iff_failed',
+      'assistant_chat_files_pages_counted', 'assistant_chat_files_passages_counted', 'assistant_chat_chunks_position_valid',
+      'assistant_chat_chunks_page_valid', 'assistant_chat_chunks_text_usable',
+      /*
        * 0233 · the breakdown sent to the director for approval. Nine.
        * `version_positive`, `kind_valid` and `as_role_valid` are over NOT NULL columns (pinned in LOAD_BEARING), so
        *   each is total. `message_usable` and `comment_usable` open on their own `IS NULL` arm (no message, an
@@ -19194,5 +19247,124 @@ describe('a CMS picture registered reference-only AFTER it was uploaded is no lo
     expect(f?.volatile).toBe('s');
     expect(f?.config).toEqual(['search_path=pg_catalog, public']);
     expect(f?.appCan).toBe(true);
+  });
+});
+
+describe('saved chats, a visitor\'s files and their passages (0244): every CHECK refuses its bad row, by name', () => {
+  let home = '';
+  let chat = '';
+  let file = '';
+  const HASH = 'b'.repeat(64);
+  beforeAll(async () => {
+    home = (await sql<{ id: string }[]>`select id from assistant_websites where home`)[0]?.id ?? '';
+    chat = (await sql<{ id: string }[]>`insert into assistant_chats (website_id, visitor_hash, page_key, title, expires_at)
+      values (${home}::uuid, ${HASH}, '/chats-check', 'Chats check', now() + interval '1 day') returning id`)[0]?.id ?? '';
+    file = randomUUID();
+    await sql`insert into assistant_chat_files (id, chat_id, page_key, name, kind, bytes, storage_key, status, reason, pages_done, pages_total, passages)
+      values (${file}::uuid, ${chat}::uuid, '/chats-check', 'check.txt', 'txt', 10, ${`assistant-chats/${home}/${file}`}, 'waiting', null, 0, null, 0)`;
+  });
+  afterAll(async () => {
+    await sql`delete from assistant_chats where title like 'Chats check%'`;
+    await sql`delete from assistant_chat_settings where website_id = ${home}::uuid`;
+    await sql`delete from users where email like 'chats-check-%@example.test'`;
+  });
+
+  async function refusedBy(name: string, run: () => Promise<unknown>): Promise<void> {
+    let caught: unknown;
+    try {
+      await run();
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught, `the row was ACCEPTED — ${name} did not refuse it`).toBeDefined();
+    const e = caught as { code?: string; constraint_name?: string; message?: string };
+    expect(e.code, `expected 23514 from ${name}, got ${e.code}: ${e.message}`).toBe('23514');
+    expect(e.constraint_name, 'refused, but by a different constraint').toBe(name);
+  }
+
+  type Prefs = { chatsPer?: string; keepDays?: number; filesOn?: string; answerFrom?: string; visitorMb?: number; memberMb?: number; look?: string };
+  const prefs = (p: Prefs) => () => sql`insert into assistant_chat_settings (website_id, chats_per, keep_days, files_on, answer_from, visitor_file_mb, member_file_mb, look)
+    values (${home}::uuid, ${p.chatsPer ?? 'page'}, ${p.keepDays ?? 30}, ${p.filesOn ?? 'page'}, ${p.answerFrom ?? 'first'}, ${p.visitorMb ?? 5}, ${p.memberMb ?? 50},
+      ${p.look ?? '{}'}::jsonb)`;
+  it.each([
+    ['assistant_chat_settings_chats_per_valid', { chatsPer: 'tab' }],
+    ['assistant_chat_settings_keep_days_range', { keepDays: 0 }],
+    ['assistant_chat_settings_keep_days_range', { keepDays: 366 }],
+    ['assistant_chat_settings_files_on_valid', { filesOn: 'chat' }],
+    ['assistant_chat_settings_answer_from_valid', { answerFrom: 'library' }],
+    ['assistant_chat_settings_file_mb_range', { visitorMb: 51 }],
+    ['assistant_chat_settings_file_mb_range', { memberMb: 0 }],
+    ['assistant_chat_settings_look_object', { look: '[]' }],
+  ] as [string, Prefs][])('%s refuses %j', async (name, p) => { await refusedBy(name, prefs(p)); });
+
+  type Chat = { user?: string | null; visitor?: string | null; pageKey?: string; title?: string; expires?: string };
+  const chatRow = (c: Chat) => async () => {
+    const user = c.user === undefined ? null : c.user;
+    return sql`insert into assistant_chats (website_id, user_id, visitor_hash, page_key, title, created_at, expires_at)
+      values (${home}::uuid, ${user}::uuid, ${c.visitor === undefined ? HASH : c.visitor}, ${c.pageKey ?? '/a'}, ${c.title ?? 'Chats check row'},
+        now(), ${c.expires ?? '2999-01-01'}::timestamptz)`;
+  };
+  it('one owner, never none and never two', async () => {
+    await refusedBy('assistant_chats_one_owner', chatRow({ visitor: null }));
+    const someone = (await sql<{ id: string }[]>`insert into users (email, display_name, email_verified_at, persona)
+      values (${`chats-check-${randomUUID()}@example.test`}, 'Chats check', now(), 'designer') returning id`)[0]?.id ?? null;
+    expect(someone, 'a user was made for the check').not.toBeNull();
+    await refusedBy('assistant_chats_one_owner', chatRow({ user: someone }));
+  });
+  it.each([
+    ['assistant_chats_visitor_hash_shape', { visitor: 'not-a-hash' }],
+    ['assistant_chats_page_key_shape', { pageKey: 'shop' }],
+    ['assistant_chats_page_key_shape', { pageKey: `/${'x'.repeat(300)}` }],
+    ['assistant_chats_title_usable', { title: '   ' }],
+    ['assistant_chats_expires_later', { expires: '2000-01-01' }],
+  ] as [string, Chat][])('%s refuses %j', async (name, c) => { await refusedBy(name, chatRow(c)); });
+
+  const line = (position: number, role: string, sources: string | null, text = 'Chats check') => () =>
+    sql`insert into assistant_chat_messages (chat_id, position, role, text, sources) values (${chat}::uuid, ${position}, ${role}, ${text}, ${sources}::jsonb)`;
+  it('a line: its position, its role, its length, and sources on a bot line only', async () => {
+    await refusedBy('assistant_chat_messages_position_valid', line(-1, 'visitor', null));
+    await refusedBy('assistant_chat_messages_role_valid', line(1, 'admin', null));
+    await refusedBy('assistant_chat_messages_text_bounded', line(2, 'visitor', null, 'x'.repeat(60001)));
+    // A bot line with NO sources: the NULL the CHECK decides first.
+    await refusedBy('assistant_chat_messages_sources_iff_bot', line(3, 'bot', null));
+    await refusedBy('assistant_chat_messages_sources_iff_bot', line(4, 'bot', '[]'));
+    await refusedBy('assistant_chat_messages_sources_iff_bot', line(5, 'visitor', '{}'));
+  });
+
+  type File = { pageKey?: string; name?: string; kind?: string; bytes?: number; key?: string; status?: string; reason?: string | null; done?: number; total?: number | null; passages?: number };
+  const fileRow = (f: File) => () => {
+    const id = randomUUID();
+    return sql`insert into assistant_chat_files (id, chat_id, page_key, name, kind, bytes, storage_key, status, reason, pages_done, pages_total, passages)
+      values (${id}::uuid, ${chat}::uuid, ${f.pageKey ?? '/a'}, ${f.name ?? 'a.pdf'}, ${f.kind ?? 'pdf'}, ${f.bytes ?? 10},
+        ${f.key ?? `assistant-chats/${home}/${id}`}, ${f.status ?? 'waiting'}, ${f.reason === undefined ? null : f.reason}, ${f.done ?? 0},
+        ${f.total === undefined ? null : f.total}::integer, ${f.passages ?? 0})`;
+  };
+  it.each([
+    ['assistant_chat_files_page_key_shape', { pageKey: '*' }],
+    ['assistant_chat_files_name_usable', { name: ' ' }],
+    ['assistant_chat_files_kind_valid', { kind: 'jpg' }],
+    ['assistant_chat_files_bytes_range', { bytes: 0 }],
+    ['assistant_chat_files_bytes_range', { bytes: 104857601 }],
+    ['assistant_chat_files_storage_key_shape', { key: 'orgs/a/projects/b/c' }],
+    ['assistant_chat_files_status_valid', { status: 'done' }],
+    // A failed file with NO reason: the NULL the CHECK decides first; and a reason on a file that did not fail.
+    ['assistant_chat_files_reason_iff_failed', { status: 'failed', reason: null }],
+    ['assistant_chat_files_reason_iff_failed', { status: 'ready', reason: 'why' }],
+    ['assistant_chat_files_pages_counted', { done: 5, total: 4 }],
+    ['assistant_chat_files_pages_counted', { done: -1 }],
+    ['assistant_chat_files_passages_counted', { passages: -1 }],
+  ] as [string, File][])('%s refuses %j', async (name, f) => { await refusedBy(name, fileRow(f)); });
+
+  const chunk = (position: number, page: number, text: string) => () =>
+    sql`insert into assistant_chat_chunks (file_id, position, page_no, text) values (${file}::uuid, ${position}, ${page}, ${text})`;
+  it('a passage: its position, its page, and its text', async () => {
+    await refusedBy('assistant_chat_chunks_position_valid', chunk(-1, 1, 'Chats check'));
+    await refusedBy('assistant_chat_chunks_page_valid', chunk(0, 0, 'Chats check'));
+    await refusedBy('assistant_chat_chunks_text_usable', chunk(1, 1, '  '));
+    await refusedBy('assistant_chat_chunks_text_usable', chunk(2, 1, 'x'.repeat(4001)));
+    // And a good one is kept, with its vector made by Postgres.
+    await chunk(3, 2, 'Saffron borders on the pallu')();
+    const [row] = await sql<{ hit: boolean }[]>`select tsv @@ to_tsquery('simple', 'saffr:*') as hit from assistant_chat_chunks where file_id = ${file}::uuid and position = 3`;
+    expect(row?.hit).toBe(true);
   });
 });
