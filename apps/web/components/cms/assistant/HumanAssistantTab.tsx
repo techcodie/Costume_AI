@@ -57,7 +57,7 @@ const UNDERSTANDS: readonly [string, string][] = [
   ['Say that again', 'repeats her last line'],
   ['Slower · Faster', 'changes how fast she speaks'],
   ['Stop', 'she stops and waits for Speak; tapping Speak while she talks stops her at once'],
-  ['Put it in a PDF', 'the chat as a printable PDF'],
+  ['Put it in a PDF', 'the last answer as a PDF on this website’s letterhead when Answers and letterhead has a company name; otherwise the chat as a printable PDF'],
   ['Read the summary', 'the last answer, short'],
   ['What did I ask?', 'the questions asked so far'],
   ['Take me to …', 'opens a menu by its name, also in Hinglish (“budget kholo”); a name in no menu, she says so and opens nothing'],

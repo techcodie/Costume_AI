@@ -40,6 +40,7 @@ import { useLayer } from '../layer';
 import { AddDataTab } from './AddDataTab';
 import { ChatTab, type TryRequest } from './ChatTab';
 import { HumanAssistantTab } from './HumanAssistantTab';
+import { LetterheadTab } from './LetterheadTab';
 import { MenusTab } from './MenusTab';
 import { MessagesTab } from './MessagesTab';
 import { atWebsite, PATH } from './model';
@@ -56,6 +57,8 @@ const TABS = [
   { k: 'msgs', l: 'Bot messages' },
   { k: 'set', l: 'Settings' },
   { k: 'sites', l: 'Websites' },
+  // The client's assistant v2, tab 07: AI-written answers, long answers as a PDF, and the letterhead (0245).
+  { k: 'letter', l: 'Answers and letterhead' },
   // The client's assistant v2, tab 08 (22 December): her own settings, one row per website (0243).
   { k: 'human', l: 'Human assistant' },
 ] as const;
@@ -140,7 +143,7 @@ export function Assistant({ initialTab }: { initialTab?: string }): React.ReactE
   return (
     <div data-testid="cms-assistant">
       <p className={cx('as-lead')}>
-        A chatbot that answers only from the material you add, stays on costume topics, shows its source, links to the right menu, opens with a line that fits the page the customer is on, and offers your team or a demo when the customer goes quiet. It quotes your library word for word; nothing it says is written by a model. These tabs control all of it.
+        A chatbot that answers only from the material you add, stays on costume topics, shows its source, links to the right menu, opens with a line that fits the page the customer is on, and offers your team or a demo when the customer goes quiet. With a website’s “Write answers with AI” on (Answers and letterhead), answers are written by AI from your library and show their sources; with it off, or whenever AI cannot answer, it quotes your library word for word and says so. These tabs control all of it.
       </p>
       <div className={cx('row as-site')} data-testid="cms-as-site-picker" data-site={s.website.id}>
         <label className={cx('sub')} htmlFor="cms-as-website">Website</label>
@@ -164,6 +167,7 @@ export function Assistant({ initialTab }: { initialTab?: string }): React.ReactE
         <section className={cx('as-view')} hidden={tab !== 'msgs'} data-testid="cms-as-view-msgs"><MessagesTab {...props} /></section>
         <section className={cx('as-view')} hidden={tab !== 'set'} data-testid="cms-as-view-set"><SettingsTab {...props} /></section>
         <section className={cx('as-view')} hidden={tab !== 'sites'} data-testid="cms-as-view-sites"><WebsitesTab {...props} pick={pick} /></section>
+        <section className={cx('as-view')} hidden={tab !== 'letter'} data-testid="cms-as-view-letter"><LetterheadTab website={s.website.id} /></section>
         <section className={cx('as-view')} hidden={tab !== 'human'} data-testid="cms-as-view-human"><HumanAssistantTab website={s.website.id} /></section>
       </div>
     </div>
