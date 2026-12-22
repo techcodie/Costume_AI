@@ -17,7 +17,7 @@ const ctx = (more: Partial<HumanContext> = {}): HumanContext => ({
   quick: ['How do I start?'], teamHref: '/about/us?type=team#contact', demoHref: '/about/us?type=demo#contact', ...more,
 });
 type Cmd = Exclude<VoiceCommand, { kind: 'ask' }>;
-const simple = (kind: Exclude<Cmd['kind'], 'open' | 'choose'>): Cmd => ({ kind }) as Cmd;
+const simple = (kind: Exclude<Cmd['kind'], 'open' | 'choose' | 'noPlace'>): Cmd => ({ kind }) as Cmd;
 const VIDEO = { name: 'Video Analysis', href: '/video-analysis' };
 
 describe('her settings as his tab 08 ships them', () => {
@@ -87,11 +87,24 @@ describe('her line, and what follows it', () => {
     });
   });
 
-  it('talk to your team and book a demo: the contact page, marked; never while she may not, and never without one', () => {
-    expect(turnFor(simple('team'), ctx())).toEqual({ say: HER.team, act: { kind: 'go', href: '/about/us?type=team#contact' } });
-    expect(turnFor(simple('demo'), ctx())).toEqual({ say: HER.demo, act: { kind: 'go', href: '/about/us?type=demo#contact' } });
+  it('talk to your team and book a demo: asked first, then the contact page, marked; never while she may not, and never without one', () => {
+    expect(turnFor(simple('team'), ctx())).toEqual({ say: HER.confirmTeam, act: { kind: 'confirm', href: '/about/us?type=team#contact', then: HER.team } });
+    expect(turnFor(simple('demo'), ctx())).toEqual({ say: HER.confirmDemo, act: { kind: 'confirm', href: '/about/us?type=demo#contact', then: HER.demo } });
+    expect(HER.confirmTeam).toMatch(/Say yes or no\.$/);
     expect(turnFor(simple('team'), ctx({ settings: { ...HUMAN_DEFAULTS, mayTeam: false } })).act).toEqual({ kind: 'none' });
     expect(turnFor(simple('demo'), ctx({ demoHref: null }))).toEqual({ say: HER.notTeam, act: { kind: 'none' } });
+  });
+
+  it('two places of one name are asked about by the menu each sits under; a place in no menu is said to be not found', () => {
+    const shop = { name: 'Brands', href: '/shop?tab=brands', where: 'Shop' };
+    const house = { name: 'Brands', href: '/designer/brands', where: 'Designer House' };
+    expect(turnFor({ kind: 'choose', places: [shop, house] }, ctx())).toEqual({
+      say: 'Did you mean Brands under Shop or Brands under Designer House?', act: { kind: 'choosing', places: [shop, house] },
+    });
+    expect(turnFor({ kind: 'noPlace', said: 'moon' }, ctx())).toEqual({
+      say: 'I could not find “moon” in this website’s menus, so I have not opened anything. Say the menu’s name as it is on the screen.',
+      act: { kind: 'none' },
+    });
   });
 
   it('hello says her name; what can I do here reads the page’s opening and its quick questions', () => {

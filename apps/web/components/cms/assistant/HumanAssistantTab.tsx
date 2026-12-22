@@ -30,7 +30,12 @@ interface Draft {
   mayOpen: boolean; mayReport: boolean; mayTeam: boolean; showText: boolean;
 }
 
-const draftOf = (s: HumanSettings): Draft => ({ ...s, pauseMs: String(s.pauseMs), patienceSeconds: String(s.patienceSeconds) });
+/** Her fields, and only hers: what the server read back carries `updatedAt` too, which a save does not send. */
+const draftOf = (s: HumanSettings): Draft => ({
+  name: s.name, greeting: s.greeting, quietLine: s.quietLine, lang: s.lang, voice: s.voice, rate: s.rate, pitch: s.pitch,
+  pauseMs: String(s.pauseMs), patienceSeconds: String(s.patienceSeconds),
+  mayOpen: s.mayOpen, mayReport: s.mayReport, mayTeam: s.mayTeam, showText: s.showText,
+});
 const same = (a: Draft, b: Draft): boolean => (Object.keys(a) as (keyof Draft)[]).every((k) => a[k] === b[k]);
 
 /** The draft as the API takes it; a sentence for a number that is not one. */
@@ -47,12 +52,12 @@ function settingsOf(d: Draft): { value: HumanSettings } | { error: string } {
 const UNDERSTANDS: readonly [string, string][] = [
   ['Say that again', 'repeats her last line'],
   ['Slower · Faster', 'changes how fast she speaks'],
-  ['Stop', 'she stops and waits for Speak'],
+  ['Stop', 'she stops and waits for Speak; tapping Speak while she talks stops her at once'],
   ['Put it in a PDF', 'the chat as a printable PDF'],
   ['Read the summary', 'the last answer, short'],
   ['What did I ask?', 'the questions asked so far'],
-  ['Take me to …', 'opens a menu by its name, also in Hinglish (“budget kholo”)'],
-  ['Talk to your team · Book a demo', 'opens the contact page'],
+  ['Take me to …', 'opens a menu by its name, also in Hinglish (“budget kholo”); a name in no menu, she says so and opens nothing'],
+  ['Talk to your team · Book a demo', 'asks “Shall I…? Say yes or no”, then opens the contact page'],
   ['Switch to chat', 'closes her panel'],
   ['What can I do here?', 'the page’s opening and its quick questions'],
 ];

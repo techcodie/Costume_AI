@@ -23,14 +23,15 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { commandOf } from '../../lib/assistant-commands';
+import { answerOf, commandOf, type Place } from '../../lib/assistant-commands';
 import { safeHref, withType } from '../../lib/assistant-chat';
 import { markResume, openFromAssistant, setAssistantNavigator, takeResume } from '../../lib/assistant-navigate';
 import { talkLine } from '../../lib/assistant-talk';
 import {
-  fillName, placesFrom, readVoiceChoice, styleOf, turnFor, useHumanSettings, writeVoiceChoice, type HumanSettings, type VoiceChoice,
+  fillName, HER, placesFrom, readVoiceChoice, styleOf, turnFor, useHumanSettings, writeVoiceChoice, type HumanSettings, type VoiceChoice,
 } from '../../lib/human-assistant';
-import { TALK_LISTENS_NOTE, TALK_NOTE } from '../../lib/speech';
+import { CLIP_NOTE, clipEarAvailable } from '../../lib/clip-ear';
+import { recognitionCtor, TALK_LISTENS_NOTE, TALK_NOTE } from '../../lib/speech';
 import type { AskOptions, ChatEntry } from '../../lib/useAssistant';
 import { useTalk, type CommandTurn, type Talk } from '../../lib/useTalk';
 import { ownFileLine, voiceByLine } from '../../lib/voice';
@@ -52,10 +53,14 @@ export interface Human {
   choice: VoiceChoice | null | 'unread';
   /** Her last line, shown in her panel. */
   line: string | null;
+  /** The last thing she heard (or was typed to her), as it was taken: shown, so a wrong hearing is seen. */
+  heard: string | null;
   /** "Put it in a PDF": bumped each time, so the chat's PDF sheet opens. */
   reportSignal: number;
   listenHindi: boolean;
   setListenHindi: (on: boolean) => void;
+  /** This browser has no recogniser, and she listens by recording clips (a signed-in member: lib/clip-ear.ts). */
+  byClip: boolean;
   /** Inside a tap: her panel opens, she greets (unless `quietly`), and she listens. */
   openPanel: (quietly?: boolean) => void;
   /** Back to chat: her panel closes, and the voice ends. */
@@ -65,7 +70,7 @@ export interface Human {
   choose: (choice: VoiceChoice) => void;
   /** Typed to her, or a chip: said to her as if spoken. */
   tell: (text: string) => void;
-  /** Speak: listening again when she waits; waiting when she listens. */
+  /** Speak: listening again when she waits; waiting when she listens; while she speaks, she stops at once and listens. */
   speakButton: () => void;
 }
 
@@ -96,14 +101,38 @@ export function useHuman(i: HumanInputs): Human {
   const [line, setLine] = useState<string | null>(null);
   const [reportSignal, setReportSignal] = useState(0);
   const [listenHindi, setListenHindi] = useState(false);
+  const [byClip, setByClip] = useState(false);
+  const [heard, setHeard] = useState<string | null>(null);
   const speed = useRef(1);
+  /** What she has just asked: "Shall I …? Say yes or no", or "Did you mean A or B?". One sentence long. */
+  const asking = useRef<{ kind: 'confirm'; href: string; then: string } | { kind: 'choosing'; places: Place[] } | null>(null);
   const now = useRef({ i, settings, line, open });
   now.current = { i, settings, line, open };
 
   const command = useCallback((said: string): CommandTurn | null => {
     const { i: inputs, settings: s, line: last } = now.current;
+    setHeard(said.trim() === '' ? null : said.trim());
+    const waiting = asking.current;
+    asking.current = null;
+    const show = (say: string): void => {
+      if (!s.showText) return;
+      inputs.voiced('person', s.name, said);
+      inputs.voiced('her', s.name, say);
+    };
+    // "Shall I …? Say yes or no": yes goes, no stays; anything else is taken as it was said.
+    if (waiting?.kind === 'confirm') {
+      const answer = answerOf(said);
+      if (answer === 'yes') {
+        show(waiting.then);
+        return { say: waiting.then, after: () => { openFromAssistant(waiting.href); } };
+      }
+      if (answer === 'no') {
+        show(HER.notNow);
+        return { say: HER.notNow };
+      }
+    }
     const visits = inputs.entries.flatMap((e) => (e.kind === 'reply' ? e.reply.visit : []));
-    const cmd = commandOf(said, placesFrom(visits));
+    const cmd = commandOf(said, placesFrom(visits), { name: s.name, choosing: waiting?.kind === 'choosing' ? waiting.places : undefined });
     if (cmd.kind === 'ask') return null;
     const lastAnswer = [...inputs.entries].reverse().find((e) => e.kind === 'reply' && e.reply.kind === 'answer' && e.reply.passages.length > 0);
     const contact = safeHref(inputs.contactHref);
@@ -115,10 +144,7 @@ export function useHuman(i: HumanInputs): Human {
       teamHref: contact === null ? null : withType(contact, 'team'),
       demoHref: contact === null ? null : withType(contact, 'demo'),
     });
-    if (s.showText) {
-      inputs.voiced('person', s.name, said);
-      inputs.voiced('her', s.name, turn.say);
-    }
+    show(turn.say);
     const act = turn.act;
     switch (act.kind) {
       case 'speed': return { say: turn.say, now: () => { speed.current = act.speed; } };
@@ -126,6 +152,8 @@ export function useHuman(i: HumanInputs): Human {
       case 'wait': return { say: turn.say, after: () => talkRef.current?.end() };
       case 'close': return { say: turn.say, after: () => closeRef.current() };
       case 'go': return { say: turn.say, after: () => { openFromAssistant(act.href); } };
+      case 'confirm': asking.current = act; return { say: turn.say };
+      case 'choosing': asking.current = act; return { say: turn.say };
       case 'none': return { say: turn.say };
     }
   }, []);
@@ -146,6 +174,8 @@ export function useHuman(i: HumanInputs): Human {
   useEffect(() => { if (speaking !== null) setLine(speaking); }, [speaking]);
 
   useEffect(() => { setChoice(readVoiceChoice()); }, []);
+  /* Read in the browser only: the page is drawn on the server first, where there is no microphone to ask about. */
+  useEffect(() => { setByClip(i.signedIn && recognitionCtor() === null && clipEarAvailable()); }, [i.signedIn]);
 
   const closePanel = useCallback((): void => {
     talkRef.current?.end();
@@ -193,6 +223,8 @@ export function useHuman(i: HumanInputs): Human {
     if (!k.on) k.start();
     else if (k.state.mode === 'paused') k.resume();
     else if (k.state.mode === 'listening') k.end();
+    // While she speaks (or an answer is on its way), the tap is an interruption: she stops at once and listens.
+    else if (k.state.mode === 'speaking' || k.state.mode === 'asking') k.hush();
   }, []);
 
   /* Every page she opens goes through one module; before an address in this app, she notes that her voice carries on. */
@@ -238,7 +270,7 @@ export function useHuman(i: HumanInputs): Human {
   }, [open, mode, turnNo, settings.patienceSeconds]);
 
   return {
-    settings, talk, open, choice, line, reportSignal, listenHindi, setListenHindi, openPanel, closePanel, hide, choose, tell, speakButton,
+    settings, talk, open, choice, line, heard, reportSignal, listenHindi, setListenHindi, byClip, openPanel, closePanel, hide, choose, tell, speakButton,
   };
 }
 
@@ -271,6 +303,16 @@ export function HumanButton({ human }: { human: Human }): React.ReactElement {
   );
 }
 
+/**
+ * Where what is said goes, and whose voice answers: the browser's own services (TALK_NOTE), the server's natural voice
+ * (whose it is, as its maker asks), and, where the browser cannot listen, the clip sent to the app's speech service.
+ */
+export function privacyLine(byClip: boolean, serverVoice: boolean, service: string): string {
+  const voice = serverVoice ? `${voiceByLine(service)} ${ownFileLine(service)}` : 'Answers are read in your browser’s own voice.';
+  if (byClip) return `${CLIP_NOTE} ${voice}`;
+  return serverVoice ? `${TALK_LISTENS_NOTE} ${voice}` : TALK_NOTE;
+}
+
 /** Her panel, at the bottom of the chat. */
 export function HumanPanel({ human, serverService }: { human: Human; serverService: string }): React.ReactElement {
   const { talk, settings } = human;
@@ -294,6 +336,10 @@ export function HumanPanel({ human, serverService }: { human: Human; serverServi
             <p className="sv-ha-says" data-testid="assistant-human-says">{human.line ?? fillName(settings.greeting, settings.name)}</p>
             {/* The words as they are heard: for the eye only, so a screen reader is not read every half-word. */}
             {talk.hearing === null ? null : <q className="sv-talk-heard" aria-hidden="true" data-testid="assistant-talk-heard">{talk.hearing}</q>}
+            {/* What she took the last line to be, so a wrong hearing is seen, not silent. */}
+            {talk.hearing !== null || human.heard === null ? null : (
+              <p className="sv-ha-heard" data-testid="assistant-human-heard">{`You said: “${human.heard}”`}</p>
+            )}
             <form className="sv-ha-talk" onSubmit={(e) => { e.preventDefault(); send(); }}>
               {talk.recording ? (
                 <button type="button" className="sv-ha-speak" onClick={talk.doneSpeaking} data-testid="assistant-human-done">Done speaking</button>
@@ -310,7 +356,7 @@ export function HumanPanel({ human, serverService }: { human: Human; serverServi
               <button type="button" className="sv-ha-stop" onClick={talk.hush} data-testid="assistant-talk-stop">Stop speaking</button>
             ) : null}
             {s.mode === 'paused' ? <button type="button" className="sv-ha-stop" onClick={talk.resume} data-testid="assistant-talk-resume">Listen again</button> : null}
-            <div className="sv-ha-chips" role="group" aria-label={`Ask ${settings.name}`}>
+            <div className="sv-ha-chips" role="group" aria-label={`Ask ${settings.name}`} data-testid="assistant-human-chips">
               {HUMAN_CHIPS.map((c) => <button key={c} type="button" onClick={() => human.tell(c)} data-testid="assistant-human-chip">{c}</button>)}
             </div>
             <div className="sv-ha-foot">
@@ -319,7 +365,7 @@ export function HumanPanel({ human, serverService }: { human: Human; serverServi
               <button type="button" className="sv-ha-back" onClick={human.closePanel} data-testid="assistant-talk-end">Back to chat</button>
             </div>
             <small className="sv-talk-privacy" data-testid="assistant-talk-privacy" data-voice={talk.serverVoice ? serverService.toLowerCase() : 'browser'}>
-              {talk.serverVoice ? `${TALK_LISTENS_NOTE} ${voiceByLine(serverService)} ${ownFileLine(serverService)}` : TALK_NOTE}
+              {privacyLine(human.byClip, talk.serverVoice, serverService)}
             </small>
             {/* Why the voice paused, for the ear: the status line says it to the eye. */}
             <span className="visually-hidden" role="status" data-testid="assistant-talk-paused">{s.mode === 'paused' ? talkLine(s) : null}</span>

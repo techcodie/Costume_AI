@@ -12,7 +12,10 @@ import { describe, expect, it } from 'vitest';
 
 import { SaveChat } from '../components/studio/AssistantDocument';
 import { AssistantPictures } from '../components/studio/AssistantPictures';
-import { CHOOSE_NOTE, CHOOSE_QUESTION, HUMAN_CHIPS, HumanButton, HumanPanel, VoiceChooser, WAITING, type Human } from '../components/studio/HumanAssistant';
+import {
+  CHOOSE_NOTE, CHOOSE_QUESTION, HUMAN_CHIPS, HumanButton, HumanPanel, privacyLine, VoiceChooser, WAITING, type Human,
+} from '../components/studio/HumanAssistant';
+import { CLIP_NOTE } from '../lib/clip-ear';
 import type { AssistantPicture } from '../lib/assistant-contract';
 import type { SourcePictures } from '../lib/assistant-media';
 import type { TalkState } from '../lib/assistant-talk';
@@ -75,7 +78,7 @@ function talkIn(state: TalkState, more: Partial<Pick<Talk, 'hearing' | 'note' | 
 }
 function humanIn(talk: Talk, more: Partial<Omit<Human, 'talk'>> = {}): Human {
   return {
-    settings: HUMAN_DEFAULTS, talk, open: true, choice: 'voice', line: null, reportSignal: 0, listenHindi: false,
+    settings: HUMAN_DEFAULTS, talk, open: true, choice: 'voice', line: null, heard: null, reportSignal: 0, listenHindi: false, byClip: false,
     setListenHindi: noop, openPanel: noop, closePanel: noop, hide: noop, choose: noop, tell: noop, speakButton: noop, ...more,
   };
 }
@@ -170,15 +173,24 @@ describe('her panel', () => {
     expect(note.attrs['data-voice']).toBe('openai');
     expect(note.text).toBe(`${TALK_LISTENS_NOTE} ${VOICE_BY_OPENAI} ${OWN_FILE_NOT_SENT}`);
     expect(note.text).toMatch(/^Talk listens with your browser’s own service: .* Voice by OpenAI: an AI-generated voice, not a person\. /);
-    // Groq's voice is named as Groq's.
-    const groq = one(panel(humanIn(talkIn({ mode: 'listening', turn: 0, quiet: 0 }, { serverVoice: true })), 'Groq'), 'assistant-talk-privacy');
-    expect(groq.attrs['data-voice']).toBe('groq');
-    expect(groq.text).toContain('Voice by Groq: an AI-generated voice, not a person. Answers read aloud are sent to Groq to be spoken.');
-    expect(groq.text).not.toMatch(/OpenAI/);
+    // The voice is named as the server names it: the fake, in tests, is not passed off as OpenAI's.
+    const fake = one(panel(humanIn(talkIn({ mode: 'listening', turn: 0, quiet: 0 }, { serverVoice: true })), 'the fake voice'), 'assistant-talk-privacy');
+    expect(fake.attrs['data-voice']).toBe('the fake voice');
+    expect(fake.text).toContain('Voice by the fake voice: an AI-generated voice, not a person. Answers read aloud are sent to the fake voice to be spoken.');
+    expect(fake.text).not.toMatch(/OpenAI/);
     // Off, the browser's note, which names neither.
     const off = one(panel(humanIn(talkIn({ mode: 'listening', turn: 0, quiet: 0 }))), 'assistant-talk-privacy');
     expect([off.attrs['data-voice'], off.text]).toEqual(['browser', TALK_NOTE]);
-    expect(off.text).not.toMatch(/OpenAI|Groq/);
+    expect(off.text).not.toMatch(/OpenAI|fake/);
+  });
+
+  it('shows what she took the last line to be, so a wrong hearing is seen; while words are still being heard, those instead', () => {
+    const said = one(panel(humanIn(talkIn({ mode: 'speaking', turn: 1, text: 'I will wait.', deaf: false }), { heard: 'stop karo' })), 'assistant-human-heard');
+    expect(said.text).toBe('You said: “stop karo”');
+    const hearing = panel(humanIn(talkIn({ mode: 'listening', turn: 1, quiet: 0 }, { hearing: 'take me to' }), { heard: 'stop karo' }));
+    expect(byTestId(hearing, 'assistant-human-heard')).toHaveLength(0);
+    expect(one(hearing, 'assistant-talk-heard').text).toBe('take me to');
+    expect(byTestId(panel(humanIn(talkIn({ mode: 'listening', turn: 0, quiet: 0 }))), 'assistant-human-heard')).toHaveLength(0);
   });
 
   it('shows the words being heard to the eye only, and a voice failure as a line of its own', () => {
@@ -192,6 +204,15 @@ describe('her panel', () => {
     // The note's region is there, empty, before a voice fails.
     const none = one(quiet, 'assistant-talk-note');
     expect([none.attrs['role'], none.text]).toEqual(['status', '']);
+  });
+
+  it('where the browser cannot listen and she records clips, says they go to our speech service, and whose voice answers', () => {
+    const browserVoice = one(panel(humanIn(talkIn({ mode: 'listening', turn: 0, quiet: 0 }), { byClip: true })), 'assistant-talk-privacy');
+    expect(browserVoice.text).toBe(`${CLIP_NOTE} Answers are read in your browser’s own voice.`);
+    expect(privacyLine(true, true, 'OpenAI')).toBe(`${CLIP_NOTE} ${VOICE_BY_OPENAI} ${OWN_FILE_NOT_SENT}`);
+    // Not by clip: as Talk always said.
+    expect(privacyLine(false, false, 'OpenAI')).toBe(TALK_NOTE);
+    expect(privacyLine(false, true, 'OpenAI')).toBe(`${TALK_LISTENS_NOTE} ${VOICE_BY_OPENAI} ${OWN_FILE_NOT_SENT}`);
   });
 
   it('names her typing line by its words, as the placeholder shows them', () => {

@@ -17,7 +17,7 @@
  */
 import { useEffect, useState } from 'react';
 
-import { chooseLine, helpLine, type Place, type VoiceCommand } from './assistant-commands';
+import { chooseLine, helpLine, noPlaceLine, type Place, type VoiceCommand } from './assistant-commands';
 import type { VoiceStyle } from './speaker';
 import { studioSearchable } from './studio';
 
@@ -117,7 +117,7 @@ const KNOWN_AS: readonly Place[] = [
 
 /** Every place she can open: the menus, the names above, and the assistant's menus seen in this chat's answers. */
 export function placesFrom(visits: readonly { path: string; href: string }[]): Place[] {
-  const menus = studioSearchable().map((m) => ({ name: m.label, href: m.href }));
+  const menus = studioSearchable().map((m) => ({ name: m.label, href: m.href, where: m.group }));
   // "Content Studio › Video analysis": said as its last part, and as a whole.
   const seen = visits.flatMap((v) => {
     const last = v.path.split('›').pop()?.trim() ?? '';
@@ -142,6 +142,9 @@ export const HER = {
   notTeam: 'I am not set up to do that here. Please use the Contact us page.',
   team: 'Of course. I am opening our Contact us page so the team can reach you.',
   demo: 'Certainly. I am opening the page where you can book a demo.',
+  confirmTeam: 'Shall I open our Contact us page, so our team can reach you? Say yes or no.',
+  confirmDemo: 'Shall I open the page where you can book a demo? Say yes or no.',
+  notNow: 'All right. I will stay here.',
   thanks: 'You are most welcome. Take your time. I am here if you need anything else.',
   confused: 'That is all right. Let us go step by step. Tell me what you are working on, or I can connect you with our team.',
   didNotHear: 'I did not hear anything. Take your time, and say it when you are ready.',
@@ -171,6 +174,13 @@ export type HumanAct =
   /** Back to the chat: her panel closes. */
   | { kind: 'close' }
   | { kind: 'go'; href: string }
+  /**
+   * Anything that leaves the chat for the team (the team, a demo) is asked first: "Shall I …? Say yes or no." On yes
+   * she says `then` and goes; on no she stays; anything else is taken as it was said.
+   */
+  | { kind: 'confirm'; href: string; then: string }
+  /** "Did you mean A or B?": the next sentence may be just one of their names. */
+  | { kind: 'choosing'; places: Place[] }
   /** The chat as a PDF, on the screen. */
   | { kind: 'report' };
 
@@ -208,14 +218,15 @@ export function turnFor(cmd: Exclude<VoiceCommand, { kind: 'ask' }>, c: HumanCon
     case 'summary': return { say: c.lastAnswer === null ? HER.askFirstSummary : summaryOf(c.lastAnswer), act: { kind: 'none' } };
     case 'team':
       if (!s.mayTeam || c.teamHref === null) return { say: HER.notTeam, act: { kind: 'none' } };
-      return { say: HER.team, act: { kind: 'go', href: c.teamHref } };
+      return { say: HER.confirmTeam, act: { kind: 'confirm', href: c.teamHref, then: HER.team } };
     case 'demo':
       if (!s.mayTeam || c.demoHref === null) return { say: HER.notTeam, act: { kind: 'none' } };
-      return { say: HER.demo, act: { kind: 'go', href: c.demoHref } };
+      return { say: HER.confirmDemo, act: { kind: 'confirm', href: c.demoHref, then: HER.demo } };
     case 'open':
       if (!s.mayOpen) return { say: cannotOpen(cmd.place), act: { kind: 'none' } };
       return { say: openingFor(cmd.place), act: { kind: 'go', href: cmd.place.href } };
-    case 'choose': return { say: chooseLine(cmd.places), act: { kind: 'none' } };
+    case 'choose': return { say: chooseLine(cmd.places), act: { kind: 'choosing', places: cmd.places } };
+    case 'noPlace': return { say: noPlaceLine(cmd.said), act: { kind: 'none' } };
     case 'help': return { say: helpLine(c.opening, c.quick), act: { kind: 'none' } };
     case 'hello': return { say: hello(s.name), act: { kind: 'none' } };
     case 'thanks': return { say: HER.thanks, act: { kind: 'none' } };

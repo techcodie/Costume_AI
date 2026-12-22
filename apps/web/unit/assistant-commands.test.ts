@@ -53,13 +53,15 @@ describe('open a menu, by its name', () => {
 
   it('one address under two names is one place; two addresses under one name are said back to choose from', () => {
     // "Inventory" is in the side menu and the Menu bar, at one address.
-    expect(commandOf('open inventory', PLACES)).toEqual({ kind: 'open', place: { name: 'Inventory', href: '/designer/inventory' } });
+    expect(commandOf('open inventory', PLACES)).toMatchObject({ kind: 'open', place: { name: 'Inventory', href: '/designer/inventory' } });
     // "Brands" is the Shop's tab and the designer's page: two places.
     const c = commandOf('open brands', PLACES);
     expect(c.kind).toBe('choose');
     if (c.kind !== 'choose') return;
     expect(c.places.map((p) => p.href).sort()).toEqual(['/designer/brands', '/shop?tab=brands']);
-    expect(chooseLine(c.places)).toBe('I found more than one: Brands or Brands. Say open, and the one you want.');
+    // Two places of one name are told apart by the menu each sits under.
+    expect(chooseLine(c.places)).toMatch(/^Did you mean Brands under [A-Za-z &]+ or Brands under [A-Za-z &]+\?$/);
+    expect(chooseLine([{ name: 'Budget', href: '/budget' }, { name: 'Budget plan', href: '/budget/plan' }])).toBe('Did you mean Budget or Budget plan?');
   });
 
   it('a name matched whole beats one it is only part of', () => {

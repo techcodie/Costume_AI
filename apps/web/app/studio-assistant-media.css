@@ -113,7 +113,7 @@
 }
 
 .sv-ha {
-  display: flex; gap: 10px; margin: 8px 12px 12px; padding: 12px; border-radius: 22px; max-height: 62%; overflow-y: auto;
+  display: flex; align-items: flex-start; gap: 10px; margin: 8px 12px 12px; padding: 12px; border-radius: 22px; max-height: 62%; overflow-y: auto;
   background: linear-gradient(160deg, color-mix(in srgb, var(--sv-ac) 9%, #fff), #fff 70%);
   box-shadow: 0 14px 28px -18px rgba(60, 40, 160, .55), inset 0 0 0 1px #ebe9f8;
 }
@@ -130,12 +130,16 @@
 .sv-ha-av[data-mode='paused']::after { border-color: #b7791f; opacity: 1; }
 @keyframes sv-ha-ring { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.12); opacity: .45; } }
 .sv-ha-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+/* Nothing in her panel is squeezed to fit: the panel scrolls instead. The chips row scrolls sideways, which would
+   otherwise let a column squash it to a sliver. */
+.sv-ha-main > * { flex-shrink: 0; }
 .sv-ha-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .sv-ha-head b { font: 700 14px var(--sv-fb); color: #1d1a3d; }
 .sv-ha-head p { margin: 0; font: 500 11.5px var(--sv-fb); color: #55536e; }
 .sv-ha[data-mode='listening'] .sv-ha-head p { color: #1f7a45; }
 .sv-ha-says { margin: 0; font: 500 13px/1.5 var(--sv-fb); color: #2b2850; overflow-wrap: anywhere; }
 .sv-ha .sv-talk-heard { order: 0; }
+.sv-ha-heard { margin: 0; font: 500 11.5px/1.4 var(--sv-fb); color: #55536e; overflow-wrap: anywhere; }
 .sv-ha-talk { display: flex; align-items: center; gap: 6px; }
 .sv-ha-talk input {
   flex: 1; min-width: 0; border: 0; border-radius: 999px; padding: 8px 12px; font: 400 12.5px var(--sv-fb); color: #1b1838;
