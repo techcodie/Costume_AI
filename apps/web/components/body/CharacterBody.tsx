@@ -14,6 +14,7 @@ import type { CharacterMeasurements } from '../../lib/api';
 import type { RecordedGender } from '../../lib/body-view';
 import { MeasurementsForm } from '../MeasurementsForm';
 import { BodyView } from './BodyView';
+import { BroadcastLiveBody } from './LiveBody';
 import { OpenFitting } from './OpenFitting';
 
 export interface CopiedFrom {
@@ -22,13 +23,20 @@ export interface CopiedFrom {
   editedSince: boolean;
 }
 
-export function CharacterBody({ characterId, initial, gender, copiedFrom, actions }: {
+export function CharacterBody({ characterId, initial, gender, copiedFrom, actions, figure = true }: {
   characterId: string;
   initial: CharacterMeasurements | null;
   gender: RecordedGender | null;
   /** Where the sizes came from when they were copied from an actor (0091). */
   copiedFrom: CopiedFrom | null;
   actions?: React.ReactNode;
+  /**
+   * False where the page shows the body elsewhere (the Measurements tab's card):
+   * the panel beside the form is then its readings only, and what the form
+   * holds as typed is said to that card (LiveBody.ts) so the one body moves
+   * with the keystroke.
+   */
+  figure?: boolean;
 }): React.ReactElement {
   return (
     <MeasurementsForm
@@ -36,7 +44,10 @@ export function CharacterBody({ characterId, initial, gender, copiedFrom, action
       characterId={characterId}
       initial={initial}
       aside={(live) => (
+        <>
+        {figure ? null : <BroadcastLiveBody characterId={characterId} numbers={live.numbers} unsaved={live.dirty} />}
         <BodyView
+          figure={figure}
           whose="character"
           numbers={live.numbers}
           storedBuild={live.build}
@@ -66,6 +77,7 @@ export function CharacterBody({ characterId, initial, gender, copiedFrom, action
             </>
           )}
         />
+        </>
       )}
     />
   );

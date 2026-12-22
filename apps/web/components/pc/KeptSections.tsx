@@ -109,9 +109,10 @@ export async function KeptMeasurements({ id }: { id: string }): Promise<React.Re
       <CastingPanel characterId={character.id} characterName={character.canonicalName} measured={recordsMeasurement(character.measurements)} />
       <MeasurementCategories />
       <SharedCharts characterId={character.id} />
-      {/* Keyed on the saved version: a save in the table above refreshes the page and the body starts from it. */}
+      {/* Keyed on the saved version: a save in the table above refreshes the page and the form starts from it. Its
+          panel is the readings only: the body is the card's at the top of the tab, once (figure={false}). */}
       <CharacterBody key={character.measurements?.updatedAt ?? 'unmeasured'} characterId={character.id} initial={character.measurements}
-        gender={profile?.gender ?? null} copiedFrom={copiedFrom} />
+        gender={profile?.gender ?? null} copiedFrom={copiedFrom} figure={false} />
       {sizes.state === 'ready'
         ? <BodySizes charts={sizes.charts} fits={sizes.fits} />
         : <p className="tsend__error" role="alert" data-testid="body-sizes-unreadable">The production’s size charts could not be read, so no size is shown.</p>}

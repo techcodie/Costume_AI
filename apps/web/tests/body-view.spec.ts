@@ -61,36 +61,51 @@ async function openMeasurements(page: Page, characterId: string, show: 'drawing'
 
 const chestMarker = (page: Page) => page.getByTestId('body-figure').locator('[data-region="chest"]');
 
-test.describe('the Body view beside a character\'s measurements', () => {
+/*
+ * 22 Dec: THE BODY IS SHOWN ONCE ON THE TAB. These tests used to read the Body
+ * view beside the form lower down; that panel is now the READINGS only
+ * (BodyView `figure={false}`), and the figure, the photograph, the switches and
+ * the build choice live in the card at the top (CharacterBodyCard.tsx). Each
+ * test asserts the same facts where they now live — the typing still happens in
+ * the form below, and the card draws what it holds, as typed.
+ */
+const bodyCard = (page: Page) => page.getByTestId('pc-body');
+
+test.describe('the body on a character\'s Measurements tab', () => {
   test('typing a chest key by key draws the chest drawBody gives, and an unmeasured knee says what it used', async ({ page, context }) => {
     const org = await seedOrg('body-view-type');
     await useSession(context, org);
     const id = await seedCharacter(org, 'Vesna', 'male');
     await openMeasurements(page, id);
+    const card = bodyCard(page);
 
     // Nothing measured: an outline, never a figure.
     await expect(page.getByTestId('body-view')).toHaveAttribute('data-state', 'unmeasured');
-    await expect(page.getByTestId('body-unmeasured')).toContainText('Not measured yet — type the first measurement and the body appears');
+    await expect(card).toHaveAttribute('data-drawing', 'unmeasured');
+    await expect(card.getByTestId('body-unmeasured')).toContainText('Not measured yet — type the first measurement and the body appears');
     await expect(page.getByTestId('body-figure')).toHaveCount(0);
 
+    // Typed in the form below; drawn in the card above, at once, and tagged Unsaved there.
     await page.getByTestId('field-chestCm').pressSequentially('102');
     await expect(page.getByTestId('body-view')).toHaveAttribute('data-state', 'drawn');
-    await expect(page.getByTestId('body-unsaved')).toBeVisible();
+    await expect(card).toHaveAttribute('data-drawing', 'drawn');
+    await expect(card.getByTestId('body-unsaved')).toBeVisible();
 
     const expected = drawBody({ numbers: { chestCm: 102 }, build: 'man', view: 'front' })
       .regions.find((r) => r.region === 'chest');
     if (expected === undefined) throw new Error('drawBody drew no chest');
+    await expect(card.getByTestId('body-figure')).toHaveCount(1);
     await expect(chestMarker(page)).toHaveAttribute('data-drawn-cm', String(expected.drawnCm));
     await expect(chestMarker(page)).toHaveAttribute('data-source', 'measured');
 
     // The accessible name is built from the same callouts.
-    await expect(page.getByTestId('body-figure')).toHaveAttribute('aria-label', 'Front view of a body drawn at chest 102 cm');
+    await expect(card.getByTestId('body-figure')).toHaveAttribute('aria-label', 'Front view of a body drawn at chest 102 cm');
 
-    // The knee nobody measured, with the thigh unmeasured too, is the build's.
-    await expect(page.getByTestId('body-value-kneeCm')).toContainText('Not measured — drawn from the build');
+    // The knee nobody measured, with the thigh unmeasured too, is the build's — in the readings, and on the figure.
+    await expect(page.getByTestId('body-view').getByTestId('body-value-kneeCm')).toContainText('Not measured — drawn from the build');
     const knee = drawBody({ numbers: { chestCm: 102 }, build: 'man', view: 'front' }).regions.find((r) => r.region === 'knee');
-    await expect(page.getByTestId('body-figure').locator('[data-region="knee"]')).toHaveAttribute('data-drawn-cm', String(knee?.drawnCm));
-    await expect(page.getByTestId('body-figure').locator('[data-region="knee"]')).toHaveAttribute('data-source', 'build');
+    await expect(card.getByTestId('body-figure').locator('[data-region="knee"]')).toHaveAttribute('data-drawn-cm', String(knee?.drawnCm));
+    await expect(card.getByTestId('body-figure').locator('[data-region="knee"]')).toHaveAttribute('data-source', 'build');
 
     // Saving clears the tag; the figure is now the saved numbers.
     await Promise.all([
@@ -99,6 +114,7 @@ test.describe('the Body view beside a character\'s measurements', () => {
     ]);
     await expect(page.getByTestId('saved')).toBeVisible();
     await expect(page.getByTestId('body-unsaved')).toHaveCount(0);
+    await expect(chestMarker(page)).toHaveAttribute('data-drawn-cm', String(expected.drawnCm));
   });
 
   test('a male character opens on the man\'s build, from the recorded gender', async ({ page, context }) => {
@@ -106,11 +122,11 @@ test.describe('the Body view beside a character\'s measurements', () => {
     await useSession(context, org);
     const id = await seedCharacter(org, 'Dragutin Milosavljevic', 'male', { chest: 102, waist: 86, hips: 98 });
     await openMeasurements(page, id);
-    const line = page.getByTestId('body-build-line');
+    const line = bodyCard(page).getByTestId('pc-body-build');
     await expect(line).toHaveAttribute('data-build', 'man');
     await expect(line).toHaveAttribute('data-why', 'gender');
     await expect(line).toContainText('Drawn on an adult man’s build (from the character’s gender)');
-    await expect(page.getByTestId('body-figure')).toHaveAttribute('data-build', 'man');
+    await expect(bodyCard(page).getByTestId('body-figure')).toHaveAttribute('data-build', 'man');
   });
 
   test('with no gender nothing is drawn until a build is chosen, and the choice survives a second browser context', async ({ page, context, browser }) => {
@@ -118,25 +134,28 @@ test.describe('the Body view beside a character\'s measurements', () => {
     await useSession(context, org);
     const id = await seedCharacter(org, 'Vesna', null, { chest: 90, waist: 70, hips: 96 });
     await openMeasurements(page, id);
+    const card = bodyCard(page);
 
     await expect(page.getByTestId('body-view')).toHaveAttribute('data-state', 'no-build');
+    await expect(card).toHaveAttribute('data-state', 'choose');
     await expect(page.getByTestId('body-figure')).toHaveCount(0);
-    await expect(page.getByTestId('body-builds').getByRole('button')).toHaveCount(3);
+    /* Woman, man, or a child — the same three bodies the panel below used to offer. */
+    await expect(card.getByTestId('pc-body-kinds').getByRole('button')).toHaveCount(3);
 
     await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/measurements') && r.request().method() === 'PUT' && r.ok()),
-      page.getByTestId('body-build-woman').click(),
+      page.waitForResponse((r) => r.url().includes(`/api/characters/${id}/build`) && r.request().method() === 'PUT' && r.ok()),
+      card.getByTestId('pc-body-show-woman').click(),
     ]);
-    await expect(page.getByTestId('body-build-line')).toHaveAttribute('data-build', 'woman');
-    await expect(page.getByTestId('body-build-line')).toHaveAttribute('data-why', 'chosen');
+    await expect(card.getByTestId('pc-body-build')).toHaveAttribute('data-build', 'woman');
+    await expect(card.getByTestId('pc-body-build')).toHaveAttribute('data-why', 'chosen');
 
     const second = await browser.newContext();
     try {
       await useSession(second, org);
       const other = await second.newPage();
       await openMeasurements(other, id);
-      await expect(other.getByTestId('body-build-line')).toHaveAttribute('data-build', 'woman');
-      await expect(other.getByTestId('body-figure')).toHaveAttribute('data-build', 'woman');
+      await expect(bodyCard(other).getByTestId('pc-body-build')).toHaveAttribute('data-build', 'woman');
+      await expect(bodyCard(other).getByTestId('body-figure')).toHaveAttribute('data-build', 'woman');
     } finally {
       await second.close();
     }
@@ -147,12 +166,12 @@ test.describe('the Body view beside a character\'s measurements', () => {
     await useSession(context, org);
     const id = await seedCharacter(org, 'Vesna', 'female', { chest: 90, waist: 70, hips: 96 });
     await openMeasurements(page, id);
-    const views = page.getByTestId('body-views');
+    const views = page.getByTestId('pc-body-views');
     await expect(views.getByRole('radio')).toHaveCount(3);
     await expect(views.locator('[tabindex="0"]')).toHaveCount(1);
-    await page.getByTestId('body-view-front').focus();
+    await page.getByTestId('pc-body-view-front').focus();
     await page.keyboard.press('ArrowRight');
-    await expect(page.getByTestId('body-view-side')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('pc-body-view-side')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('body-figure')).toHaveAttribute('data-view', 'side');
     await page.keyboard.press('ArrowRight');
     await expect(page.getByTestId('body-figure')).toHaveAttribute('data-view', 'back');
@@ -166,8 +185,9 @@ test.describe('the Body view beside a character\'s measurements', () => {
     /* A full bust and hip over a narrow waist: the curvy figure's numbers. */
     const id = await seedCharacter(org, 'Vesna', 'female', { chest: 100, waist: 72, hips: 107 });
     await openMeasurements(page, id, 'photo');
+    const card = bodyCard(page);
 
-    const photo = page.getByTestId('body-view').getByTestId('body-standin-photo');
+    const photo = card.getByTestId('body-standin-photo');
     const img = photo.locator('img');
     await expect(photo).toHaveAttribute('data-stand-in', 'woman-curvy');
     await expect(img).toHaveAttribute('src', '/stand-ins/woman-curvy-front.webp');
@@ -175,39 +195,39 @@ test.describe('the Body view beside a character\'s measurements', () => {
     await expect.poll(() => img.evaluate((i: HTMLImageElement) => (i.complete ? i.naturalWidth : 0))).toBe(900);
     /* Never this person, in the caption and in the accessible name alike. */
     await expect(img).toHaveAttribute('alt', 'Woman · Curvy stand-in, front view — not this person');
-    await expect(page.getByTestId('body-view').getByTestId('body-standin-caption')).toContainText('Woman · Curvy stand-in — the figure closest to these measurements, not this person');
-    await expect(page.getByTestId('body-view').getByTestId('body-standin-tape-chest')).toHaveText('Chest 100 cm');
-    await expect(page.getByTestId('body-view').getByTestId('body-standin-tape-waist')).toHaveText('Waist 72 cm');
-    await expect(page.getByTestId('body-view').getByTestId('body-standin-tape-hip')).toHaveText('Hip 107 cm');
+    await expect(card.getByTestId('body-standin-caption')).toContainText('Woman · Curvy stand-in — the figure closest to these measurements, not this person');
+    await expect(card.getByTestId('body-standin-tape-chest')).toHaveText('Chest 100 cm');
+    await expect(card.getByTestId('body-standin-tape-waist')).toHaveText('Waist 72 cm');
+    await expect(card.getByTestId('body-standin-tape-hip')).toHaveText('Hip 107 cm');
     /* Shoulder and thigh were never measured, so no tape claims them. */
-    await expect(page.getByTestId('body-view').getByTestId('body-standin-tape-shoulder')).toHaveCount(0);
-    await expect(page.getByTestId('body-view').getByTestId('body-standin-tape-thigh')).toHaveCount(0);
+    await expect(card.getByTestId('body-standin-tape-shoulder')).toHaveCount(0);
+    await expect(card.getByTestId('body-standin-tape-thigh')).toHaveCount(0);
     await expect(page.getByTestId('body-figure')).toHaveCount(0);
-    /* A photograph is shown, not drawn, and the line under the switches says so. */
-    await expect(page.getByTestId('body-build-line')).toContainText('Shown on an adult woman’s build');
+    /* A photograph is shown, not drawn, and the line under it says so. */
+    await expect(card.getByTestId('pc-body-build')).toContainText('Shown on an adult woman’s build');
     /* Every reading stands beside the picture, none over the body (they used to sit on the right arm). */
     const pic = await photo.locator('.bodyv__photo-pic').boundingBox();
     expect(pic, 'the picture has a box').not.toBeNull();
     for (const region of ['chest', 'waist', 'hip']) {
-      const label = await page.getByTestId('body-view').getByTestId(`body-standin-tape-${region}`).boundingBox();
+      const label = await card.getByTestId(`body-standin-tape-${region}`).boundingBox();
       expect(label, `the ${region} reading has a box`).not.toBeNull();
       expect(label?.x ?? -1, `the ${region} reading starts right of the picture`)
         .toBeGreaterThanOrEqual((pic?.x ?? Number.POSITIVE_INFINITY) + (pic?.width ?? 0));
     }
 
     /* The back is the same figure's. */
-    await page.getByTestId('body-view-back').click();
+    await card.getByTestId('pc-body-view-back').click();
     await expect(img).toHaveAttribute('src', '/stand-ins/woman-curvy-back.webp');
 
     /* The drawing is one press away, and the choice is kept in this browser. */
-    await page.getByTestId('body-show-drawing').click();
-    await expect(page.getByTestId('body-figure')).toBeVisible();
+    await card.getByTestId('pc-body-show-drawing').click();
+    await expect(card.getByTestId('body-figure')).toBeVisible();
     await expect(photo).toHaveCount(0);
-    await expect(page.getByTestId('body-build-line')).toContainText('Drawn on an adult woman’s build');
+    await expect(card.getByTestId('pc-body-build')).toContainText('Drawn on an adult woman’s build');
     const again = await context.newPage();
     await again.goto(`/characters/${id}/measurements`);
-    await expect(again.getByTestId('body-figure')).toBeVisible();
-    await expect(again.getByTestId('body-show-drawing')).toHaveAttribute('aria-checked', 'true');
+    await expect(bodyCard(again).getByTestId('body-figure')).toBeVisible();
+    await expect(again.getByTestId('pc-body-show-drawing')).toHaveAttribute('aria-checked', 'true');
   });
 
   test('a child is drawn, never photographed', async ({ page, context }) => {
@@ -215,13 +235,46 @@ test.describe('the Body view beside a character\'s measurements', () => {
     await useSession(context, org);
     const id = await seedCharacter(org, 'Vesna', null, { chest: 64, waist: 56, hips: 66 });
     await openMeasurements(page, id, 'photo');
+    const card = bodyCard(page);
     await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/measurements') && r.request().method() === 'PUT' && r.ok()),
-      page.getByTestId('body-build-child').click(),
+      page.waitForResponse((r) => r.url().includes(`/api/characters/${id}/build`) && r.request().method() === 'PUT' && r.ok()),
+      card.getByTestId('pc-body-show-child').click(),
     ]);
-    await expect(page.getByTestId('body-build-line')).toHaveAttribute('data-build', 'child');
-    await expect(page.getByTestId('body-figure')).toBeVisible();
-    await expect(page.getByTestId('body-shows')).toHaveCount(0);
+    await expect(card.getByTestId('pc-body-build')).toHaveAttribute('data-build', 'child');
+    await expect(card).toHaveAttribute('data-state', 'child');
+    await expect(card.getByTestId('body-figure')).toBeVisible();
+    await expect(page.getByTestId('pc-body-shows')).toHaveCount(0);
+    await expect(page.getByTestId('body-standin-photo')).toHaveCount(0);
+  });
+
+  test('the tab shows exactly one body: one photograph, or one figure, and the readings below draw neither', async ({ page, context }) => {
+    const org = await seedOrg('body-view-once');
+    await useSession(context, org);
+    const id = await seedCharacter(org, 'Vesna', 'female', { chest: 100, waist: 72, hips: 107 });
+    await openMeasurements(page, id, 'photo');
+    const readings = page.getByTestId('body-view');
+
+    // Photo: one stand-in photograph on the whole page, and no drawn figure.
+    await expect(bodyCard(page).getByTestId('body-standin-photo')).toHaveAttribute('data-stand-in', 'woman-curvy');
+    await expect(page.getByTestId('body-standin-photo')).toHaveCount(1);
+    await expect(page.getByTestId('body-figure')).toHaveCount(0);
+
+    // The readings: the list, the provenance and the actions, a heading that says where the body is — and no body.
+    await expect(readings).toHaveAttribute('data-figure', 'above');
+    await expect(readings.getByRole('heading', { level: 3 })).toHaveText('Readings');
+    await expect(readings.getByTestId('body-shown-above')).toHaveText('The body is shown at the top of this tab.');
+    await expect(readings.getByTestId('body-numbers')).toBeVisible();
+    await expect(readings.getByTestId('body-value-chestCm')).toBeVisible();
+    await expect(readings.getByTestId('body-open-fitting')).toBeVisible();
+    await expect(readings.getByTestId('body-fit-card')).toBeVisible();
+    for (const none of ['body-standin-photo', 'body-figure', 'body-empty-outline', 'body-views', 'body-shows', 'body-builds', 'body-build-line']) {
+      await expect(readings.getByTestId(none), `the readings draw no ${none}`).toHaveCount(0);
+    }
+
+    // Drawing: one figure on the whole page, and no photograph.
+    await bodyCard(page).getByTestId('pc-body-show-drawing').click();
+    await expect(bodyCard(page).getByTestId('body-figure')).toBeVisible();
+    await expect(page.getByTestId('body-figure')).toHaveCount(1);
     await expect(page.getByTestId('body-standin-photo')).toHaveCount(0);
   });
 });

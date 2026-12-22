@@ -53,7 +53,7 @@ function BuildButtons({ onChoose }: { onChoose: (b: FigureBuild) => void }): Rea
 
 export function BodyView({
   whose, numbers, storedBuild, gender, unit, unsaved = false, provenance, sizes, onChooseBuild, actions,
-  readable = true, onRetry,
+  readable = true, onRetry, figure = true,
 }: {
   whose: 'character' | 'actor';
   numbers: Numbers;
@@ -71,6 +71,14 @@ export function BodyView({
   /** False when the measurements could not be read: the shared refusal, with Retry. */
   readable?: boolean;
   onRetry?: () => void;
+  /**
+   * False where the page shows the body somewhere else — a character's
+   * Measurements tab, whose card at the top is the one place the body is chosen
+   * and shown (CharacterBodyCard.tsx). Then this panel is the READINGS: the
+   * list, where the numbers came from, the sizes and the actions, and it says
+   * where the body is — never a second figure, photograph or switch.
+   */
+  figure?: boolean;
 }): React.ReactElement {
   const [view, setView] = useState<DrawnView>('front');
   /* A stand-in photograph first, where there is one: a costume department reads
@@ -96,8 +104,9 @@ export function BodyView({
   /* A refused number goes to the console with what was asked, once per input. */
   const failedReason = drawing.state === 'failed' ? drawing.reason : null;
   useEffect(() => {
-    if (failedReason !== null) console.error('[body] the figure could not be drawn:', failedReason, numbers);
-  }, [failedReason, numbers]);
+    /* Readings only: the card that draws the body says so itself, once. */
+    if (figure && failedReason !== null) console.error('[body] the figure could not be drawn:', failedReason, numbers);
+  }, [figure, failedReason, numbers]);
 
   if (!readable) {
     return (
@@ -112,6 +121,28 @@ export function BodyView({
   }
 
   const choose = (b: FigureBuild): void => { setChanging(false); onChooseBuild?.(b); };
+
+  if (!figure) {
+    return (
+      <section className="bodyv bodyv--readings" data-testid="body-view" data-state={drawing.state} data-whose={whose} data-figure="above">
+        <header className="bodyv__head">
+          <div>
+            <h3 className="bodyv__title">Readings</h3>
+            <p className="bodyv__kicker" data-testid="body-shown-above">The body is shown at the top of this tab.</p>
+          </div>
+          {unsaved ? <span className="bodyv__unsaved" data-testid="body-readings-unsaved">Unsaved</span> : null}
+        </header>
+        <BodyNumbers
+          numbers={numbers}
+          body={drawing.state === 'drawn' ? drawing.body : null}
+          unit={unit}
+          provenance={provenance}
+          {...(sizes === undefined ? {} : { sizes })}
+        />
+        {actions === undefined ? null : <div className="bodyv__actions">{actions}</div>}
+      </section>
+    );
+  }
 
   return (
     <section className="bodyv" data-testid="body-view" data-state={drawing.state} data-whose={whose}>

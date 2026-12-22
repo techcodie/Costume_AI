@@ -108,8 +108,10 @@ test.describe('the stand-in on a character\'s Measurements tab', () => {
       const again = await openTab(other, id);
       await expect(again).toHaveAttribute('data-state', 'photo');
       await expect(again.getByTestId('body-standin-photo')).toHaveAttribute('data-stand-in', 'woman-regular');
-      // The Body view lower on the page shows the same stand-in, not an empty outline.
-      await expect(other.getByTestId('body-view').getByTestId('body-standin-photo')).toHaveAttribute('data-stand-in', 'woman-regular');
+      // Once on the page: the readings lower down draw no second body, and say where the body is.
+      await expect(other.getByTestId('body-standin-photo')).toHaveCount(1);
+      await expect(other.getByTestId('body-view')).toHaveAttribute('data-figure', 'above');
+      await expect(other.getByTestId('body-shown-above')).toHaveText('The body is shown at the top of this tab.');
     } finally {
       await second.close();
     }
