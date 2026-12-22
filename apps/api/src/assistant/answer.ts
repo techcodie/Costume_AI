@@ -21,7 +21,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { ProviderUnavailableError, type AssistantTurn, type CapabilityOutcome, type ResearchAnswer, type ResearchSourceInput } from '@costume/llm';
 
 import type { AssistantLetterhead, AssistantLongAs, AssistantReply, AssistantWritten } from './contract.js';
-import type { EngineItem, EngineMenu, RankedPassage } from './engine.js';
+import type { EngineItem, EngineMenu, EnginePage, RankedPassage } from './engine.js';
 import { pdfText } from './pdf.js';
 
 /** At most this many candidates go to the model: enough to answer from, few enough to answer fast. */
@@ -35,8 +35,10 @@ export interface Candidate {
   key: string;
   itemId: string | null;
   title: string;
-  /** What the model is told it is: "Library", "Your file". */
+  /** What the model is told it is: "This page", "Library", "The visitor's own file". */
   kind: string;
+  /** 0244: 'page' for the visible text of the page the question was asked on. */
+  from?: 'page';
   text: string;
   /** The PDF page the passage is on; null when its item names no pages. */
   page: number | null;
@@ -110,7 +112,25 @@ function hrefOf(item: EngineItem, menus: readonly EngineMenu[]): string | null {
   return null;
 }
 
-const itemKey = (item: EngineItem): string => (item.id === null ? 'attached' : `item:${item.id}`);
+/** The items with no id (the page's text, a visitor's file) are told apart by their titles, as engine.ts `numbered` does. */
+const itemKey = (item: EngineItem): string => (item.id === null ? `attached:${item.title}` : `item:${item.id}`);
+
+/**
+ * THE ORDER CANDIDATES GO TO THE MODEL IN: the text of the page the visitor is on, then the material placed on this
+ * page, then the visitor's own files, then the rest of the website. Each group keeps the ranking's order (best
+ * first), so the closest passage of the page comes before a closer one elsewhere: the page is what they are asking about.
+ */
+export function inPlaceOrder(scored: readonly RankedPassage[], page: EnginePage | null): RankedPassage[] {
+  const menuId = page?.menuId ?? null;
+  const group = (item: EngineItem): number => {
+    if (item.from === 'page') return 0;
+    if (item.id !== null && menuId !== null && item.places.includes(menuId)) return 1;
+    if (item.id === null) return 2;
+    return 3;
+  };
+  // Array.prototype.sort is stable: inside a group the ranking's own order stays.
+  return [...scored].sort((a, b) => group(a.item) - group(b.item));
+}
 
 /**
  * Candidates from one or more rankings, in the order given (the question's own first, then the follow-up's): each
@@ -133,11 +153,12 @@ export function candidatesFrom(rankings: readonly (readonly RankedPassage[])[], 
         key: `${k}#${r.at}`,
         itemId: r.item.id,
         title: r.item.title,
-        kind: r.item.id === null ? 'The visitor\'s own file' : 'Library',
+        kind: r.item.from === 'page' ? 'This page' : r.item.id === null ? 'The visitor\'s own file' : 'Library',
         text: window.map((i) => r.item.passages[i] ?? '').join(' ').trim(),
         page: r.page,
         docPages: pages === null || pages.length === 0 ? null : Math.max(...pages),
         href: hrefOf(r.item, menus),
+        ...(r.item.from === undefined ? {} : { from: r.item.from }),
       });
     }
   }
@@ -167,7 +188,7 @@ export interface ComposeDeps {
 }
 
 /** One source shown per item and page, as the extractive reply numbers them (engine.ts `numbered`). */
-const sourceKey = (c: Candidate): string => `${c.itemId === null ? 'attached' : `item:${c.itemId}`} page:${c.page ?? 'none'}`;
+const sourceKey = (c: Candidate): string => `${c.itemId === null ? `attached:${c.title}` : `item:${c.itemId}`} page:${c.page ?? 'none'}`;
 
 const words = (text: string): number => text.split(/\s+/).filter((w) => w !== '').length;
 
@@ -242,7 +263,7 @@ export async function composeReply(input: ComposeInput, deps: ComposeDeps): Prom
     if (known !== undefined) return known;
     const n = sources.length + 1;
     byKey.set(key, n);
-    sources.push({ n, title: c.title, itemId: c.itemId, ...(c.page === null ? {} : { page: c.page }), ...(c.href === null ? {} : { href: c.href }) });
+    sources.push({ n, title: c.title, itemId: c.itemId, ...(c.page === null ? {} : { page: c.page }), ...(c.href === null ? {} : { href: c.href }), ...(c.from === undefined ? {} : { from: c.from }) });
     return n;
   };
   const paragraphs = outcome.value.paragraphs.map((p) => ({ text: p.text, sources: [...new Set(p.sources.map(numberOf))] }));

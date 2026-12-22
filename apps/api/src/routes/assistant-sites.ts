@@ -43,6 +43,7 @@ import type { OrgTx } from '../org-context.js';
 import { notePictures, replyMedia } from './assistant-media.js';
 import { sealerFor } from '../assistant/answer.js';
 import { answer, call, callJson, idOf, NO_WEBSITE, obj, outputsOf, PDFS_PER_MINUTE, readAsk, sendAnswerPdf, written, type Snapshot } from './assistant.js';
+import type { AssistantChats } from './assistant-chats.js';
 import { isReply } from './cms.js';
 import { humanAssistantOf } from './human-assistant.js';
 
@@ -100,6 +101,8 @@ const strs = (v: unknown, maxItems: number, maxEach: number): string[] | null =>
 
 export function registerAssistantSites(app: FastifyInstance, orgRoute: OrgRouteWrapper, sql: postgres.Sql, options: {
   throttle: ThrottleConfig; publicUrl: string; net: NetDeps; jwtSecret: string;
+  /** 0244: saved chats and the page's own text (routes/assistant-chats.ts); absent, every question is answered as before. */
+  chats?: AssistantChats;
 }): void {
   const own = originOfUrl(options.publicUrl) ?? options.publicUrl;
   const sealer = sealerFor(options.jwtSecret);
@@ -337,13 +340,18 @@ export function registerAssistantSites(app: FastifyInstance, orgRoute: OrgRouteW
     }
     const [count] = await sql<{ v: { ok: boolean } }[]>`select app.assistant_site_count(${a.site.website.id}::uuid) as v`;
     if (count?.v.ok !== true) return send(429, DAY_DONE);
-    const r = await answer(s, asked, fileGate);
+    // 0244: the page's own text and the visitor's saved files first, and the question and its reply kept in their chat.
+    const turn = options.chats === undefined || !options.chats.wanted(b) ? null : await options.chats.begin(request, b, { websiteId: a.site.website.id, home: false }, asked);
+    if (turn !== null && !turn.ok) return send(turn.status, turn.error);
+    const r = await answer(s, asked, fileGate, turn?.extra);
     if (!r.ok) {
       if (r.retryAfter !== undefined) reply.header('retry-after', String(r.retryAfter));
       return send(r.status, r.error);
     }
-    // 0245: written from what was found when this website's AI switch is on, the exact passages otherwise.
+    // 0245: written from what was found when this website's AI switch is on, the exact passages otherwise; the chat
+    // keeps the reply as it was shown, written or quoted, with its sources.
     const composed = await written(sql, s, asked, r, a.site.website.id, sealer, request.log);
+    const chat = turn === null ? null : await turn.save(composed);
     const shown = {
       ...composed,
       visit: composed.visit.map((v) => ({ ...v, href: onWebsite(s.address, v.href) })),
@@ -355,7 +363,7 @@ export function registerAssistantSites(app: FastifyInstance, orgRoute: OrgRouteW
       missing: (err) => request.log.warn({ err }, 'website assistant reply sent without its pictures'),
     });
     return withCors(reply, a.cors).header('cache-control', 'no-store')
-      .send({ ...shown, ...media, version: s.version, ...(session === null ? {} : { session }) });
+      .send({ ...shown, ...media, version: s.version, ...(session === null ? {} : { session }), ...(chat === null ? {} : { chat }) });
   });
 
   // 0245: a reply's answer as a PDF on this website's letterhead, for the same callers as a question.

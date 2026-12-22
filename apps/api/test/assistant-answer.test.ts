@@ -10,11 +10,12 @@ import { describe, expect, it } from 'vitest';
 import { ProviderUnavailableError, type CapabilityOutcome, type ResearchAnswer, type StructuredCallResult } from '@costume/llm';
 
 import {
-  candidatesFrom, composeReply, historyOf, LONG_WORDS, MAX_CANDIDATES, sealerFor,
+  candidatesFrom, composeReply, historyOf, inPlaceOrder, LONG_WORDS, MAX_CANDIDATES, sealerFor,
   type Candidate, type ComposeDeps, type ComposeInput, type SiteOutputs, type Writer,
 } from '../src/assistant/answer.js';
 import type { AssistantLetterhead, AssistantReply } from '../src/assistant/contract.js';
-import { rank, split, type EngineItem, type EngineMenu } from '../src/assistant/engine.js';
+import { shownOf } from '../src/assistant/chats.js';
+import { rank, split, type EngineItem, type EngineMenu, type EnginePage } from '../src/assistant/engine.js';
 import { pdfText, renderAnswerPdf } from '../src/assistant/pdf.js';
 
 const LETTERHEAD: AssistantLetterhead = {
@@ -153,6 +154,59 @@ describe('composeReply: falls back to the exact passages, never to a blank', () 
     const r = await composeReply(input(), d.deps);
     expect(r.writtenBy).toBe('ai');
     expect(d.why).toEqual(['the spend could not be recorded']);
+  });
+});
+
+describe('the order candidates go to the model in (0244 with 0245)', () => {
+  const MENUS: EngineMenu[] = [{ id: 'm-fit', path: 'Fittings', keywords: 'fitting', href: '/fittings', position: 0 }];
+  const PAGE: EnginePage = { id: 'p-fit', name: 'Fittings', match: '/fittings', menuId: 'm-fit' };
+  // Every item names "fittings" and "nine": only the half points for this page set them apart, and a tie keeps the order given.
+  const rest: EngineItem = { id: 'i-rest', projectId: null, title: 'Fittings nine', places: ['all'], passages: ['Fittings at nine, fittings at nine, nine fittings.'] };
+  const placed: EngineItem = { id: 'i-placed', projectId: null, title: 'Studio hours', places: ['m-fit'], passages: ['Fittings begin at nine.'] };
+  const file: EngineItem = { id: null, projectId: null, title: 'brief.pdf', places: ['all'], passages: ['Our fittings are at nine.'], pages: [2] };
+  const page: EngineItem = {
+    id: null, projectId: null, title: 'This page: Fittings', places: ['all'], passages: ['Fittings start at nine.'], pages: null, boost: 0.5, from: 'page',
+  };
+
+  it('the page\'s text, then this page\'s material, then the visitor\'s files, then the rest of the website', () => {
+    const ranked = rank('when are fittings at nine', [rest, file, placed, page], PAGE).scored;
+    expect(ranked.length, 'every item scored').toBe(4);
+    const c = candidatesFrom([inPlaceOrder(ranked, PAGE)], MENUS);
+    expect(c.map((x) => x.title)).toEqual(['This page: Fittings', 'Studio hours', 'brief.pdf', 'Fittings nine']);
+    expect(c.map((x) => x.kind)).toEqual(['This page', 'Library', 'The visitor\'s own file', 'Library']);
+    expect(c[0]?.from).toBe('page');
+    expect(c.slice(1).every((x) => x.from === undefined)).toBe(true);
+  });
+
+  it('with no page, the material is ranked as the engine ranked it, files before the rest', () => {
+    const ranked = rank('when are fittings at nine', [rest, file, placed], null).scored;
+    expect(inPlaceOrder(ranked, null).map((x) => x.item.title)).toEqual(['brief.pdf', 'Fittings nine', 'Studio hours']);
+  });
+
+  it('two items with no id (the page, a file) are two sources, never one', async () => {
+    const ranked = inPlaceOrder(rank('fittings nine', [file, page], PAGE).scored, PAGE);
+    const candidates = candidatesFrom([ranked], MENUS);
+    expect(candidates).toHaveLength(2);
+    const w = writer({ paragraphs: [{ text: 'At nine.', sources: ['S1', 'S2'] }], unanswerable: false });
+    const r = await composeReply(input({ candidates }), deps(w.write).deps);
+    expect(r.sources).toEqual([
+      { n: 1, title: 'This page: Fittings', itemId: null, from: 'page' },
+      { n: 2, title: 'brief.pdf', itemId: null, page: 2 },
+    ]);
+    expect(r.paragraphs).toEqual([{ text: 'At nine.', sources: [1, 2] }]);
+  });
+
+  it('a saved chat keeps a written reply as written, with its paragraphs; a quoted one as quoted', async () => {
+    const w = writer({ paragraphs: [{ text: 'It comes back on inspection.', sources: ['S1'] }], unanswerable: false });
+    const written = await composeReply(input({ candidates: [cand({ key: 'a' })] }), deps(w.write).deps);
+    const kept = shownOf(written);
+    expect(kept.writtenBy).toBe('ai');
+    expect(kept.paragraphs).toEqual([{ text: 'It comes back on inspection.', sources: [1] }]);
+    // Nothing a chat cannot show again is kept: no seal, no long-answer choice.
+    expect(Object.keys(kept).sort()).toEqual(['kind', 'paragraphs', 'passages', 'sources', 'text', 'visit', 'writtenBy']);
+    const quoted = shownOf(await composeReply(input({ candidates: [cand({ key: 'a' })] }, { aiAnswers: false }), deps(w.write).deps));
+    expect(quoted.writtenBy).toBe('extract');
+    expect(quoted.paragraphs).toBeUndefined();
   });
 });
 

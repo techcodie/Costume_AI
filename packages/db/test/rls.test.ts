@@ -262,6 +262,9 @@ describe('the enforcement flags themselves', () => {
       assistant_websites: 'public_id', assistant_website_versions: 'digest',
       // 0245 · a website's answers and letterhead: functions only.
       assistant_outputs: 'long_as',
+      // 0244 · saved chats, a visitor's files and their passages, and a website's choices for them: functions only.
+      assistant_chat_settings: 'chats_per', assistant_chats: 'page_key', assistant_chat_messages: 'role',
+      assistant_chat_files: 'storage_key', assistant_chat_chunks: 'text',
     };
     const TWO_PARTY: Record<string, [string, string]> = {
       lead_applications: ['poster_org_id', 'applicant_org_id'],

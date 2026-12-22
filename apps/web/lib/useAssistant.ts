@@ -19,11 +19,17 @@
  *
  * A new page is a new conversation (his `openChat` on a page change). Every entry carries an id minted when it is
  * made, and a reply replaces its "looking" line by that id, never by position.
+ *
+ * SAVED CHATS (0244): drawn inside ChatShell.tsx, a question also carries the chat it is saved in and the words of
+ * the page it is asked on (lib/assistant-chats.tsx), a chat opened again shows its saved lines, and a file goes into
+ * the chat, where it is read once and searched for every question after. Outside the shell, nothing changes.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { AssistantAsk, AssistantConfig, AssistantFile, AssistantReply, AssistantReplyKind, AssistantTalkAsk, AssistantTurn } from './assistant-contract';
 import { answerText, PEOPLE_HINT, peopleOf, peopleText, sourceHref, writtenOf, type ShownPeople, type ShownWritten } from './assistant-answer';
+import type { AssistantChatAsk, AssistantChatLine, AssistantChatSummary, AssistantShown } from './assistant-chats-contract';
+import { useChatsBridge } from './assistant-chats';
 import { afterReply, attachProblem, formatBytes, isAssistantConfig, isAssistantReply, mimeOf, saysOff } from './assistant-chat';
 import { mediaOf, NO_MEDIA, type ShownMedia } from './assistant-media';
 import { assistantRoutes, useAssistantSite } from './assistant-site';
@@ -104,9 +110,10 @@ function shown(reply: AssistantReply, question: string): ShownReply {
     kind: reply.kind,
     text: reply.text,
     passages: reply.passages.map((p) => ({ id: newId(), text: p.text, source: p.source })),
+    // The page's own words come with no library item either; only a visitor's file is their own.
     sources: reply.sources.map((s) => {
       const href = sourceHref(s);
-      return { n: s.n, title: s.title, own: s.itemId === null, page: s.page ?? null, ...(href === undefined ? {} : { href }) };
+      return { n: s.n, title: s.title, own: s.itemId === null && s.from !== 'page', page: s.page ?? null, ...(href === undefined ? {} : { href }) };
     }),
     visit: reply.visit.map((v) => ({ id: newId(), path: v.path, href: v.href })),
     file: reply.file,
@@ -133,6 +140,44 @@ function historyOf(entries: readonly ChatEntry[]): AssistantTurn[] {
   return turns.slice(-6);
 }
 
+/**
+ * A saved reply, shown again: as it was, without the pictures and the spoken words, which are not kept. One written
+ * by AI comes back written (0245), never as a quotation; its PDF is not kept, so Print stands in for it.
+ */
+export function shownAgain(s: AssistantShown, question = ''): ShownReply {
+  return {
+    kind: s.kind,
+    text: s.text,
+    passages: s.passages.map((p) => ({ id: newId(), text: p.text, source: p.source })),
+    sources: s.sources.map((x) => ({ n: x.n, title: x.title, own: x.itemId === null && x.from !== 'page', page: x.page ?? null })),
+    visit: s.visit.map((v) => ({ id: newId(), path: v.path, href: v.href })),
+    file: null,
+    media: NO_MEDIA,
+    ...(s.writtenBy === undefined ? {} : { written: writtenOf(question, s, newId) }),
+  };
+}
+
+/** A saved chat's lines, as the conversation shows them; each reply with the question it answered. */
+export function entriesOf(lines: readonly AssistantChatLine[]): ChatEntry[] {
+  let asked = '';
+  return lines.map((l): ChatEntry => {
+    if (l.role === 'visitor') {
+      asked = l.text;
+      return { id: newId(), kind: 'asked', text: l.text, file: null };
+    }
+    return l.sources === null ? { id: newId(), kind: 'line', text: l.text } : { id: newId(), kind: 'reply', reply: shownAgain(l.sources, asked) };
+  });
+}
+
+/** The chat the API saved a question in, from its answer; null when it saved none. */
+function savedChat(answer: unknown): AssistantChatSummary | null {
+  if (typeof answer !== 'object' || answer === null || !('chat' in answer)) return null;
+  const c = (answer as { chat: unknown }).chat;
+  if (typeof c !== 'object' || c === null) return null;
+  const o = c as Record<string, unknown>;
+  return typeof o['id'] === 'string' && typeof o['pageKey'] === 'string' && typeof o['title'] === 'string' ? c as AssistantChatSummary : null;
+}
+
 export function useAssistant(path: string, typing: () => boolean): {
   read: ConfigRead;
   entries: ChatEntry[];
@@ -152,6 +197,7 @@ export function useAssistant(path: string, typing: () => boolean): {
   const site = useAssistantSite();
   const routes = assistantRoutes(site);
   const home = site === null;
+  const chats = useChatsBridge();
   const configAt = routes.config;
   const chatAt = routes.chat;
   const [read, setRead] = useState<ConfigRead>({ status: 'loading' });
@@ -226,6 +272,20 @@ export function useAssistant(path: string, typing: () => boolean): {
 
   useEffect(() => () => { if (timer.current !== null) clearTimeout(timer.current); }, []);
 
+  /* A chat opened by the shell (coming back to this page, a past chat, New chat): its lines are what is shown, and a
+     reply still on its way to the chat shown before is dropped. */
+  const openedToken = chats?.opened.token ?? 0;
+  const openedLines = useRef<readonly AssistantChatLine[]>([]);
+  openedLines.current = chats?.opened.lines ?? [];
+  useEffect(() => {
+    if (openedToken === 0) return;
+    generation.current += 1;
+    misses.current = 0;
+    stopIdle();
+    setAttached(null);
+    setEntries(entriesOf(openedLines.current));
+  }, [openedToken, stopIdle]);
+
   const chooseLane = useCallback((id: string): void => {
     const lane = config?.lanes.find((l) => l.id === id);
     if (lane === undefined || id === laneId) return;
@@ -236,6 +296,25 @@ export function useAssistant(path: string, typing: () => boolean): {
 
   const attach = useCallback((file: File): void => {
     if (config === null) return;
+    /* In the shell a file goes into the chat: read once, in the background, and searched for every question after.
+       Its type is checked as before; its size against the website's own limit for this person (0244). */
+    if (chats !== null) {
+      if (attachProblem({ name: file.name, size: 0 }, config.maxFileMB)?.kind === 'type') {
+        setEntries((e) => [...e, { id: newId(), kind: 'note', text: `${file.name}: ${config.messages.fileType}`, problem: 'type' }]);
+        return;
+      }
+      const limitMB = chats.maxFileMB;
+      if (file.size > limitMB * 1024 * 1024) {
+        const text = `${file.name} (${formatBytes(file.size)}): ${config.messages.fileSize} The limit is ${limitMB} MB.`;
+        setEntries((e) => [...e, { id: newId(), kind: 'note', text, problem: 'size' }]);
+        return;
+      }
+      setEntries((e) => [...e, { id: newId(), kind: 'line', text: config.messages.fileOk }]);
+      void chats.addFile(file).then((refused) => {
+        if (refused !== null) setEntries((e) => [...e, { id: newId(), kind: 'note', text: refused, problem: 'type' }]);
+      });
+      return;
+    }
     const problem = attachProblem(file, config.maxFileMB);
     if (problem?.kind === 'type') {
       setEntries((e) => [...e, { id: newId(), kind: 'note', text: `${file.name}: ${config.messages.fileType}`, problem: 'type' }]);
@@ -248,7 +327,7 @@ export function useAssistant(path: string, typing: () => boolean): {
     }
     setAttached({ id: newId(), file, name: file.name, size: file.size });
     setEntries((e) => [...e, { id: newId(), kind: 'line', text: config.messages.fileOk }]);
-  }, [config]);
+  }, [config, chats]);
 
   const detach = useCallback((): void => setAttached(null), []);
 
@@ -299,13 +378,20 @@ export function useAssistant(path: string, typing: () => boolean): {
           return;
         }
       }
-      const body: AssistantAsk & AssistantTalkAsk = {
+      /* In the shell: the chat it is saved in, and the words of the page it is asked on (read now, kept nowhere). */
+      const page = chats === null ? null : await chats.readPage().catch(() => null);
+      const body: AssistantAsk & AssistantTalkAsk & AssistantChatAsk = {
         question: q, path, ...(laneId === null ? {} : { laneId }), ...(file === undefined ? {} : { file }), ...(talk === undefined ? {} : { talk: true }),
         ...(history.length === 0 ? {} : { history }),
+        ...(chats === null ? {} : { chatId: chats.chatId }), ...(page === null ? {} : { page }),
       };
+      const headers: Record<string, string> = { 'content-type': 'application/json' };
+      if (chats !== null && chats.visitor !== null) headers['x-assistant-visitor'] = chats.visitor;
       try {
-        const r = await fetch(chatAt, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+        const r = await fetch(chatAt, { method: 'POST', headers, body: JSON.stringify(body) });
         const answer: unknown = await r.json().catch(() => null);
+        const chat = r.ok ? savedChat(answer) : null;
+        if (chat !== null) chats?.saved(chat);
         if (r.ok && isAssistantReply(answer)) {
           settle({ id: looking, kind: 'reply', reply: shown(answer, q) }, () => {
             const next = afterReply(answer.kind, misses.current);
@@ -322,7 +408,7 @@ export function useAssistant(path: string, typing: () => boolean): {
         settle({ id: looking, kind: 'failed', text: UNREACHED }, null);
       }
     })();
-  }, [config, attached, laneId, path, stopIdle, armIdle, chatAt, home]);
+  }, [config, attached, laneId, path, stopIdle, armIdle, chatAt, home, chats]);
 
   const touched = useCallback((): void => { if (armed.current) armIdle(); }, [armIdle]);
 

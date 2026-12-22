@@ -127,6 +127,7 @@ import { registerDesignCustomizations } from './routes/design-customizations.js'
 import { registerCmsSite } from './routes/cms-site.js';
 import { registerAssistant } from './routes/assistant.js';
 import { registerAssistantSites } from './routes/assistant-sites.js';
+import { createAssistantChats, registerAssistantChats } from './routes/assistant-chats.js';
 import { registerAssistantMedia } from './routes/assistant-media.js';
 import { registerHumanAssistant } from './routes/human-assistant.js';
 import { registerCmsInvoices } from './routes/cms-invoices.js';
@@ -1229,12 +1230,31 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // Sir's 7 December Design customizations and styling (0180): the shop, the productions it is made for, saved designs.
   registerDesignCustomizations(app, orgRoute, storage);
   registerCmsSite(app, orgRoute, sql, { storage });
+  // 0244 · saved chats, a visitor's files and the page's own text, for both question routes below. The member a
+  // request's session names, for this app's own corner: verified here as every token is, or none (a visitor).
+  const chatMember = async (request: FastifyRequest): Promise<string | null> => {
+    if (request.headers.authorization === undefined) return null;
+    try {
+      const payload = await request.jwtVerify<TokenPayload>();
+      if (payload.kind === 'vendor' || typeof payload.sub !== 'string' || !isUuid(payload.sub)) return null;
+      if (payload.sid !== undefined && (typeof payload.sid !== 'string' || !isUuid(payload.sid) || !(await sessions.alive(payload.sid)))) return null;
+      return payload.sub.toLowerCase();
+    } catch {
+      return null;
+    }
+  };
+  const assistantChats = createAssistantChats({ sql, storage, member: chatMember, log: (line) => app.log.warn(line) });
   // Sir's costume assistant, version 1 (0232): the chat corner for anyone, and his admin tabs.
-  registerAssistant(app, orgRoute, sql, { throttle: options.throttle ?? { trustedProxyHops: undefined }, publicUrl: options.publicUrl ?? 'http://localhost:3000', jwtSecret: options.jwtSecret });
+  registerAssistant(app, orgRoute, sql, { throttle: options.throttle ?? { trustedProxyHops: undefined }, publicUrl: options.publicUrl ?? 'http://localhost:3000', jwtSecret: options.jwtSecret, chats: assistantChats });
   // 0242 · the same assistant for other websites: his Websites tab, and the public API a website's page or server calls.
   registerAssistantSites(app, orgRoute, sql, {
     throttle: options.throttle ?? { trustedProxyHops: undefined }, publicUrl: options.publicUrl ?? 'http://localhost:3000',
     net: defaultNetDeps((options.moodboards ?? readMoodboardConfig({})).fetchTestOrigin), jwtSecret: options.jwtSecret,
+    chats: assistantChats,
+  });
+  registerAssistantChats(app, orgRoute, sql, {
+    chats: assistantChats, storage, member: chatMember, publicUrl: options.publicUrl ?? 'http://localhost:3000',
+    throttle: options.throttle ?? { trustedProxyHops: undefined },
   });
   // Its pictures on notes (0235), for his Add data tab; the chat route sends them with the answers that quote a note.
   registerAssistantMedia(app, orgRoute);

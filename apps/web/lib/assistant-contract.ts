@@ -186,7 +186,8 @@ export interface AssistantReply {
    * Numbered from 1. `itemId` is null for the customer's own attached file. `page`, a PDF's: the page the passages
    * citing this source are on, so one PDF quoted from two pages is two sources. Absent when the source names no pages.
    */
-  sources: { n: number; title: string; itemId: string | null; page?: number; href?: string }[];
+  /** 0244: `from` 'page' marks the visible text of the page the question was asked on (itemId null, not the customer's file). 0245: `href` is where a source's item opens. */
+  sources: { n: number; title: string; itemId: string | null; page?: number; href?: string; from?: 'page' }[];
   /** Up to three menus under "You could also visit". */
   visit: { path: string; href: string }[];
   /** The attached file, when there was one: whether it could be read, and why not. */

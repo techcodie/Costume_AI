@@ -15,15 +15,17 @@
  */
 import '../../app/studio-assistant.css';
 import '../../app/studio-assistant-media.css';
+import '../../app/studio-chat-shell.css';
 
 import { useEffect, useRef, useState, type ComponentProps, type ComponentType } from 'react';
 
 import { HELPER_ASK_EVENT } from '../../lib/actions';
 import { STUDIO_CHAT_EVENT } from '../../lib/studio-chat-event';
 import { afterLoadWhenIdle } from '../../lib/when-idle';
-import type { StudioChat } from './StudioChat';
+import type { ChatShell } from './ChatShell';
 
-type ChatProps = ComponentProps<typeof StudioChat>;
+/* The corner comes in its shell (ChatShell.tsx, 0244): its three sizes and its saved chats. */
+type ChatProps = ComponentProps<typeof ChatShell>;
 
 /** Kept for the page's lifetime, so a frame drawn again after a navigation shows the corner at once. */
 let fetched: ComponentType<ChatProps> | null = null;
@@ -44,8 +46,8 @@ export function LazyStudioChat(props: ChatProps) {
     const load = (): void => {
       if (asked) return;
       asked = true;
-      import('./StudioChat').then(
-        (m) => { fetched = m.StudioChat; if (live) setChat(() => m.StudioChat); },
+      import('./ChatShell').then(
+        (m) => { fetched = m.ChatShell; if (live) setChat(() => m.ChatShell); },
         () => { asked = false; },
       );
     };

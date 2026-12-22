@@ -33,12 +33,13 @@ import { LoginThrottle, type ThrottleConfig } from '../auth/throttle.js';
 import { configOf, stockedOf, type ConfigSnapshot } from '../assistant/config.js';
 import type { AssistantLane, AssistantMenu, AssistantOutputs, AssistantPage, AssistantReply, AssistantTryReply } from '../assistant/contract.js';
 import { ask, fill, inLane, laneFor, menuWord, pageFor, rank, split, toReply, toTrace, type EngineItem, type EngineLane, type EnginePage, type Outcome } from '../assistant/engine.js';
-import { candidatesFrom, composeReply, historyOf, sealerFor, type Composed, type Sealer, type SiteOutputs } from '../assistant/answer.js';
+import { candidatesFrom, composeReply, historyOf, inPlaceOrder, sealerFor, type Composed, type Sealer, type SiteOutputs } from '../assistant/answer.js';
 import { pdfText, renderAnswerPdf } from '../assistant/pdf.js';
 import {
   ExtractTimeout, FILE_BODY_LIMIT, FILE_MAX_BYTES, KIND_OF, NOTE_MAX_CHARS, PASSAGES_MAX, TEXT_MAX_CHARS, TOO_LONG, TOO_SLOW, clean, decodeFile, readFile,
 } from '../assistant/files.js';
 import { guideNotes } from '../assistant/guides.js';
+import type { AssistantChats } from './assistant-chats.js';
 import type { OrgTx } from '../org-context.js';
 import { notePictures, replyMedia } from './assistant-media.js';
 import { cms, isReply } from './cms.js';
@@ -92,6 +93,13 @@ const texts = (v: unknown, maxItems: number, maxEach: number): string[] | null =
 /** An id from the path or the body, lowercased; null when it is not one. */
 export const idOf = (v: unknown): string | null => (typeof v === 'string' && isUuid(v) ? v.toLowerCase() : null);
 
+/** 0242's home website: this app's own. 0242 makes it and nothing removes it (app.assistant_home raises otherwise). */
+async function homeWebsite(sql: postgres.Sql): Promise<string> {
+  const [row] = await sql<{ v: string }[]>`select app.assistant_home() as v`;
+  if (row === undefined) throw new Error('impossible: a select of one function returned no row');
+  return row.v;
+}
+
 /** A question as the contract sends it, or the sentence that says what is wrong with it. */
 export interface Asked { question: string; laneId: string | undefined; path: string; projectId: string | null; file: unknown; history: AssistantTurn[] }
 export function readAsk(raw: unknown): Asked | { status: number; error: string } {
@@ -127,7 +135,9 @@ type Answered =
  * One question against one snapshot: sir's `send`. A customer's file is read here and searched with the library
  * for this question only (its source is "Your file: <name>", with no item id); nothing of it is stored.
  */
-export async function answer(s: Snapshot, a: Asked, fileGate: LoginThrottle | null): Promise<Answered> {
+export async function answer(s: Snapshot, a: Asked, fileGate: LoginThrottle | null,
+  /** 0244 (routes/assistant-chats.ts): the page's text and the visitor's saved files, searched first; `libraryOff` for "only this page". */
+  extra?: { items: EngineItem[]; libraryOff: boolean }): Promise<Answered> {
   if (s.projectId === null) return { ok: false, status: 404, error: 'There is no such project.' };
   const lane = laneFor(a.laneId, s.lanes);
   if (lane === null) {
@@ -173,8 +183,15 @@ export async function answer(s: Snapshot, a: Asked, fileGate: LoginThrottle | nu
   }
   const outcome = ask({
     question: a.question, menus: s.menus, topicWords: s.settings.topicWords, lane, page, projectId: s.projectId, library: s.items, attached,
+    ...(extra === undefined ? {} : { extra: extra.items, libraryOff: extra.libraryOff }),
   });
-  const searched = [...(attached === null ? [] : [attached]), ...s.items.filter((it) => it.projectId === s.projectId && inLane(it, lane))];
+  // What `ask` searched, for the written answer: the file sent with this question, the page's text and the visitor's
+  // saved files (0244), then the library unless the website answers from the page alone.
+  const searched = [
+    ...(attached === null ? [] : [attached]),
+    ...(extra?.items ?? []),
+    ...(extra?.libraryOff === true ? [] : s.items.filter((it) => it.projectId === s.projectId && inLane(it, lane))),
+  ];
   return { ok: true, outcome, reply: toReply(outcome, s.messages, bot, menu, file), lane, page, searched };
 }
 
@@ -194,9 +211,9 @@ export async function outputsOf(sql: postgres.ISql, websiteId: string | null): P
 export async function written(sql: postgres.Sql, s: Snapshot, a: Asked, r: Extract<Answered, { ok: true }>, websiteId: string | null, sealer: Sealer,
   log: FastifyBaseLogger): Promise<Composed> {
   const outputs = await outputsOf(sql, websiteId);
-  const rankings = [rank(a.question, r.searched, r.page).scored];
+  const rankings = [inPlaceOrder(rank(a.question, r.searched, r.page).scored, r.page)];
   const before = [...a.history].reverse().find((t) => t.from === 'person');
-  if (before !== undefined) rankings.push(rank(`${before.text} ${a.question}`, r.searched, r.page).scored);
+  if (before !== undefined) rankings.push(inPlaceOrder(rank(`${before.text} ${a.question}`, r.searched, r.page).scored, r.page));
   const bot = s.settings.bot;
   return composeReply({
     question: a.question,
@@ -267,7 +284,11 @@ export function websiteOf(request: FastifyRequest): { ok: true; id: string | nul
 }
 export const NO_WEBSITE = 'There is no such website.';
 
-export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrapper, sql: postgres.Sql, options: { throttle: ThrottleConfig; publicUrl: string; jwtSecret: string }): void {
+export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrapper, sql: postgres.Sql, options: {
+  throttle: ThrottleConfig; publicUrl: string; jwtSecret: string;
+  /** 0244: saved chats and the page's own text (routes/assistant-chats.ts); absent, every question is answered as before. */
+  chats?: AssistantChats;
+}): void {
   const sealer = sealerFor(options.jwtSecret);
   /** PDFs made, across all visitors: each takes a moment of the server's time. */
   const pdfGate = new LoginThrottle(options.throttle, PDFS_PER_MINUTE);
@@ -299,21 +320,28 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
     if (!s.settings.onSite) return reply.code(403).send({ error: 'The assistant is switched off on this site.' });
     // `stocked` is about the project read; an id that names no project is answer()'s 404, as before, not this.
     if (s.projectId !== null && !s.stocked) return reply.code(403).send({ error: UNSTOCKED });
-    const r = await answer(s, a, fileGate);
+    // 0244: the page's own text and the visitor's saved files first, and the question and its reply kept in their chat.
+    const body = obj(request.body);
+    const turn = options.chats === undefined || !options.chats.wanted(body) ? null
+      : await options.chats.begin(request, body, { websiteId: await homeWebsite(sql), home: true }, a);
+    if (turn !== null && !turn.ok) return reply.code(turn.status).send({ error: turn.error });
+    const r = await answer(s, a, fileGate, turn?.extra);
     if (!r.ok) {
       if (r.retryAfter !== undefined) reply.header('retry-after', String(r.retryAfter));
       return reply.code(r.status).send({ error: r.error });
     }
     // Never a trace: how the answer was found is for the admin's Try it panel only. With it, the words Talk says when
     // it was asked by voice, and the quoted notes' pictures (routes/assistant-media.ts).
-    // 0245: written from what was found when the website's AI switch is on, the exact passages otherwise.
+    // 0245: written from what was found when the website's AI switch is on, the exact passages otherwise; the chat
+    // keeps the reply as it was shown, written or quoted, with its sources.
     const composed = await written(sql, s, a, r, null, sealer, request.log);
+    const chat = turn === null ? null : await turn.save(composed);
     const media = await replyMedia(composed, {
       talk: obj(request.body)['talk'] === true,
       read: (ids) => notePictures(sql, ids),
       missing: (err) => request.log.warn({ err }, 'assistant reply sent without its pictures'),
     });
-    return reply.header('cache-control', 'no-store').send({ ...composed, ...media });
+    return reply.header('cache-control', 'no-store').send({ ...composed, ...media, ...(chat === null ? {} : { chat }) });
   });
 
   // 0245: a reply's answer as a PDF on this app's letterhead (its own website's, tab 07).
