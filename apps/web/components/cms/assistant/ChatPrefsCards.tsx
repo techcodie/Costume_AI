@@ -41,28 +41,27 @@ const whole = (v: string, lo: number, hi: number): number | null => {
   return Number.isInteger(n) && n >= lo && n <= hi ? n : null;
 };
 
-/** The chat as the look would draw it: its window, a question, an answer and the question box. */
+/** The chat as the look would draw it: its window, a question, an answer and the question box.
+ *  Surfaces come from the .cms-as-pv classes in cms-assistant.css (light and dark); only
+ *  what the admin types — accent, corners, font — is set here. */
 function Preview({ d }: { d: Draft }): React.ReactElement {
-  const accent = d.accentOn ? d.accent : '#9a2a12';
   const radius = d.corners === 'none' ? 2 : d.corners === 'small' ? 10 : 22;
-  const dark = d.theme === 'dark';
   const font = d.font.trim() === '' ? `'Inter', ${SYSTEM_FONTS}` : `${d.font}, ${SYSTEM_FONTS}`;
-  const bubble = { padding: '7px 10px', borderRadius: Math.min(radius, 14), fontSize: 12, maxWidth: '80%' } as const;
+  const bubble = { borderRadius: Math.min(radius, 14) } as const;
+  const vars = { '--pv-r': `${radius}px`, ...(d.accentOn ? { '--pv-ac': d.accent } : {}) } as React.CSSProperties;
   return (
-    <div style={{ display: 'flex', justifyContent: d.side === 'left' ? 'flex-start' : 'flex-end', padding: 10, borderRadius: 10, background: '#e9e7f2' }}
+    <div className="cms-as-pv" style={vars}
       data-testid="cms-as-look-preview" data-side={d.side} data-theme={d.theme}>
-      <div style={{ width: 230, borderRadius: radius, overflow: 'hidden', fontFamily: font, background: dark ? '#17162a' : '#fff', color: dark ? '#ecebf7' : '#1b1838',
-        boxShadow: '0 14px 30px -18px rgba(22,20,58,.6)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px' }}>
-          <span style={{ width: 24, height: 24, borderRadius: '50%', background: accent, flex: 'none' }} />
-          <b style={{ fontSize: 13 }}>Assistant</b>
+      <div className="cms-as-pv-win" style={{ fontFamily: font }}>
+        <div className="cms-as-pv-head">
+          <span className="cms-as-pv-dot" />
+          <b>Assistant</b>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '8px 12px', background: dark ? '#201f36' : '#faf9ff' }}>
-          <span style={{ ...bubble, alignSelf: 'flex-end', background: accent, color: '#fff' }}>Do you ship abroad?</span>
-          <span style={{ ...bubble, alignSelf: 'flex-start', background: dark ? '#2a2946' : '#f0eff9' }}>We ship to 30 countries. [1]</span>
+        <div className="cms-as-pv-body">
+          <span className="cms-as-pv-q" style={bubble}>Do you ship abroad?</span>
+          <span className="cms-as-pv-a" style={bubble}>We ship to 30 countries. [1]</span>
         </div>
-        <div style={{ margin: 10, padding: '7px 10px', borderRadius: Math.min(radius, 999), fontSize: 11.5, color: dark ? '#b5b3d3' : '#6b6a85',
-          boxShadow: `inset 0 0 0 1px ${dark ? '#37355a' : '#ebe9f8'}` }}>Ask a question…</div>
+        <div className="cms-as-pv-ask">Ask a question…</div>
       </div>
     </div>
   );
