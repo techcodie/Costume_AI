@@ -147,6 +147,7 @@ import { registerConnections } from './connections/index.js';
 import { registerSearch } from './routes/search.js';
 import { registerNeedsMe } from './routes/needs-me.js';
 import { registerActivity } from './activity.js';
+import { registerAssistantPeople } from './routes/assistant-people.js';
 import { registerNextStep } from './routes/next-step.js';
 import { registerDataHealth } from './routes/data-health.js';
 import type { RazorpayConfig } from './billing/razorpay.js';
@@ -1106,6 +1107,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerEvents(app, sql, events);
   // Update 5, Prompt 15e: the activity feeds, and their live event once a change has committed.
   registerActivity(app, orgRoute, events);
+  // 0245 · "what did someone do?" in the chat, read by code from the same log, for those who may read it.
+  registerAssistantPeople(app, orgRoute);
   // Update 5, Prompt 7: the Discussion room, the bell, care, freelancer messages, proposal send.
   registerDiscussion(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
   // The teacher's Made to Measure design (26 November 2026, 0141): client profiles and references, and reference boards.
