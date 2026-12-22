@@ -19,3 +19,6 @@ export function pictureFailed(img: { complete: boolean; naturalWidth: number }):
 export function shownPicture(src: string, failed: string | null): string | null {
   return failed === src ? null : src;
 }
+
+/** What the CMS's own editors say in a picture's place once its address has failed: the site draws nothing there. */
+export const GONE_LINE = 'Not shown on the site: this picture\'s address does not open.';

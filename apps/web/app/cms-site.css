@@ -5,12 +5,14 @@
  * app/cms.css holds his classes; inside the admin panel `.cms-root` gives them
  * his variables. A page on the site sits outside that frame, so `.cms-site`
  * gives them the same values, and adds the two things the site needs that his
- * preview does not: a hero with no picture is one column, and its button is a
+ * preview does not: a hero with no picture (or a dropped one) is one column, and its button is a
  * link (components/site/CmsBlocks.tsx).
  */
 .cms-site{--cms-bg:#f5f4ef;--cms-card:#fff;--cms-ink:#1d1b16;--cms-mu:#77705f;--cms-ln:#ece8dc;--cms-ac:#6a4fd0;--cms-fh:'Antonio','Arial Narrow',sans-serif;--cms-fb:'Inter',system-ui,sans-serif;--cms-fm:'JetBrains Mono',ui-monospace,monospace;color:var(--cms-ink)}
 .cms-site.cms-page{max-width:1080px;margin:18px auto 28px;padding:0 16px}
 .cms-site .cms-pv-hero.cms-noimg{grid-template-columns:1fr}
+/* So is a hero, or a picture-and-text section, whose picture was dropped because its address did not open (SitePicture). */
+.cms-site .cms-pv-hero:not(:has(> img)),.cms-site .cms-pg-split:not(:has(> img)){grid-template-columns:1fr}
 .cms-site a.cms-pv-btn{text-decoration:none}
 .cms-site a.cms-pv-btn:focus-visible{outline:2px solid var(--cms-ink);outline-offset:2px}
 .cms-site .cms-pepv img{max-height:420px}
