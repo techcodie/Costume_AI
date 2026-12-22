@@ -7,7 +7,8 @@
  *   - a caption typed a letter at a time stays in its field, and the order changes with Earlier and Later;
  *   - nothing is kept until Save, and Unsaved says so; after Save the server holds this order and these captions;
  *   - the same picture twice, and a file that is not a picture, are refused one by one, by name;
- *   - a picture that has since been on a mood board is flagged, Save waits until it is removed;
+ *   - a picture that has since been on a mood board is flagged and its place says it is withheld (its address no
+ *     longer opens it, 0237), and Save waits until it is removed;
  *   - a file in the library says pictures go on notes.
  *
  * The pictures are built in code, a colour each picked at random: no media file, and nothing else in the run has
@@ -158,6 +159,12 @@ test('a picture since saved to a mood board is flagged, and Save waits until it 
   await expect(held.getByTestId('cms-as-pic-withheld')).toHaveText(
     'Not shown in the chat: this picture has been on a mood board or in the Image workspace, so it is for reference only.');
   await expect(section.locator(`[data-testid="cms-as-pic"][data-sha="${second.sha256}"]`)).toHaveAttribute('data-withheld', 'no');
+  // Its address no longer opens it (0237), so its place says so and nothing is drawn broken; the other is still drawn.
+  await expect(held.getByTestId('cms-as-pic-gone')).toHaveText('Picture withheld');
+  await expect(held.locator('img')).toHaveCount(0);
+  const shownRow = section.locator(`[data-testid="cms-as-pic"][data-sha="${second.sha256}"]`);
+  await expect(shownRow.locator('img')).toHaveCount(1);
+  await expect.poll(() => shownRow.locator('img').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
   await expect(section.getByTestId('cms-as-pics-blocked')).toHaveText(
     'Remove the pictures that are not shown before saving: a reference-only picture cannot be put on a note again.');
 

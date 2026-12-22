@@ -34,12 +34,14 @@ import Link from 'next/link';
 import type { PageCardDesign } from '../../lib/page-cards';
 import { isSitePath, linkOk, runCss, type RichDoc, type Run } from '../../lib/rich-text';
 import { RECORDS_OF, type Block, type RecordsOf } from '../../lib/site-blocks';
+import { GONE_LINE } from '../../lib/site-picture';
 import type { PublicDesign, PublicMerch } from '../cms/content';
 import { cx } from '../cms/format';
 import { Icon } from '../cms/icons';
 import { DesignLibrary } from '../our-content/DesignLibrary';
 import { MerchCatalogue } from '../our-content/MerchCatalogue';
 import { PageCards } from './PageCards';
+import { SitePicture } from './SitePicture';
 
 /**
  * What a grid of records is drawn from: each page's published records as this
@@ -131,7 +133,11 @@ function LongText({ text, rich, site, single, style, e, at }: {
 const Words = ({ text, e, at }: { text: string; e?: LiveEdit; at: string }): React.ReactElement => (e === undefined ? <Lines text={text} /> : <>{e(at, text, true)}</>);
 
 function Picture({ src, alt, site }: { src: string; alt: string; site: boolean }): React.ReactElement | null {
-  if (src !== '') return <img src={src} alt={alt} />;
+  // The site drops a picture whose address fails; the editor's preview says so in its place.
+  if (src !== '') {
+    return site ? <SitePicture src={src} alt={alt} />
+      : <SitePicture src={src} alt={alt} whenGone={<div className={cx('pv-ph pv-gone')} data-testid="cms-picture-gone"><Icon n="image" s={34} /><span>{GONE_LINE}</span></div>} />;
+  }
   return site ? null : <div className={cx('pv-ph')}><Icon n="image" s={34} /></div>;
 }
 

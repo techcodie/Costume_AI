@@ -18866,3 +18866,57 @@ describe('the natural voice (0240): its switch starts off, and is a boolean or n
     await sql`update platform_settings set value = 'false'::jsonb where key = 'feature.aiVoice'`;
   });
 });
+
+describe('a CMS picture registered reference-only AFTER it was uploaded is no longer served (0237)', () => {
+  const hex = (seed: string): string => seed.repeat(64 / seed.length);
+  /** What /v1/site/images/:sha asks, as the role the API runs as. One row always comes back from a scalar select. */
+  const served = async (sha: string): Promise<string | null> => {
+    const app = postgres(APP_URL, { max: 1, onnotice: () => {} });
+    try {
+      const rows = await app<{ v: string | null }[]>`select app.site_image(${sha}) as v`;
+      const [r] = rows;
+      if (rows.length !== 1 || r === undefined) throw new Error(`app.site_image answered ${rows.length} rows, not one`);
+      return r.v;
+    } finally {
+      await app.end({ timeout: 5 });
+    }
+  };
+
+  it('a CMS picture nobody registered is served: its content type comes back', async () => {
+    const sha = hex('f237');
+    await sql`insert into cms_images (sha256, content_type, byte_size, purpose) values (${sha}, 'image/webp', 1000, 'design')`;
+    expect(await served(sha)).toBe('image/webp');
+  });
+
+  it('registered after its upload, the same picture answers exactly as a picture the CMS never recorded', async () => {
+    const sha = hex('f238');
+    // The upload comes first, so 0227's trigger on cms_images had nothing to refuse.
+    await sql`insert into cms_images (sha256, content_type, byte_size, purpose) values (${sha}, 'image/png', 1000, 'design')`;
+    // Served before the register knows it: so the refusal below is the register, not a missing row.
+    expect(await served(sha)).toBe('image/png');
+    await sql`insert into reference_only_pictures (sha256, origin) values (${sha}, 'moodboard')`;
+    expect(await served(sha), 'a reference-only picture is still served at /api/cms-image/<sha>').toBeNull();
+    // The same answer as a sha the CMS never recorded: the public address does not say why.
+    expect(await served(hex('f239'))).toBeNull();
+    // The CMS row stays: the admin's screens say why it is not shown, and nothing was deleted.
+    const [kept] = await sql<{ n: number }[]>`select count(*)::int as n from cms_images where sha256 = ${sha}`;
+    expect(kept?.n ?? -1).toBe(1);
+  });
+
+  it("keeps 0174's signature and security: (p_sha text) returns text, STABLE SECURITY DEFINER, its search_path, costume_app may run it", async () => {
+    const rows = await sql<{ args: string; ret: string; secdef: boolean; volatile: string; config: string[] | null; appCan: boolean }[]>`
+      select pg_get_function_identity_arguments(p.oid) as args, format_type(p.prorettype, null) as ret,
+             p.prosecdef as secdef, p.provolatile::text as volatile, p.proconfig as config,
+             has_function_privilege('costume_app', p.oid, 'EXECUTE') as "appCan"
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'app' and p.proname = 'site_image'`;
+    expect(rows.length, 'app.site_image is missing, or has gained an overload').toBe(1);
+    const [f] = rows;
+    expect(f?.args).toBe('p_sha text');
+    expect(f?.ret).toBe('text');
+    expect(f?.secdef).toBe(true);
+    expect(f?.volatile).toBe('s');
+    expect(f?.config).toEqual(['search_path=pg_catalog, public']);
+    expect(f?.appCan).toBe(true);
+  });
+});

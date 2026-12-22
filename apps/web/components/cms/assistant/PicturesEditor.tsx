@@ -136,7 +136,8 @@ export function PicturesEditor({ itemId, title }: { itemId: string; title: strin
                 const capId = `cms-ape-cap-${itemId}-${r.sha256}`;
                 return (
                   <li key={r.sha256} className={cx(r.withheld ? 'se-pic ape-held' : 'se-pic')} data-testid="cms-as-pic" data-sha={r.sha256} data-withheld={r.withheld ? 'yes' : 'no'}>
-                    <img src={pictureUrl(r.sha256)} alt={name} />
+                    {/* A withheld picture's address no longer opens it (0237), so its place says so rather than drawing it broken. */}
+                    {r.withheld ? <div className={cx('ape-gone')} data-testid="cms-as-pic-gone">Picture withheld</div> : <img src={pictureUrl(r.sha256)} alt={name} />}
                     {r.withheld ? <p className={cx('ape-why')} data-testid="cms-as-pic-withheld">{WITHHELD_LINE}</p> : null}
                     <div className={cx('ape-cap')}>
                       <label htmlFor={capId}>Caption</label>

@@ -19,6 +19,8 @@ import { createContext, useContext, useMemo, type MouseEvent, type ReactNode } f
 
 import { CARD_ICON_PATHS, type CardIconName } from '../../lib/card-icons';
 import { partOf, type CardPage, type PageCardDesign } from '../../lib/page-cards';
+import { GONE_LINE } from '../../lib/site-picture';
+import { SitePicture } from './SitePicture';
 
 /** What the CMS does when a part is clicked (`type`: double-clicked, to type its words). */
 export interface PartEdit { selected: string | null; select: (key: string, type: boolean) => void }
@@ -77,8 +79,14 @@ export function useCardParts(page: CardPage | null, id: string | null = null): C
       const size = page === null ? undefined : partOf(page, k)?.icon;
       if (i === undefined || size === undefined) return def;
       const z = i.sz ?? size;
-      // eslint-disable-next-line @next/next/no-img-element -- a picture the CMS stored, by its own path
-      if (i.img !== undefined) return <img className={i.cover === true ? 'pcp-ui pcp-cov' : 'pcp-ui'} src={i.img} alt="" style={i.cover === true ? undefined : { width: z, height: z }} data-icon="picture" />;
+      const look = { className: i.cover === true ? 'pcp-ui pcp-cov' : 'pcp-ui', style: i.cover === true ? undefined : { width: z, height: z } };
+      // On the site a picture whose address fails is dropped (SitePicture); the CMS's part editing marks its place.
+      if (i.img !== undefined) {
+        const gone = ctx !== null && ctx.edit !== null
+          ? <span className={`${look.className} pcp-gone`} style={look.style} role="img" aria-label={GONE_LINE} title={GONE_LINE} data-icon="gone" data-testid="cms-picture-gone" />
+          : undefined;
+        return <SitePicture {...look} src={i.img} alt="" data-icon="picture" whenGone={gone} />;
+      }
       return i.lib === undefined ? def : <CardIcon n={i.lib} s={z} />;
     },
   };
