@@ -430,7 +430,7 @@ export function MeasurementsTab({ characterId, name, actor, measurements, archiv
         gender={gender}
         unit={unit}
         archived={archived}
-        drawing={(
+        ghost={(
           <svg className="pc-sil" viewBox="0 0 120 300" aria-label={`${count} measurements marked on the body`}>
             <g fill="none" stroke="var(--pc-soft2)" strokeWidth="1.6"><circle cx="60" cy="22" r="14" />
               <path d="M52 36v14l-26 8-4 70 10 2 8-46M68 36v14l26 8 4 70-10 2-8-46M46 60l-2 60 4 32-6 120h12l8-100 8 100h12l-6-120 4-32-2-60" /></g>

@@ -158,7 +158,7 @@ test.describe('the stand-in on a character\'s Measurements tab', () => {
     await expect(card.getByTestId('pc-body-choose')).toHaveCount(0);
     await expect(card.getByTestId('body-standin-photo')).toHaveAttribute('data-stand-in', 'man-regular');
     await expect(card.getByTestId('pc-body-build')).toHaveAttribute('data-why', 'gender');
-    await expect(card.getByTestId('pc-body-build')).toContainText('from Dragutin Milosavljevic’s recorded gender');
+    await expect(card.getByTestId('pc-body-build')).toContainText('Shown on an adult man’s build (from the character’s gender)');
   });
 });
 
