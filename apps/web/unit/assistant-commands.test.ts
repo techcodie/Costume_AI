@@ -76,6 +76,24 @@ describe('open a menu, by its name', () => {
   });
 });
 
+describe("in a website's frame (0242), only that website's menus", () => {
+  const SITE = placesFrom([], [
+    { path: 'Shop › Trail shoes', href: 'https://shop.example.com/trail' },
+    { path: 'Delivery', href: 'https://shop.example.com/delivery' },
+  ]);
+
+  it('opens its own menus, by their last part or the whole path, on its own address', () => {
+    expect(commandOf('take me to trail shoes', SITE)).toEqual({ kind: 'open', place: { name: 'Trail shoes', href: 'https://shop.example.com/trail' } });
+    expect(commandOf('open delivery', SITE)).toEqual({ kind: 'open', place: { name: 'Delivery', href: 'https://shop.example.com/delivery' } });
+  });
+
+  it("never offers this app's own pages there", () => {
+    expect(SITE.every((p) => p.href.startsWith('https://shop.example.com/'))).toBe(true);
+    expect(SITE).toHaveLength(3);
+    expect(commandOf('take me to mood boards', SITE)).toMatchObject({ kind: 'noPlace' });
+  });
+});
+
 describe('questions stay questions', () => {
   it.each([
     'show me silk sarees',

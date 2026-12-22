@@ -67,21 +67,16 @@ function Go({ href, className, testId, children }: { href: string; className?: s
   const site = useAssistantSite();
   const safe = safeHref(href);
   if (safe === null) return <span className={className} data-testid={testId}>{children}</span>;
-  const plain = (e: React.MouseEvent<HTMLAnchorElement>): boolean => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
-  const viaAssistant = (e: React.MouseEvent<HTMLAnchorElement>): void => {
-    if (!plain(e)) return;
+  /* A plain click goes through the one module every page the assistant opens goes through: in this app, by the router;
+     in a website's frame (lib/assistant-site.tsx), to the website's own page. A click asking for a new tab gets one. */
+  const go = (e: React.MouseEvent<HTMLAnchorElement>): void => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     openFromAssistant(safe);
   };
-  /* On another website, a plain click takes the website's own page there; a click asking for a new tab still gets one. */
-  const follow = site === null ? undefined : (e: React.MouseEvent<HTMLAnchorElement>): void => {
-    if (!plain(e)) return;
-    e.preventDefault();
-    site.follow(safe);
-  };
   return safe.startsWith('/')
-    ? <Link href={safe} className={className} onClick={viaAssistant} data-testid={testId}>{children}</Link>
-    : <a href={safe} className={className} target="_blank" rel="noopener noreferrer" onClick={follow} data-testid={testId}>{children}</a>;
+    ? <Link href={safe} className={className} onClick={go} data-testid={testId}>{children}</Link>
+    : <a href={safe} className={className} target="_blank" rel="noopener noreferrer" onClick={site === null ? undefined : go} data-testid={testId}>{children}</a>;
 }
 
 /** His "Talk to our team" and "Book a demo", to the contact page with `?type=team` or `?type=demo`. */
@@ -218,6 +213,7 @@ export function StudioChat({ page, pageName, me, care }: {
     opening: on === null ? '' : fillBot(on.config.opening.text, on.config.bot).trim(), quick: on === null ? [] : on.quick.map((q) => q.text),
     contactHref: on === null ? '' : on.config.contactHref, ready: on !== null, path, push, signedIn: me !== null,
     serverVoice, pieceChars: serverService.pieceChars, openCorner,
+    ...(site === null ? {} : { site: { publicId: site.publicId, follow: site.follow } }),
   });
   const talk = human.talk;
 

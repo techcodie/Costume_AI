@@ -6,6 +6,9 @@
  * waits in silence before she checks in, and what she may do. Read from and saved to /api/admin/cms/assistant/human
  * (0243), with one Save, as the assistant's other tabs save; the database says what is wrong with a field.
  *
+ * ONE PER WEBSITE (0243, as 0242's settings): the website picked above the tabs (`?website=`). Her settings are live:
+ * saved here, that website's visitors hear them next, with nothing to publish (the tab says so).
+ *
  * "Hear her" reads her greeting in the browser's voice with what is on the form, saved or not, so a change is heard
  * before it is saved. The server's natural voice, when it is on, is tested in Settings ▸ Feature flags.
  */
@@ -17,6 +20,7 @@ import { cx } from '../format';
 import { useLayer } from '../layer';
 import { fillName, HUMAN_DEFAULTS, LANG_NAMES, type HumanSettings } from '../../../lib/human-assistant';
 import { Speaker } from '../../../lib/speaker';
+import { atWebsite } from './model';
 import { Hb, Unsaved } from './parts';
 
 const PATH = '/api/admin/cms/assistant/human';
@@ -79,7 +83,7 @@ function useBrowserVoices(): string[] {
   return names;
 }
 
-export function HumanAssistantTab(): React.ReactElement {
+export function HumanAssistantTab({ website }: { website: string }): React.ReactElement {
   const { toast } = useLayer();
   const id = useId();
   const [load, setLoad] = useState<Load<Saved>>({ state: 'loading' });
@@ -90,10 +94,11 @@ export function HumanAssistantTab(): React.ReactElement {
   const speaker = useRef<Speaker | null>(null);
   const style = useRef<Draft | null>(null);
 
+  const at = atWebsite(PATH, website);
   useEffect(() => {
-    void getJson<Saved>(PATH).then(setLoad);
+    void getJson<Saved>(at).then(setLoad);
     return () => speaker.current?.stop();
-  }, []);
+  }, [at]);
 
   if (load.state === 'loading') return <Empty>Reading the human assistant…</Empty>;
   if (load.state === 'refused') return <div className={cx('card')}><Note>{load.error}</Note></div>;
@@ -107,7 +112,7 @@ export function HumanAssistantTab(): React.ReactElement {
     const x = settingsOf(v);
     if ('error' in x) { toast(x.error); return; }
     setBusy(true);
-    const r = await send<Saved>(PATH, 'PUT', x.value);
+    const r = await send<Saved>(at, 'PUT', x.value);
     setBusy(false);
     if (r.error !== null || r.value === null) { toast(r.error ?? 'Nothing was changed.'); return; }
     setLoad({ state: 'ok', value: r.value });
@@ -171,6 +176,9 @@ export function HumanAssistantTab(): React.ReactElement {
   return (
     <div data-testid="cms-as-human">
       <Hb n="08" t="Human assistant" line="A calm voice at the bottom of the chat that answers and takes spoken commands" />
+      <p className={cx('sub')} style={{ margin: '0 0 10px' }} data-testid="cms-ha-live">
+        These are this website’s own. Saved here, she changes at once for its visitors: there is nothing to publish.
+      </p>
       <div className={cx('as-g3')}>
         <div className={cx('card as-t1')} data-card data-testid="cms-ha-who">
           <h3>Who she is</h3>

@@ -56,7 +56,7 @@ const TABS = [
   { k: 'msgs', l: 'Bot messages' },
   { k: 'set', l: 'Settings' },
   { k: 'sites', l: 'Websites' },
-  // The client's assistant v2, tab 08 (22 December): her own settings, in her own table (0243).
+  // The client's assistant v2, tab 08 (22 December): her own settings, one row per website (0243).
   { k: 'human', l: 'Human assistant' },
 ] as const;
 type Tab = (typeof TABS)[number]['k'];
@@ -164,7 +164,7 @@ export function Assistant({ initialTab }: { initialTab?: string }): React.ReactE
         <section className={cx('as-view')} hidden={tab !== 'msgs'} data-testid="cms-as-view-msgs"><MessagesTab {...props} /></section>
         <section className={cx('as-view')} hidden={tab !== 'set'} data-testid="cms-as-view-set"><SettingsTab {...props} /></section>
         <section className={cx('as-view')} hidden={tab !== 'sites'} data-testid="cms-as-view-sites"><WebsitesTab {...props} pick={pick} /></section>
-        <section className={cx('as-view')} hidden={tab !== 'human'} data-testid="cms-as-view-human"><HumanAssistantTab /></section>
+        <section className={cx('as-view')} hidden={tab !== 'human'} data-testid="cms-as-view-human"><HumanAssistantTab website={s.website.id} /></section>
       </div>
     </div>
   );

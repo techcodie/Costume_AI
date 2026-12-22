@@ -92,10 +92,15 @@ interface HumanInputs {
   pieceChars: number | null;
   /** The corner opens (a resumed voice opens it on the next page). */
   openCorner: () => void;
+  /**
+   * In a website's frame (lib/assistant-site.tsx): the website whose settings she speaks with, and how a page she
+   * opens is opened there, by the website's own page. Absent in this app.
+   */
+  site?: { publicId: string; follow: (href: string) => void };
 }
 
 export function useHuman(i: HumanInputs): Human {
-  const settings = useHumanSettings();
+  const { settings, siteMenus } = useHumanSettings(i.site?.publicId ?? null);
   const [open, setOpen] = useState(false);
   const [choice, setChoice] = useState<VoiceChoice | null | 'unread'>('unread');
   const [line, setLine] = useState<string | null>(null);
@@ -106,11 +111,11 @@ export function useHuman(i: HumanInputs): Human {
   const speed = useRef(1);
   /** What she has just asked: "Shall I …? Say yes or no", or "Did you mean A or B?". One sentence long. */
   const asking = useRef<{ kind: 'confirm'; href: string; then: string } | { kind: 'choosing'; places: Place[] } | null>(null);
-  const now = useRef({ i, settings, line, open });
-  now.current = { i, settings, line, open };
+  const now = useRef({ i, settings, siteMenus, line, open });
+  now.current = { i, settings, siteMenus, line, open };
 
   const command = useCallback((said: string): CommandTurn | null => {
-    const { i: inputs, settings: s, line: last } = now.current;
+    const { i: inputs, settings: s, siteMenus: menus, line: last } = now.current;
     setHeard(said.trim() === '' ? null : said.trim());
     const waiting = asking.current;
     asking.current = null;
@@ -132,7 +137,7 @@ export function useHuman(i: HumanInputs): Human {
       }
     }
     const visits = inputs.entries.flatMap((e) => (e.kind === 'reply' ? e.reply.visit : []));
-    const cmd = commandOf(said, placesFrom(visits), { name: s.name, choosing: waiting?.kind === 'choosing' ? waiting.places : undefined });
+    const cmd = commandOf(said, placesFrom(visits, menus), { name: s.name, choosing: waiting?.kind === 'choosing' ? waiting.places : undefined });
     if (cmd.kind === 'ask') return null;
     const lastAnswer = [...inputs.entries].reverse().find((e) => e.kind === 'reply' && e.reply.kind === 'answer' && e.reply.passages.length > 0);
     const contact = safeHref(inputs.contactHref);
@@ -229,10 +234,11 @@ export function useHuman(i: HumanInputs): Human {
 
   /* Every page she opens goes through one module; before an address in this app, she notes that her voice carries on. */
   const push = i.push;
+  const away = i.site?.follow;
   useEffect(() => {
-    setAssistantNavigator({ push, leaving: () => { if (now.current.open) markResume(true); } });
+    setAssistantNavigator({ push, leaving: () => { if (now.current.open) markResume(true); }, ...(away === undefined ? {} : { away }) });
     return () => setAssistantNavigator(null);
-  }, [push]);
+  }, [push, away]);
 
   /* A new page is a new conversation: the voice ends with the old one — and carries on here if she opened this page. */
   const pending = useRef<boolean | null>(null);

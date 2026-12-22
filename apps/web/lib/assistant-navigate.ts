@@ -7,6 +7,8 @@
  *   - an address in this app goes through the router (the corner sets it with `setAssistantNavigator`), so the page
  *     changes without a reload and the voice can carry on;
  *   - an address on another site opens in a new tab, never in this one;
+ *   - in a website's frame (0242, lib/assistant-site.tsx), every address is handed to the website's own page
+ *     (`away`), which follows only its own addresses: the frame never navigates itself;
  *   - anything that is not a safe address (lib/assistant-chat.ts safeHref) goes nowhere.
  *
  * THE VOICE CARRIES ON ACROSS THE PAGE IT OPENS. A new page is a new conversation (lib/useAssistant.ts), and the corner
@@ -21,6 +23,8 @@ export interface AssistantNavigator {
   push: (href: string) => void;
   /** Called just before an address in this app is opened: the corner notes that its voice should carry on. */
   leaving?: () => void;
+  /** In a website's frame: the website's page goes to the address (lib/assistant-site.tsx `follow`). */
+  away?: (href: string) => void;
 }
 
 let current: AssistantNavigator | null = null;
@@ -34,6 +38,10 @@ export function setAssistantNavigator(next: AssistantNavigator | null): void {
 export function openFromAssistant(href: string): boolean {
   const safe = safeHref(href);
   if (safe === null) return false;
+  if (current?.away !== undefined) {
+    current.away(safe);
+    return true;
+  }
   if (!safe.startsWith('/')) {
     window.open(safe, '_blank', 'noopener,noreferrer');
     return true;

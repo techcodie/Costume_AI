@@ -6,7 +6,8 @@
  *
  *   her settings   GET /api/human-assistant (0243): her name, greeting, quiet line, English, voice, speed, pitch,
  *                  pause, patience, and what she may do. Read for everybody; his defaults until they arrive, and if
- *                  they cannot be read, so she always has a name and a voice.
+ *                  they cannot be read, so she always has a name and a voice. In a website's frame, that
+ *                  website's own, read with its settings.
  *   where she can take you   the frame's menus by name (lib/studio.ts), the names she knows them by
  *                  (KNOWN_AS), and the assistant's own menus each answer links to under "You could also visit".
  *   what she says  turnFor: a spoken command (lib/assistant-commands.ts) into her line and what happens with it.
@@ -18,25 +19,12 @@
 import { useEffect, useState } from 'react';
 
 import { chooseLine, helpLine, noPlaceLine, type Place, type VoiceCommand } from './assistant-commands';
+import type { AssistantHumanSettings } from './assistant-contract';
 import type { VoiceStyle } from './speaker';
 import { studioSearchable } from './studio';
 
-export interface HumanSettings {
-  name: string;
-  greeting: string;
-  quietLine: string;
-  lang: 'en-IN' | 'en-GB' | 'en-US';
-  /** '' is "Automatic (a clear, calm voice)". */
-  voice: string;
-  rate: number;
-  pitch: number;
-  pauseMs: number;
-  patienceSeconds: number;
-  mayOpen: boolean;
-  mayReport: boolean;
-  mayTeam: boolean;
-  showText: boolean;
-}
+/** Her settings (0243): the assistant contract's, the one shape this app's corner and a website's frame both read. */
+export type HumanSettings = AssistantHumanSettings;
 
 /** His tab 08 as it ships (0243's defaults): what she is until her settings are read, or when they cannot be. */
 export const HUMAN_DEFAULTS: HumanSettings = {
@@ -64,23 +52,44 @@ function isSettings(v: unknown): v is HumanSettings {
     && typeof o['mayTeam'] === 'boolean' && typeof o['showText'] === 'boolean';
 }
 
-/** Her settings: his defaults at once, the saved ones once read. */
-export function useHumanSettings(): HumanSettings {
+/** A website's menu, on its own address: what she may open in a website's frame (lib/assistant-contract.ts). */
+export interface SiteMenu { path: string; href: string }
+
+/**
+ * Her settings: his defaults at once, the saved ones once read. In this app, this app's own (GET
+ * /api/human-assistant), and `siteMenus` is null; in a website's frame (`siteId`, lib/assistant-site.tsx), that
+ * website's, which come with its settings (GET /api/sites/<id>/settings, `human`), with the website's menus she may
+ * open — none until they are read, so she never offers this app's pages there.
+ */
+export function useHumanSettings(siteId: string | null = null): { settings: HumanSettings; siteMenus: readonly SiteMenu[] | null } {
   const [settings, setSettings] = useState<HumanSettings>(HUMAN_DEFAULTS);
+  const [siteMenus, setSiteMenus] = useState<readonly SiteMenu[] | null>(siteId === null ? null : []);
   useEffect(() => {
     let live = true;
     void (async () => {
       try {
-        const r = await fetch('/api/human-assistant', { cache: 'no-store' });
+        const url = siteId === null ? '/api/human-assistant' : `/api/sites/${encodeURIComponent(siteId)}/settings?path=%2F`;
+        const r = await fetch(url, { cache: 'no-store' });
         const body: unknown = await r.json().catch(() => null);
-        if (live && r.ok && isSettings(body)) setSettings(body);
+        if (!live || !r.ok) return;
+        if (siteId === null) {
+          if (isSettings(body)) setSettings(body);
+          return;
+        }
+        const o = typeof body === 'object' && body !== null ? body as { human?: unknown; menus?: unknown } : {};
+        if (isSettings(o.human)) setSettings(o.human);
+        if (Array.isArray(o.menus)) setSiteMenus(o.menus.filter(isSiteMenu));
       } catch {
         /* his defaults stand */
       }
     })();
     return () => { live = false; };
-  }, []);
-  return settings;
+  }, [siteId]);
+  return { settings, siteMenus };
+}
+
+function isSiteMenu(v: unknown): v is SiteMenu {
+  return typeof v === 'object' && v !== null && typeof (v as SiteMenu).path === 'string' && typeof (v as SiteMenu).href === 'string';
 }
 
 /* ── how she sounds ───────────────────────────────────────────────────────────────────────────────────────────── */
@@ -116,13 +125,16 @@ const KNOWN_AS: readonly Place[] = [
 ];
 
 /** Every place she can open: the menus, the names above, and the assistant's menus seen in this chat's answers. */
-export function placesFrom(visits: readonly { path: string; href: string }[]): Place[] {
-  const menus = studioSearchable().map((m) => ({ name: m.label, href: m.href, where: m.group }));
+export function placesFrom(visits: readonly { path: string; href: string }[], siteMenus: readonly SiteMenu[] | null = null): Place[] {
   // "Content Studio › Video analysis": said as its last part, and as a whole.
-  const seen = visits.flatMap((v) => {
+  const named = (v: { path: string; href: string }): Place[] => {
     const last = v.path.split('›').pop()?.trim() ?? '';
     return last === '' || last === v.path.trim() ? [{ name: v.path.trim(), href: v.href }] : [{ name: last, href: v.href }, { name: v.path.trim(), href: v.href }];
-  });
+  };
+  const seen = visits.flatMap(named);
+  // In a website's frame: that website's menus and the links its answers gave, never this app's own pages.
+  if (siteMenus !== null) return [...siteMenus.flatMap(named), ...seen];
+  const menus = studioSearchable().map((m) => ({ name: m.label, href: m.href, where: m.group }));
   return [...menus, ...KNOWN_AS, ...seen];
 }
 

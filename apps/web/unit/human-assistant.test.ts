@@ -159,6 +159,16 @@ describe('opening a page, and the voice carrying on there', () => {
     expect([opened.length, assigned.length]).toEqual([1, 1]);
   });
 
+  it("in a website's frame, every address goes to the website's own page, its own or another's, and never the frame", () => {
+    const steps: string[] = [];
+    setAssistantNavigator({ push: (h) => steps.push(`push ${h}`), leaving: () => steps.push('leaving'), away: (h) => steps.push(`away ${h}`) });
+    expect(openFromAssistant('https://shop.example.com/delivery')).toBe(true);
+    expect(openFromAssistant('/contact?type=team')).toBe(true);
+    expect(openFromAssistant('javascript:alert(1)')).toBe(false);
+    expect(steps).toEqual(['away https://shop.example.com/delivery', 'away /contact?type=team']);
+    expect([opened, assigned]).toEqual([[], []]);
+  });
+
   it('the note to carry the voice on is read once, and only while it is fresh', () => {
     const t0 = Date.now();
     markResume(true);
