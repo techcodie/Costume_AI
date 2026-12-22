@@ -17,7 +17,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { asDesign, blankDesign, designHtml, makeBlock, renderBlock, safeLink, starter, type Design } from '../components/cms/marketing/email-blocks';
-import { mapCsv, readCsv, sample } from '../components/cms/marketing/model';
+import { mapCsv, previewHtml, readCsv, sample } from '../components/cms/marketing/model';
 
 const SITE = 'https://studio.example';
 const withBlocks = (...blocks: Design['blocks']): Design => ({ ...blankDesign(), blocks });
@@ -64,6 +64,14 @@ describe('the email designer\'s HTML', () => {
 
   it('shows the preview\'s sample values and never a real address', () => {
     expect(sample('Hi {name} from {city}, <a href="{unsubscribe}">x</a>')).toBe('Hi Aanya from Mumbai, <a href="#">x</a>');
+  });
+
+  it('gives a preview frame no script to refuse: script blocks and on… handlers are dropped, the rest kept', () => {
+    expect(previewHtml('<p>Hi {name}</p><script>alert(1)</script><p>bye</p>')).toBe('<p>Hi Aanya</p><p>bye</p>');
+    expect(previewHtml('<img src="a.png" onerror="alert(1)" alt="x">')).toBe('<img src="a.png" alt="x">');
+    expect(previewHtml("<p onclick='go()' class=a>t</p>")).toBe('<p class=a>t</p>');
+    expect(previewHtml('<p>an onion = a vegetable</p>')).toBe('<p>an onion = a vegetable</p>');
+    expect(previewHtml('<svg/onload=alert(1)><circle/></svg>')).toBe('<svg><circle/></svg>');
   });
 
   it('reads a design back keeping only real blocks', () => {
