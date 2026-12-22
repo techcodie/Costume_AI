@@ -147,7 +147,7 @@ describe('the rules', () => {
       { fileId: 'f2', name: 'b.pdf', page: 1, position: 0, text: 'two' },
       { fileId: 'f1', name: 'a.pdf', page: 7, position: 20, text: 'three' },
     ]);
-    expect(files.map((f) => [f.title, f.passages, f.pages])).toEqual([['Your file: a.pdf', ['one', 'three'], [3, 7]], ['Your file: b.pdf', ['two'], [1]]]);
+    expect(files.map((f) => [f.title, f.passages, f.pages])).toEqual([['a.pdf', ['one', 'three'], [3, 7]], ['b.pdf', ['two'], [1]]]);
   });
 });
 
@@ -197,7 +197,7 @@ describe('a visitor\'s chats', () => {
     expect(file.passages).toBeGreaterThan(0);
     const r = await ask({ question: 'How is the saffron dupatta shipped?', path: '/visit', chatId: first });
     expect(r.body.kind).toBe('answer');
-    expect(r.body.sources).toContainEqual({ n: 1, title: 'Your file: order notes.txt', itemId: null, page: 2 });
+    expect(r.body.sources).toContainEqual({ n: 1, title: 'order notes.txt', itemId: null, page: 2 });
     const t = await chats('GET', `/files/${file.id}/text`);
     expect(t.statusCode).toBe(200);
     expect(t.headers['content-disposition']).toBe('attachment; filename="order notes.txt"');
@@ -212,7 +212,7 @@ describe('a visitor\'s chats', () => {
     await setPrefs({ filesOn: 'site' });
     const now = await ask({ question: 'How is the saffron dupatta shipped?', path: '/other', chatId: away.body.chat?.id ?? null });
     expect(now.body.kind).toBe('answer');
-    expect(now.body.sources[0]?.title).toBe('Your file: order notes.txt');
+    expect(now.body.sources[0]?.title).toBe('order notes.txt');
     // "Only this page" leaves the library out.
     await setPrefs({ answerFrom: 'only' });
     const only = await ask({ question: 'How does velvetine drape?', path: '/visit', chatId: first, page: { text: 'Fittings start at nine.' } });

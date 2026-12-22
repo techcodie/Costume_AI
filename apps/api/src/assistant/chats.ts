@@ -105,7 +105,7 @@ export interface FileHit { fileId: string; name: string; page: number; position:
 
 /**
  * The hits of a file search as things to quote: one per file, its passages in the order found (best first) with
- * their pages, titled "Your file: <name>". Hits from one file stay one item, so one file is one source per page.
+ * their pages, titled by its name (the chat adds "your file"). Hits from one file stay one item, so one file is one source per page.
  */
 export function fileItems(hits: readonly FileHit[]): EngineItem[] {
   const byFile = new Map<string, { name: string; passages: string[]; pages: number[] }>();
@@ -115,7 +115,7 @@ export function fileItems(hits: readonly FileHit[]): EngineItem[] {
     f.pages.push(h.page);
     byFile.set(h.fileId, f);
   }
-  return [...byFile.values()].map((f) => ({ id: null, projectId: null, title: `Your file: ${f.name}`, places: ['all'], passages: f.passages, pages: f.pages }));
+  return [...byFile.values()].map((f) => ({ id: null, projectId: null, title: f.name, places: ['all'], passages: f.passages, pages: f.pages }));
 }
 
 /** What a reply showed, as the chat keeps it: no pictures and no spoken words, which are drawn again from the library. */
