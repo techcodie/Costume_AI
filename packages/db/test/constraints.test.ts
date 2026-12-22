@@ -13550,6 +13550,17 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['assistant_menus', 'website_id', 'assistant_menus_website_id_fk'],
     ['assistant_lanes', 'website_id', 'assistant_menus_on_one_website'],
     ['assistant_pages', 'website_id', 'assistant_pages_menu_on_website_fk'],
+    // 0245 · a website's answers and letterhead: every column its CHECKs read is NOT NULL but `ai_month`, decided first.
+    ['assistant_outputs', 'long_as', 'assistant_outputs_long_as_valid'],
+    ['assistant_outputs', 'long_pages', 'assistant_outputs_long_pages_range'],
+    ['assistant_outputs', 'company', 'assistant_outputs_lines_short'],
+    ['assistant_outputs', 'footer', 'assistant_outputs_lines_short'],
+    ['assistant_outputs', 'accent', 'assistant_outputs_accent_hex'],
+    ['assistant_outputs', 'paper', 'assistant_outputs_paper_valid'],
+    ['assistant_outputs', 'ai_cap_usd', 'assistant_outputs_cap_range'],
+    ['assistant_outputs', 'ai_spent_usd', 'assistant_outputs_ai_counted'],
+    ['assistant_outputs', 'ai_calls', 'assistant_outputs_ai_counted'],
+    ['assistant_outputs', 'ai_unpriced', 'assistant_outputs_ai_counted'],
     // 0233 · the breakdown sent to the director for approval, and the director's decisions.
     ['breakdown_approvals', 'version', 'breakdown_approvals_version_positive'],
     ['breakdown_approvals', 'document', 'breakdown_approvals_document_shape'],
@@ -16518,6 +16529,15 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'assistant_website_versions_version_positive', 'assistant_website_versions_digest_shape',
       'assistant_website_versions_config_whole',
       /*
+       * 0245 · a website's answers and letterhead. Seven.
+       * `long_as_valid`, `long_pages_range`, `lines_short`, `accent_hex`, `paper_valid` and `cap_range` are over NOT
+       *   NULL columns (pinned in LOAD_BEARING), so each is total. `ai_counted` is over the nullable `ai_month`: its
+       *   CASE decides `ai_month IS NULL` first, and both arms compare only NOT NULL counts.
+       * Each has a refusal test in the 0245 block.
+       */
+      'assistant_outputs_long_as_valid', 'assistant_outputs_long_pages_range', 'assistant_outputs_lines_short',
+      'assistant_outputs_accent_hex', 'assistant_outputs_paper_valid', 'assistant_outputs_cap_range', 'assistant_outputs_ai_counted',
+      /*
        * 0233 · the breakdown sent to the director for approval. Nine.
        * `version_positive`, `kind_valid` and `as_role_valid` are over NOT NULL columns (pinned in LOAD_BEARING), so
        *   each is total. `message_usable` and `comment_usable` open on their own `IS NULL` arm (no message, an
@@ -19194,5 +19214,55 @@ describe('a CMS picture registered reference-only AFTER it was uploaded is no lo
     expect(f?.volatile).toBe('s');
     expect(f?.config).toEqual(['search_path=pg_catalog, public']);
     expect(f?.appCan).toBe(true);
+  });
+});
+
+describe('a website\'s answers and letterhead (0245): every CHECK refuses its bad row, by name', () => {
+  let site = '';
+  beforeAll(async () => {
+    site = (await sql<{ id: string }[]>`insert into assistant_websites (public_id, name, address, origins, home, status, daily_limit, usage_count, position)
+      values (${`site_${randomUUID().replace(/-/g, '')}`}, 'Outputs check', 'https://outputs.example.com', '{https://outputs.example.com}', false, 'active', 1000, 0, 90)
+      returning id`)[0]?.id ?? '';
+  });
+  afterAll(async () => {
+    await sql`delete from assistant_websites where name = 'Outputs check'`;
+  });
+  type Out = { longAs?: string; longPages?: number; company?: string; footer?: string; accent?: string; paper?: string; cap?: number;
+    month?: string | null; spent?: number; calls?: number; unpriced?: number };
+  const row = (o: Out) => () => sql`
+    insert into assistant_outputs (website_id, ai_answers, long_as, long_pages, company, tagline, address, web, accent, paper, page_numbers,
+      sources_table, footer, sign_off, confidential, ai_cap_usd, ai_month, ai_spent_usd, ai_calls, ai_unpriced)
+    values (${site}::uuid, true, ${o.longAs ?? 'ask'}, ${o.longPages ?? 20}, ${o.company ?? ''}, '', '', '', ${o.accent ?? ''}, ${o.paper ?? 'A4'},
+      true, true, ${o.footer ?? 'Prepared by {bot} from your library.'}, '', '', ${o.cap ?? 10}, ${o.month ?? null}::date, ${o.spent ?? 0},
+      ${o.calls ?? 0}, ${o.unpriced ?? 0})`;
+
+  it('each setting outside its range is refused by its own CHECK', async () => {
+    await expectCheckViolation('assistant_outputs_long_as_valid', row({ longAs: 'email' }));
+    await expectCheckViolation('assistant_outputs_long_pages_range', row({ longPages: 0 }));
+    await expectCheckViolation('assistant_outputs_long_pages_range', row({ longPages: 5001 }));
+    await expectCheckViolation('assistant_outputs_lines_short', row({ company: 'c'.repeat(121) }));
+    await expectCheckViolation('assistant_outputs_lines_short', row({ footer: 'f'.repeat(301) }));
+    for (const accent of ['#1B3A5C', '1b3a5c', '#1b3a5', 'navy']) await expectCheckViolation('assistant_outputs_accent_hex', row({ accent }));
+    await expectCheckViolation('assistant_outputs_paper_valid', row({ paper: 'A3' }));
+    await expectCheckViolation('assistant_outputs_cap_range', row({ cap: -1 }));
+  });
+
+  it('a count with no month, or more unpriced calls than calls, is refused by assistant_outputs_ai_counted', async () => {
+    await expectCheckViolation('assistant_outputs_ai_counted', row({ month: null, spent: 0.01 }));
+    await expectCheckViolation('assistant_outputs_ai_counted', row({ month: null, calls: 1 }));
+    await expectCheckViolation('assistant_outputs_ai_counted', row({ month: '2026-12-01', calls: 1, unpriced: 2 }));
+    await expectCheckViolation('assistant_outputs_ai_counted', row({ month: '2026-12-01', spent: -0.5, calls: 1 }));
+  });
+
+  it('the rows the functions write pass, and a read with no row is the defaults', async () => {
+    const [read] = await sql<{ v: { aiAnswers: boolean; longAs: string; longPages: number; capReached: boolean; letterhead: { company: string; footer: string } } }[]>`
+      select app.assistant_outputs(${site}::uuid) as v`;
+    expect(read?.v).toMatchObject({ aiAnswers: true, longAs: 'ask', longPages: 20, capReached: false, letterhead: { company: '', footer: 'Prepared by {bot} from your library.' } });
+    expect((await sql`select 1 from assistant_outputs where website_id = ${site}::uuid`).length, 'a read wrote a row').toBe(0);
+    await sql`select app.assistant_ai_spent(${site}::uuid, ${0.25})`;
+    await sql`select app.assistant_ai_spent(${site}::uuid, ${null})`;
+    const [counted] = await sql<{ spent: string; calls: number; unpriced: number }[]>`
+      select ai_spent_usd::text as spent, ai_calls as calls, ai_unpriced as unpriced from assistant_outputs where website_id = ${site}::uuid`;
+    expect(counted).toEqual({ spent: '0.250000', calls: 2, unpriced: 1 });
   });
 });

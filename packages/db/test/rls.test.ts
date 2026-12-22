@@ -257,6 +257,8 @@ describe('the enforcement flags themselves', () => {
       assistant_pages: 'match', assistant_items: 'kind',
       // 0242 · the websites the assistant serves, and their published versions: functions only.
       assistant_websites: 'public_id', assistant_website_versions: 'digest',
+      // 0245 · a website's answers and letterhead: functions only.
+      assistant_outputs: 'long_as',
     };
     const TWO_PARTY: Record<string, [string, string]> = {
       lead_applications: ['poster_org_id', 'applicant_org_id'],

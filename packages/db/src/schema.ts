@@ -9869,6 +9869,36 @@ export const assistantSettings = pgTable('assistant_settings', {
   updatedAt,
 });
 
+/**
+ * 0245 · sir's tab 07 "Output and letterhead", one row per website (made on its first save or first written answer):
+ * whether answers are written from the sources by the model, how a long one is delivered, the PDF's letterhead, and
+ * the month's AI spend against the website's cap. Read and written by functions only.
+ */
+export const assistantOutputs = pgTable('assistant_outputs', {
+  websiteId: uuid('website_id').primaryKey().references(() => assistantWebsites.id, { onDelete: 'cascade' }),
+  aiAnswers: boolean('ai_answers').notNull(),
+  longAs: text('long_as').notNull(),
+  longPages: integer('long_pages').notNull(),
+  company: text('company').notNull(),
+  tagline: text('tagline').notNull(),
+  address: text('address').notNull(),
+  web: text('web').notNull(),
+  accent: text('accent').notNull(),
+  paper: text('paper').notNull(),
+  pageNumbers: boolean('page_numbers').notNull(),
+  sourcesTable: boolean('sources_table').notNull(),
+  footer: text('footer').notNull(),
+  signOff: text('sign_off').notNull(),
+  confidential: text('confidential').notNull(),
+  aiCapUsd: numeric('ai_cap_usd', { precision: 10, scale: 2 }).notNull(),
+  aiMonth: date('ai_month'),
+  aiSpentUsd: numeric('ai_spent_usd', { precision: 14, scale: 6 }).notNull(),
+  aiCalls: integer('ai_calls').notNull(),
+  aiUnpriced: integer('ai_unpriced').notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt,
+});
+
 /** 0232 · every library item belongs to one project; the first by position is the default. */
 export const assistantProjects = pgTable('assistant_projects', {
   id: uuid('id').primaryKey().defaultRandom(),
