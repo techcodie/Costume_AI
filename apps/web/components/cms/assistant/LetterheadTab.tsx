@@ -46,10 +46,10 @@ function inputOf(d: Draft): { value: AssistantOutputsInput } | { error: string }
   return { value: { aiAnswers: d.aiAnswers, longAs: d.longAs, longPages, capUsd, letterhead: trimmed } };
 }
 
-const LONG: readonly [AssistantLongAs, string][] = [
-  ['ask', 'Ask me — the visitor chooses “Keep in chat” or “Get PDF”'],
-  ['chat', 'Chat — always in the chat'],
-  ['pdf', 'PDF — the first paragraph in the chat, the whole answer as a PDF'],
+const LONG: readonly [AssistantLongAs, string, string][] = [
+  ['ask', 'Ask me', 'The visitor chooses “Keep in chat” or “Get PDF” at the end of a long answer.'],
+  ['chat', 'Chat', 'A long answer stays in the chat, with its PDF under it.'],
+  ['pdf', 'PDF', 'The chat shows the first paragraph; the whole answer is offered as a PDF.'],
 ];
 
 const money = (n: number): string => `US$${n.toFixed(n < 1 && n > 0 ? 4 : 2)}`;
@@ -132,6 +132,7 @@ export function LetterheadTab({ website }: { website: string }): React.ReactElem
             <select id={`${id}-long`} value={v.longAs} onChange={(e) => { const x = LONG.find(([k]) => k === e.target.value); if (x !== undefined) set('longAs', x[0]); }} data-out="longAs">
               {LONG.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
             </select>
+            <p className={cx('sub')} style={{ margin: '2px 0 0' }} data-testid="cms-out-long-says">{LONG.find(([k]) => k === v.longAs)?.[2] ?? ''}</p>
           </div>
           <div>
             <label className={cx('fl')} htmlFor={`${id}-pages`}>Also long when it cites a document of this many pages or more</label>
