@@ -219,6 +219,9 @@ export function useChatStore(base: string, path: string, visitor: string | null)
     if (visitor === null) return undefined;
     let live = true;
     setStatus('loading');
+    /* A question asked before the new page's chats are read starts a chat of its own, never the last page's. */
+    setChatId(null);
+    setFiles([]);
     void (async () => {
       const r = await fetch(`${base}?path=${encodeURIComponent(path)}`, { cache: 'no-store', headers: headers() }).catch(() => null);
       const got = await json<AssistantChatsState>(r);
