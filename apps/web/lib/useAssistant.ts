@@ -256,12 +256,22 @@ export function useAssistant(path: string, typing: () => boolean): {
 
   const attach = useCallback((file: File): void => {
     if (config === null) return;
-    /* In the shell a file goes into the chat: read once, in the background, and searched for every question after. */
+    /* In the shell a file goes into the chat: read once, in the background, and searched for every question after.
+       Its type is checked as before; its size against the website's own limit for this person (0244). */
     if (chats !== null) {
-      void chats.addFile(file).then((problem) => {
-        setEntries((e) => [...e, problem === null
-          ? { id: newId(), kind: 'note', text: `${file.name} is added to this chat. Ask about it any time.`, problem: null }
-          : { id: newId(), kind: 'note', text: problem, problem: 'type' }]);
+      if (attachProblem({ name: file.name, size: 0 }, config.maxFileMB)?.kind === 'type') {
+        setEntries((e) => [...e, { id: newId(), kind: 'note', text: `${file.name}: ${config.messages.fileType}`, problem: 'type' }]);
+        return;
+      }
+      const limitMB = chats.maxFileMB;
+      if (file.size > limitMB * 1024 * 1024) {
+        const text = `${file.name} (${formatBytes(file.size)}): ${config.messages.fileSize} The limit is ${limitMB} MB.`;
+        setEntries((e) => [...e, { id: newId(), kind: 'note', text, problem: 'size' }]);
+        return;
+      }
+      setEntries((e) => [...e, { id: newId(), kind: 'line', text: config.messages.fileOk }]);
+      void chats.addFile(file).then((refused) => {
+        if (refused !== null) setEntries((e) => [...e, { id: newId(), kind: 'note', text: refused, problem: 'type' }]);
       });
       return;
     }

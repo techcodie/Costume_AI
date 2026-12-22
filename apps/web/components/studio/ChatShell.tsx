@@ -182,7 +182,8 @@ export function ChatShell(props: Props): React.ReactElement {
 
   const bridge = useMemo<ChatsBridge | null>(() => (visitor === null || store.status === 'unread' ? null : {
     chatId: store.chatId, opened: store.opened, visitor, readPage, saved: store.saved, addFile: store.addFile,
-  }), [visitor, store.status, store.chatId, store.opened, readPage, store.saved, store.addFile]);
+    maxFileMB: store.state?.prefs.maxFileMB ?? 5,
+  }), [visitor, store.status, store.chatId, store.opened, readPage, store.saved, store.addFile, store.state]);
 
   const onKeyDown = (e: React.KeyboardEvent): void => {
     if (e.key !== 'Escape' || e.defaultPrevented || size === 'corner') return;
@@ -197,7 +198,7 @@ export function ChatShell(props: Props): React.ReactElement {
   return (
     <ChatsBridgeProvider value={bridge}>
       <div className="sv-shell" data-size={size} data-host={site === null ? 'app' : 'site'} data-side={look.side} data-theme={look.theme}
-        data-corners={look.corners ?? undefined} style={style} onKeyDown={onKeyDown} data-testid="chat-shell">
+        data-corners={look.corners ?? undefined} data-chats={store.status} style={style} onKeyDown={onKeyDown} data-testid="chat-shell">
         <StudioChat {...props} shell={{
           tools: <Tools size={size} setSize={setSize} store={store} kept={kept} />,
           ...(kept ? { aside: <Chats store={store} />, tray: <Files store={store} visitor={visitor} /> } : {}),

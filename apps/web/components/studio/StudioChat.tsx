@@ -118,7 +118,7 @@ function Reply({ entryId, reply, messages, contactHref }: { entryId: string; rep
                 {reply.sources.map((s) => (
                   <li key={s.n} id={sourceId(s.n)} tabIndex={-1} data-testid="assistant-source" data-n={s.n} data-own={s.own ? 'yes' : 'no'}
                     data-page={s.page ?? undefined}>
-                    {sourceMark(s.n)} {s.title}{pageMark(s.page)}{s.own && !s.title.startsWith('Your file') ? ' · your file' : ''}
+                    {sourceMark(s.n)} {s.title}{pageMark(s.page)}{s.own ? ' · your file' : ''}
                   </li>
                 ))}
               </ul>

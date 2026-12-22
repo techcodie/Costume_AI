@@ -79,7 +79,7 @@ describe('past chats and files', () => {
       { position: 1, role: 'visitor', text: 'When do fittings start?', sources: null, createdAt: '' },
       { position: 2, role: 'bot', text: 'Fittings start at nine.', createdAt: '', sources: {
         kind: 'answer', text: '', passages: [{ text: 'Fittings start at nine.', source: 1 }],
-        sources: [{ n: 1, title: 'This page: Visit', itemId: null, from: 'page' }, { n: 2, title: 'Your file: notes.txt', itemId: null, page: 2 }], visit: [],
+        sources: [{ n: 1, title: 'This page: Visit', itemId: null, from: 'page' }, { n: 2, title: 'notes.txt', itemId: null, page: 2 }], visit: [],
       } },
     ]);
     expect(shown).toHaveLength(2);
@@ -89,7 +89,7 @@ describe('past chats and files', () => {
     expect(reply.reply.passages.map((p) => p.text)).toEqual(['Fittings start at nine.']);
     expect(reply.reply.sources).toEqual([
       { n: 1, title: 'This page: Visit', own: false, page: null },
-      { n: 2, title: 'Your file: notes.txt', own: true, page: 2 },
+      { n: 2, title: 'notes.txt', own: true, page: 2 },
     ]);
     expect(new Set(shown.map((e) => e.id)).size, 'every line has its own id').toBe(2);
   });

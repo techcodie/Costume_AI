@@ -60,7 +60,8 @@ async function openOn(host: Page): Promise<FrameLocator> {
   await host.locator('[data-costumeai="open"]').click();
   const chat = host.frameLocator('iframe[data-costumeai="frame"]');
   await expect(chat.getByTestId('embed-corner')).toBeVisible();
-  await expect(chat.getByTestId('chat-shell')).toBeVisible();
+  /* The page's chats have been read: what is shown below is the page's chat, not an empty one still loading. */
+  await expect(chat.getByTestId('chat-shell')).toHaveAttribute('data-chats', 'ready');
   return chat;
 }
 
@@ -142,7 +143,8 @@ test('a visitor on another website: the page first, a PDF read page by page, a c
     const fromFile = second.locator('[data-testid="assistant-source"][data-own="yes"]');
     await expect(fromFile).toHaveCount(1);
     await expect(fromFile).toHaveAttribute('data-page', '2');
-    await expect(fromFile).toContainText('Your file: lookbook.pdf');
+    await expect(fromFile).toContainText('lookbook.pdf');
+    await expect(fromFile).toContainText('your file');
     const [download] = await Promise.all([host.waitForEvent('download'), file.getByTestId('chat-file-text').click()]);
     expect(download.suggestedFilename()).toBe('lookbook.txt');
     const words = await readFile(await download.path(), 'utf8');
@@ -153,7 +155,7 @@ test('a visitor on another website: the page first, a PDF read page by page, a c
     // ── page three: its own chat, and the file is not used there ──
     await host.goto(`${origin}/three`);
     chat = await openOn(host);
-    await expect(chat.getByTestId('assistant-opening').or(chat.getByTestId('ai-helper-hello'))).toBeVisible();
+    await expect(chat.getByTestId('assistant-asked')).toHaveCount(0);
     await expect(chat.getByTestId('chat-file')).toHaveCount(0);
     const third = await ask(chat, `What is the ${fileWord} lining pressed at?`, 1);
     await expect(third).not.toContainText('forty degrees');

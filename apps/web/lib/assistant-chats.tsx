@@ -35,6 +35,8 @@ export interface ChatsBridge {
   saved: (chat: AssistantChatSummary) => void;
   /** A file added to the chat: null when it is on its way, else why not, in the person's words. */
   addFile: (file: File) => Promise<string | null>;
+  /** The largest file this person may add (a visitor's or a member's, as the website set it). */
+  maxFileMB: number;
 }
 
 const Bridge = createContext<ChatsBridge | null>(null);

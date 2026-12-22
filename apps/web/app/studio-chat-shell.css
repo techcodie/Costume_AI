@@ -106,8 +106,9 @@
 /* ── a phone: every size is the whole screen ── */
 @media (max-width: 480px) {
   .sv-shell[data-host='app'] .sv-chat.sv-open { inset: 0; width: auto; z-index: 90; }
-  .sv-shell .sv-chat.sv-open .sv-cwin { width: 100%; height: 100%; max-width: none; max-height: none; border-radius: 0; }
-  .sv-shell .sv-shell-sizes .sv-shell-tool[data-size='side'] { display: none; }
+  .sv-shell .sv-chat.sv-open .sv-cwin { width: 100%; height: 100%; max-width: none; max-height: none; border-radius: 0; animation: none; }
+  /* A website's corner frame is this narrow on a desktop too, so only this app's own phone loses the side panel. */
+  .sv-shell[data-host='app'] .sv-shell-sizes .sv-shell-tool[data-size='side'] { display: none; }
   .sv-shell[data-size='full'] .sv-cwin { padding-left: 0; padding-top: 0; }
   .sv-shell[data-size='full'] .sv-shell-chats {
     position: static; width: auto; max-height: 34%; flex: none; order: -1; border-right: 0; border-bottom: 1px solid #eceaf8; padding: 12px 10px;
