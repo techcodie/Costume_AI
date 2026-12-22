@@ -113,7 +113,7 @@ export function ChatPrefsCards({ websiteId, home, write }: { websiteId: string; 
   };
 
   const radio = <K extends 'chatsPer' | 'filesOn' | 'answerFrom'>(k: K, options: [Draft[K], string][]): React.ReactElement => (
-    <div role="radiogroup" style={{ display: 'grid', gap: 4, marginTop: 4 }}>
+    <div role="radiogroup" aria-labelledby={`${id}-${k}-h`} style={{ display: 'grid', gap: 4, marginTop: 4 }}>
       {options.map(([value, label]) => (
         <label key={value} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
           <input type="radio" name={`${id}-${k}`} checked={v[k] === value} onChange={() => set(k, value)} data-f={`${k}-${value}`} /> {label}
@@ -127,13 +127,13 @@ export function ChatPrefsCards({ websiteId, home, write }: { websiteId: string; 
       <div className={cx('card')} data-card>
         <h3>Chats and files</h3>
         <p className={cx('sub')}>Every visitor&apos;s questions are saved, so the chat is there when they come back.</p>
-        <span className={cx('fl')}>Chats</span>
+        <label className={cx('fl')} id={`${id}-chatsPer-h`}>Chats</label>
         {radio('chatsPer', [['page', 'One chat for each page'], ['site', 'One chat for the whole website']])}
         <label className={cx('fl')} htmlFor={`${id}-keep`}>Keep chats for (days, 1–365)</label>
         <input id={`${id}-keep`} type="text" inputMode="numeric" value={v.keepDays} onChange={(e) => set('keepDays', e.target.value)} data-f="keepDays" />
-        <span className={cx('fl')}>A visitor&apos;s files answer questions</span>
+        <label className={cx('fl')} id={`${id}-filesOn-h`}>A visitor&apos;s files answer questions</label>
         {radio('filesOn', [['page', 'Only on the page they were added on'], ['site', 'On every page of the website']])}
-        <span className={cx('fl')}>The page the visitor is on</span>
+        <label className={cx('fl')} id={`${id}-answerFrom-h`}>The page the visitor is on</label>
         {radio('answerFrom', [['first', 'Answer from this page first, then the library'], ['only', 'Answer from this page only']])}
         <label className={cx('fl')} htmlFor={`${id}-vmb`}>Largest file a visitor may add (MB, 1–50)</label>
         <input id={`${id}-vmb`} type="text" inputMode="numeric" value={v.visitorFileMB} onChange={(e) => set('visitorFileMB', e.target.value)} data-f="visitorFileMB" />
@@ -148,7 +148,7 @@ export function ChatPrefsCards({ websiteId, home, write }: { websiteId: string; 
           <span style={{ fontSize: 13 }}>Use my website&apos;s look{home ? '' : ' (its buttons\' colour and roundness, and its font)'}</span>
         </div>
         <p className={cx('sub')}>What you set below wins over the website&apos;s own look.</p>
-        <span className={cx('fl')}>Colour</span>
+        <label className={cx('fl')}>Colour</label>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Sw on={v.accentOn} onChange={(on) => set('accentOn', on)} label="Set the colour" />
           <input type="color" value={v.accent} disabled={!v.accentOn} onChange={(e) => set('accent', e.target.value.toLowerCase())} aria-label="Colour" data-f="accent" />
