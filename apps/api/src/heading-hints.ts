@@ -14,7 +14,8 @@
 import { createHash } from 'node:crypto';
 
 import {
-  anthropicCostUsd, checkJsonSchema, compatCostUsd, completeStructured, defaultProviderName, estimateRequestTokens,
+  anthropicCostUsd, checkJsonSchema, compatCostUsd, completeJson, completeJsonCostUsd, completeStructured, defaultProviderName,
+  estimateRequestTokens,
   readCompatConfig, REQUEST_FRAME_TOKENS, requestTokenBudget, structuredProviderFor,
 } from '@costume/llm';
 import {
@@ -34,6 +35,7 @@ export const HEADING_HINT_TIMEOUT_MS = 15_000;
 const REQUEST_TOKENS = 7_000;
 const OUTPUT_TOKENS = 2_000;
 const DEFAULT_MODEL = 'claude-haiku-5-5';
+const DEFAULT_OPENAI_MODEL = 'gpt-6-luna';
 const DEFAULT_MAX_COST_USD = 0.01;
 /** At or above this the parser's reading stands. Its own margin and classification code draws the same line at 0.5. */
 const LOW_CONFIDENCE = 0.5;
@@ -41,7 +43,11 @@ const LOW_CONFIDENCE = 0.5;
 export const headingHintsEnabled = (env: Env = process.env): boolean =>
   ['1', 'on', 'true'].includes((env['HEADING_HINTS_ENABLED'] ?? '').trim().toLowerCase());
 
-const modelOf = (env: Env): string => (env['HEADING_HINTS_MODEL'] ?? '').trim() || DEFAULT_MODEL;
+/** `completeStructured` answers LLM_PROVIDER=openai from Anthropic. This call goes to OpenAI itself. */
+const asksOpenAi = (env: Env): boolean => defaultProviderName(env) === 'openai';
+
+const modelOf = (env: Env): string =>
+  (env['HEADING_HINTS_MODEL'] ?? '').trim() || (asksOpenAi(env) ? DEFAULT_OPENAI_MODEL : DEFAULT_MODEL);
 
 /** A limit that does not read as a number is no permission to spend. */
 function maxCostUsd(env: Env): number {
@@ -146,6 +152,7 @@ export function headingHintRequest(result: ParseResult, budget: number | null = 
 
 /** The most this call can cost under the service that will answer it. Null is unknown, and unknown is not asked. */
 function worstCostUsd(inputTokens: number, env: Env): number | null {
+  if (asksOpenAi(env)) return completeJsonCostUsd(modelOf(env), { inputTokens, outputTokens: OUTPUT_TOKENS });
   switch (structuredProviderFor(defaultProviderName(env))) {
     case 'fake': return 0;
     case 'compat': return compatCostUsd(readCompatConfig(env).price, inputTokens, OUTPUT_TOKENS);
@@ -173,12 +180,16 @@ async function ask(
   const abort = new AbortController();
   let timer: NodeJS.Timeout | undefined;
   try {
+    const model = modelOf(env);
+    const asked = { system: SYSTEM, user: request.user, schema: HEADING_HINT_SCHEMA, signal: abort.signal };
     const call = await Promise.race([
-      completeStructured({
-        capability: { model: modelOf(env), effort: 'low', maxOutputTokens: OUTPUT_TOKENS, schemaName: 'heading_hint' },
-        system: SYSTEM, user: request.user, schema: HEADING_HINT_SCHEMA, signal: abort.signal,
-        patience: { waits: 1, maxWaitSeconds: 5, totalWaitSeconds: 5 },
-      }),
+      asksOpenAi(env)
+        ? completeJson({ ...asked, model, schemaName: 'heading_hint', maxOutputTokens: OUTPUT_TOKENS, reasoningEffort: 'low' })
+        : completeStructured({
+          ...asked,
+          capability: { model, effort: 'low', maxOutputTokens: OUTPUT_TOKENS, schemaName: 'heading_hint' },
+          patience: { waits: 1, maxWaitSeconds: 5, totalWaitSeconds: 5 },
+        }),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => { reject(new HintTimeout()); }, timeoutMs);
       }),

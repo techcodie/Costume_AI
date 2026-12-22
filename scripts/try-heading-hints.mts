@@ -27,7 +27,7 @@ const { scriptSource } = await import('../apps/api/src/script-source.js');
 
 const provider = process.env['LLM_PROVIDER'] ?? 'fake';
 if (provider === 'fake') {
-  console.error('LLM_PROVIDER is fake, so no model would run. Set it to anthropic, or to compat with its own variables.');
+  console.error('LLM_PROVIDER is fake, so no model would run. Set it to openai or anthropic, or to compat with its own variables.');
   process.exit(1);
 }
 

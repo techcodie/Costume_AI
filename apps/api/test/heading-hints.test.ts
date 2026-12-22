@@ -11,7 +11,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import postgres from 'postgres';
 
@@ -33,7 +33,7 @@ import { TEST_STORAGE } from './s3-url.js';
 
 const PARSER_TESTS = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../packages/screenplay-parser/test');
 const ORG = 'c1c1c1c1-cccc-4ccc-8ccc-cccccccccccc';
-const VARS = ['HEADING_HINTS_ENABLED', 'HEADING_HINTS_MODEL', 'HEADING_HINTS_MAX_COST_USD', 'LLM_PROVIDER'] as const;
+const VARS = ['HEADING_HINTS_ENABLED', 'HEADING_HINTS_MODEL', 'HEADING_HINTS_MAX_COST_USD', 'LLM_PROVIDER', 'OPENAI_API_KEY'] as const;
 
 let app: FastifyInstance;
 let owner: postgres.Sql;
@@ -270,6 +270,32 @@ describe('against a service over HTTP', () => {
     expect(messages.filter((m) => m.role !== 'user').map((m) => m.content).join()).not.toContain('ALEXEI');
     expect(userMessage()).toMatch(new RegExp(`^\\[\\d+\\] ${order}$`, 'm'));
     expect(userMessage()).toContain('VESNA [email] [phone]');
+  });
+
+  it('LLM_PROVIDER=openai asks OpenAI itself, at a price that is known, or not at all', async () => {
+    const env = { LLM_PROVIDER: 'openai', OPENAI_API_KEY: 'test-not-a-key' };
+    Object.assign(process.env, env);
+    const sent: { url: string; body: Record<string, unknown> }[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: { body: string }) => {
+      sent.push({ url, body: JSON.parse(init.body) as Record<string, unknown> });
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: JSON.stringify(HINDI_ANSWER) } }], usage: { prompt_tokens: 1000, completion_tokens: 200 },
+      }));
+    });
+    try {
+      const billed: unknown[] = [];
+      const ask = async (more: NodeJS.ProcessEnv = {}) => tryHeadingHints({
+        source: scriptSource(hindi), first: await parseScreenplay(hindi), env: { ...env, ...more }, recordUsage: async (u) => { billed.push(u); },
+      });
+      expect((await ask({ HEADING_HINTS_MODEL: 'some-model-with-no-price' })).outcome).toBe('over_cost_limit');
+      expect(sent).toHaveLength(0);
+      const { outcome, accepted } = await ask();
+      expect([outcome, accepted?.result.scenes.length]).toEqual(['accepted', 7]);
+      expect(sent).toHaveLength(1);
+      expect(new URL(sent[0]?.url ?? '').host).toBe('api.openai.com');
+      expect(sent[0]?.body).toMatchObject({ model: 'gpt-6-luna', reasoning_effort: 'low', max_completion_tokens: 2000 });
+      expect(billed).toEqual([{ kind: 'heading_hint', inputTokens: 1000, outputTokens: 200, costUsd: expect.closeTo(0.0002, 8) as number }]);
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it('a service that never answers costs 15 seconds and nothing else, and no transaction waits for it', async () => {
