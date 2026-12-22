@@ -40,7 +40,8 @@ import {
 import type { NetDeps } from '../moodboards/link-import/net.js';
 import type { OrgTx } from '../org-context.js';
 import { notePictures, replyMedia } from './assistant-media.js';
-import { answer, call, callJson, idOf, NO_WEBSITE, obj, readAsk, type Snapshot } from './assistant.js';
+import { sealerFor } from '../assistant/answer.js';
+import { answer, call, callJson, idOf, NO_WEBSITE, obj, PDFS_PER_MINUTE, readAsk, sendAnswerPdf, written, type Snapshot } from './assistant.js';
 import { isReply } from './cms.js';
 
 /** Every website's questions together, a minute: the bound that holds whatever else does not. */
@@ -96,9 +97,11 @@ const strs = (v: unknown, maxItems: number, maxEach: number): string[] | null =>
 };
 
 export function registerAssistantSites(app: FastifyInstance, orgRoute: OrgRouteWrapper, sql: postgres.Sql, options: {
-  throttle: ThrottleConfig; publicUrl: string; net: NetDeps;
+  throttle: ThrottleConfig; publicUrl: string; net: NetDeps; jwtSecret: string;
 }): void {
   const own = originOfUrl(options.publicUrl) ?? options.publicUrl;
+  const sealer = sealerFor(options.jwtSecret);
+  const pdfGate = new LoginThrottle(options.throttle, PDFS_PER_MINUTE);
   const chatGate = new LoginThrottle(options.throttle, SITE_CHAT_PER_MINUTE);
   const readGate = new LoginThrottle(options.throttle, SITE_READS_PER_MINUTE);
   const fileGate = new LoginThrottle(options.throttle, FILES_PER_MINUTE);
@@ -277,6 +280,7 @@ export function registerAssistantSites(app: FastifyInstance, orgRoute: OrgRouteW
   };
   app.options('/v1/sites/:siteId/settings', preflight);
   app.options('/v1/sites/:siteId/messages', preflight);
+  app.options('/v1/sites/:siteId/pdf', preflight);
 
   app.get('/v1/sites/:siteId/settings', async (request, reply) => {
     const gate = readGate.check(null, Date.now());
@@ -330,7 +334,13 @@ export function registerAssistantSites(app: FastifyInstance, orgRoute: OrgRouteW
       if (r.retryAfter !== undefined) reply.header('retry-after', String(r.retryAfter));
       return send(r.status, r.error);
     }
-    const shown = { ...r.reply, visit: r.reply.visit.map((v) => ({ ...v, href: onWebsite(s.address, v.href) })) };
+    // 0245: written from what was found when this website's AI switch is on, the exact passages otherwise.
+    const composed = await written(sql, s, asked, r, a.site.website.id, sealer, request.log);
+    const shown = {
+      ...composed,
+      visit: composed.visit.map((v) => ({ ...v, href: onWebsite(s.address, v.href) })),
+      sources: composed.sources.map((src) => (src.href === undefined ? src : { ...src, href: onWebsite(s.address, src.href) })),
+    };
     const media = await replyMedia(shown, {
       talk: b['talk'] === true,
       read: (ids) => notePictures(sql, ids),
@@ -338,6 +348,15 @@ export function registerAssistantSites(app: FastifyInstance, orgRoute: OrgRouteW
     });
     return withCors(reply, a.cors).header('cache-control', 'no-store')
       .send({ ...shown, ...media, version: s.version, ...(session === null ? {} : { session }) });
+  });
+
+  // 0245: a reply's answer as a PDF on this website's letterhead, for the same callers as a question.
+  app.post('/v1/sites/:siteId/pdf', { bodyLimit: 512 * 1024 }, async (request, reply) => {
+    const gate = pdfGate.check(null, Date.now());
+    if (!gate.ok) return reply.code(429).header('retry-after', String(gate.retryAfterSeconds)).send({ error: BUSY(gate.retryAfterSeconds) });
+    const a = await admit(request, false);
+    if (!a.ok) return withCors(reply, a.cors).code(a.status).send({ error: a.error });
+    return sendAnswerPdf(sql, sealer, request.body, a.site.website.id, a.site.website.address ?? own, withCors(reply, a.cors));
   });
 
   // For the web's middleware: who may show /embed/<siteId>. Nothing while it would refuse every question anyway.

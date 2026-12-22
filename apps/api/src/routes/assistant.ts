@@ -24,14 +24,17 @@
  * websites existed means what it meant. The chat corner here is always this app's, from its LIVE rows. Another
  * website's visitors are answered from its PUBLISHED version by routes/assistant-sites.ts, through `answer` below.
  */
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { runAssistantAnswer, type AssistantTurn } from '@costume/llm';
+import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type postgres from 'postgres';
 
 import { isUuid, type DeferredReply, type OrgRouteWrapper } from '../app.js';
 import { LoginThrottle, type ThrottleConfig } from '../auth/throttle.js';
 import { configOf, stockedOf, type ConfigSnapshot } from '../assistant/config.js';
-import type { AssistantLane, AssistantMenu, AssistantPage, AssistantReply, AssistantTryReply } from '../assistant/contract.js';
-import { ask, fill, laneFor, menuWord, pageFor, split, toReply, toTrace, type EngineItem, type EngineLane, type EnginePage, type Outcome } from '../assistant/engine.js';
+import type { AssistantLane, AssistantMenu, AssistantOutputs, AssistantPage, AssistantReply, AssistantTryReply } from '../assistant/contract.js';
+import { ask, fill, inLane, laneFor, menuWord, pageFor, rank, split, toReply, toTrace, type EngineItem, type EngineLane, type EnginePage, type Outcome } from '../assistant/engine.js';
+import { candidatesFrom, composeReply, historyOf, sealerFor, type Composed, type Sealer, type SiteOutputs } from '../assistant/answer.js';
+import { pdfText, renderAnswerPdf } from '../assistant/pdf.js';
 import {
   ExtractTimeout, FILE_BODY_LIMIT, FILE_MAX_BYTES, KIND_OF, NOTE_MAX_CHARS, PASSAGES_MAX, TEXT_MAX_CHARS, TOO_LONG, TOO_SLOW, clean, decodeFile, readFile,
 } from '../assistant/files.js';
@@ -58,6 +61,8 @@ function snapshotOf(row: SnapshotRow | undefined): Snapshot {
 }
 
 const QUESTION_MAX = 1000;
+/** Answers made into a PDF, across all visitors, a minute. */
+export const PDFS_PER_MINUTE = 60;
 /** Every question asked on the site, across all visitors: the bound that holds even when no client can be told apart. */
 const CHAT_PER_MINUTE = 240;
 /** Customers' files read, across all visitors: a PDF can take seconds to read, a question takes milliseconds. */
@@ -88,7 +93,7 @@ const texts = (v: unknown, maxItems: number, maxEach: number): string[] | null =
 export const idOf = (v: unknown): string | null => (typeof v === 'string' && isUuid(v) ? v.toLowerCase() : null);
 
 /** A question as the contract sends it, or the sentence that says what is wrong with it. */
-export interface Asked { question: string; laneId: string | undefined; path: string; projectId: string | null; file: unknown }
+export interface Asked { question: string; laneId: string | undefined; path: string; projectId: string | null; file: unknown; history: AssistantTurn[] }
 export function readAsk(raw: unknown): Asked | { status: number; error: string } {
   const b = obj(raw);
   const q = typeof b['question'] === 'string' ? b['question'].trim() : '';
@@ -108,11 +113,14 @@ export function readAsk(raw: unknown): Asked | { status: number; error: string }
     path,
     projectId: typeof project === 'string' ? idOf(project) : null,
     file: b['file'] ?? undefined,
+    // 0245: the turns before this one, for a follow-up; never a source.
+    history: historyOf(b['history']),
   };
 }
 
 type Answered =
-  | { ok: true; outcome: Outcome; reply: AssistantReply; lane: EngineLane; page: EnginePage | null }
+  /** `searched`: the items this question was searched in (the visitor's file first), for the written answer's candidates. */
+  | { ok: true; outcome: Outcome; reply: AssistantReply; lane: EngineLane; page: EnginePage | null; searched: EngineItem[] }
   | { ok: false; status: number; error: string; retryAfter?: number };
 
 /**
@@ -166,7 +174,60 @@ export async function answer(s: Snapshot, a: Asked, fileGate: LoginThrottle | nu
   const outcome = ask({
     question: a.question, menus: s.menus, topicWords: s.settings.topicWords, lane, page, projectId: s.projectId, library: s.items, attached,
   });
-  return { ok: true, outcome, reply: toReply(outcome, s.messages, bot, menu, file), lane, page };
+  const searched = [...(attached === null ? [] : [attached]), ...s.items.filter((it) => it.projectId === s.projectId && inLane(it, lane))];
+  return { ok: true, outcome, reply: toReply(outcome, s.messages, bot, menu, file), lane, page, searched };
+}
+
+/** What app.assistant_outputs answers (0245): a website's switch, long answers and letterhead. */
+export async function outputsOf(sql: postgres.ISql, websiteId: string | null): Promise<SiteOutputs> {
+  const [row] = await sql<{ v: SiteOutputs }[]>`select app.assistant_outputs(${websiteId}::uuid) as v`;
+  if (row === undefined) throw new Error('impossible: a select of one function returned no row');
+  return row.v;
+}
+
+/**
+ * 0245 · THE REPLY, WRITTEN FROM WHAT WAS FOUND (assistant/answer.ts `composeReply`): the engine's ranking read as
+ * candidates — this question's passages, then, for a follow-up, those of the last question with this one — and the
+ * engine's own reply as the fallback. The website's settings and its spend go through the pool, so a receipt is kept
+ * whatever becomes of the request's own transaction.
+ */
+export async function written(sql: postgres.Sql, s: Snapshot, a: Asked, r: Extract<Answered, { ok: true }>, websiteId: string | null, sealer: Sealer,
+  log: FastifyBaseLogger): Promise<Composed> {
+  const outputs = await outputsOf(sql, websiteId);
+  const rankings = [rank(a.question, r.searched, r.page).scored];
+  const before = [...a.history].reverse().find((t) => t.from === 'person');
+  if (before !== undefined) rankings.push(rank(`${before.text} ${a.question}`, r.searched, r.page).scored);
+  const bot = s.settings.bot;
+  return composeReply({
+    question: a.question,
+    history: a.history,
+    candidates: candidatesFrom(rankings, s.menus),
+    website: { outputs, bot, notfound: fill(s.messages.notfound, bot, menuWord(r.page, s.menus)) },
+    extract: r.reply,
+  }, {
+    write: (q, history, sources, opts) => runAssistantAnswer(q, history, sources, { botName: opts.botName, language: opts.language }),
+    spent: async (id, cost) => { await sql`select app.assistant_ai_spent(${id}::uuid, ${cost}::numeric)`; },
+    sealer,
+    fellBack: (why, detail) => log.warn({ why, detail }, 'assistant answer given as the exact passages'),
+  });
+}
+
+/** POST …/pdf: the answer a reply carried, sealed by this server, printed on the website's letterhead. */
+export async function sendAnswerPdf(sql: postgres.Sql, sealer: Sealer, body: unknown, websiteId: string | null, address: string, reply: FastifyReply): Promise<FastifyReply> {
+  const b = obj(body);
+  const answer = sealer.open(b['doc'], b['seal']);
+  if (answer === null) return reply.code(400).send({ error: 'This answer cannot be made into a PDF. Ask the question again.' });
+  const outputs = await outputsOf(sql, websiteId);
+  if (answer.websiteId !== outputs.websiteId) return reply.code(400).send({ error: 'This answer cannot be made into a PDF. Ask the question again.' });
+  const lh = outputs.letterhead;
+  if ([lh.company, lh.tagline, lh.address, lh.web, lh.footer, lh.signOff, lh.confidential].some((t) => pdfText(t) === null)) {
+    return reply.code(422).send({ error: 'The letterhead has letters the PDF cannot print yet. Use Print instead.' });
+  }
+  const sources = answer.sources.map((src) => (src.href === undefined || !src.href.startsWith('/') || src.href.startsWith('//') ? src : { ...src, href: `${address}${src.href}` }));
+  const pdf = await renderAnswerPdf({ ...answer, sources }, lh);
+  const name = answer.question.replace(/[^A-Za-z0-9 ]+/g, ' ').trim().split(/\s+/).slice(0, 6).join('-').toLowerCase() || 'answer';
+  return reply.header('content-type', 'application/pdf').header('cache-control', 'no-store')
+    .header('content-disposition', `inline; filename="${name}.pdf"`).send(pdf);
 }
 
 /**
@@ -206,7 +267,10 @@ export function websiteOf(request: FastifyRequest): { ok: true; id: string | nul
 }
 export const NO_WEBSITE = 'There is no such website.';
 
-export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrapper, sql: postgres.Sql, options: { throttle: ThrottleConfig; publicUrl: string }): void {
+export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrapper, sql: postgres.Sql, options: { throttle: ThrottleConfig; publicUrl: string; jwtSecret: string }): void {
+  const sealer = sealerFor(options.jwtSecret);
+  /** PDFs made, across all visitors: each takes a moment of the server's time. */
+  const pdfGate = new LoginThrottle(options.throttle, PDFS_PER_MINUTE);
   /*
    * The public chat's limits. IN-PROCESS, as the login's are (auth/throttle.ts says why). Global only, on purpose:
    * a per-address limit tight enough to matter would refuse an office behind one address, and every e2e worker
@@ -241,12 +305,21 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
     }
     // Never a trace: how the answer was found is for the admin's Try it panel only. With it, the words Talk says when
     // it was asked by voice, and the quoted notes' pictures (routes/assistant-media.ts).
-    const media = await replyMedia(r.reply, {
+    // 0245: written from what was found when the website's AI switch is on, the exact passages otherwise.
+    const composed = await written(sql, s, a, r, null, sealer, request.log);
+    const media = await replyMedia(composed, {
       talk: obj(request.body)['talk'] === true,
       read: (ids) => notePictures(sql, ids),
       missing: (err) => request.log.warn({ err }, 'assistant reply sent without its pictures'),
     });
-    return reply.header('cache-control', 'no-store').send({ ...r.reply, ...media });
+    return reply.header('cache-control', 'no-store').send({ ...composed, ...media });
+  });
+
+  // 0245: a reply's answer as a PDF on this app's letterhead (its own website's, tab 07).
+  app.post('/v1/assistant/pdf', { bodyLimit: 512 * 1024 }, async (request, reply) => {
+    const gate = pdfGate.check(null, Date.now());
+    if (!gate.ok) return reply.code(429).header('retry-after', String(gate.retryAfterSeconds)).send({ error: BUSY(gate.retryAfterSeconds) });
+    return sendAnswerPdf(sql, sealer, request.body, null, options.publicUrl.replace(/\/+$/, ''), reply);
   });
 
   /* ── his admin tabs ── */
@@ -274,10 +347,12 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
     if (isReply(s)) return s;
     const r = await answer(s, a, null);
     if (!r.ok) return reply.code(r.status).send({ error: r.error });
-    const tried: AssistantTryReply = { ...r.reply, trace: toTrace(r.outcome, r.lane, r.page, s.menus) };
+    // 0245: as the customer would get it, written from what was found when the website's switch is on.
+    const composed = await written(sql, s, a, r, site.id, sealer, request.log);
+    const tried: AssistantTryReply & Composed = { ...composed, trace: toTrace(r.outcome, r.lane, r.page, s.menus) };
     // As a customer would get it: with the quoted notes' pictures (routes/assistant-media.ts). Read in his own
     // transaction, not a second connection, inside a savepoint so a failure leaves the transaction whole.
-    const media = await replyMedia(r.reply, {
+    const media = await replyMedia(composed, {
       talk: false,
       read: (ids) => tx.savepoint((sp) => notePictures(sp, ids)),
       missing: (err) => request.log.warn({ err }, 'assistant Try it answer sent without its pictures'),
@@ -303,6 +378,22 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
     const done = await call(tx, request, reply, (sp) => sp`select app.cms_assistant_settings_save(${site.id}::uuid, ${bot}::text, ${idle}::integer, ${contact}::text,
       ${maxMB}::integer, ${topic}::text, ${onSite}::boolean, ${JSON.stringify(m)}::text::jsonb)`);
     return isReply(done) ? done : { ok: true };
+  }));
+
+  /* 0245 · sir's tab 07: answers written with AI, long answers, the letterhead and the month's AI cap, per website. */
+  app.get(`${base}/outputs`, orgRoute(async ({ tx, request, reply }) => {
+    const site = websiteOf(request);
+    if (!site.ok) return reply.code(404).send({ error: NO_WEBSITE });
+    return callJson<AssistantOutputs>(tx, request, reply, (sp) => sp`select app.cms_assistant_outputs(${site.id}::uuid) as v`);
+  }));
+
+  app.put(`${base}/outputs`, orgRoute(async ({ tx, request, reply }) => {
+    const site = websiteOf(request);
+    if (!site.ok) return reply.code(404).send({ error: NO_WEBSITE });
+    const b = obj(request.body);
+    // The function checks every field and refuses in words; only the shape is checked here.
+    if (typeof b['letterhead'] !== 'object' || b['letterhead'] === null) return reply.code(400).send({ error: 'Send the card\'s settings.' });
+    return callJson<AssistantOutputs>(tx, request, reply, (sp) => sp`select app.cms_assistant_outputs_save(${site.id}::uuid, ${JSON.stringify(b)}::text::jsonb) as v`);
   }));
 
   /* tab 03 Menus */

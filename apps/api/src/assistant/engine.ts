@@ -158,21 +158,31 @@ export interface UsedPassage { item: EngineItem; text: string; page: number | nu
  * are kept, the second only when it scores at least 0.6 of the first. `matched` counts every passage that scored.
  */
 export function search(question: string, items: readonly EngineItem[], page: EnginePage | null): { words: string[]; used: UsedPassage[]; matched: number } {
+  const { words, scored } = rank(question, items, page);
+  const top = scored[0]?.score ?? 0;
+  // `at` stays inside: a used passage is what it always was.
+  return { words, used: scored.slice(0, 2).filter((x) => x.score >= top * 0.6).map(({ at: _at, ...u }) => u), matched: scored.length };
+}
+
+/** A passage that scored, with where it sits in its item (`at`), so the passages around it can be read too (answer.ts). */
+export interface RankedPassage extends UsedPassage { at: number }
+
+/** Every passage that scores, best first, by sir's scoring above: what `search` keeps the best two of. */
+export function rank(question: string, items: readonly EngineItem[], page: EnginePage | null): { words: string[]; scored: RankedPassage[] } {
   const words = uniq(toks(question));
-  const scored: UsedPassage[] = [];
+  const scored: RankedPassage[] = [];
   for (const item of items) {
     item.passages.forEach((text, at) => {
       const kt = new Set(toks(`${text} ${item.title}`));
       const hit = words.filter((w) => kt.has(w));
       let score = hit.length;
       if (score > 0 && page !== null && page.menuId !== null && item.places.includes(page.menuId)) score += 0.5;
-      if (score >= 1) scored.push({ item, text, page: pageOf(item, at), score, hit });
+      if (score >= 1) scored.push({ item, text, page: pageOf(item, at), score, hit, at });
     });
   }
   // Array.prototype.sort is stable, as his file relies on: equal scores keep the order the items were given in.
   scored.sort((a, b) => b.score - a.score);
-  const top = scored[0]?.score ?? 0;
-  return { words, used: scored.slice(0, 2).filter((x) => x.score >= top * 0.6), matched: scored.length };
+  return { words, scored };
 }
 
 /**

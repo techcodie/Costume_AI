@@ -157,8 +157,12 @@ export interface AssistantConfig {
   messages: AssistantMessages;
 }
 
-/** A question. `path` is the page the customer is on; `projectId` defaults to the first project. */
-export interface AssistantAsk { question: string; laneId?: string; path?: string; projectId?: string; file?: AssistantFile }
+/**
+ * A question. `path` is the page the customer is on; `projectId` defaults to the first project. `history` (0245): the
+ * turns shown before it, oldest first, at most six, so a follow-up ("and in red?") is understood; never a source.
+ */
+export interface AssistantAsk { question: string; laneId?: string; path?: string; projectId?: string; file?: AssistantFile; history?: AssistantTurn[] }
+export interface AssistantTurn { from: 'person' | 'bot'; text: string }
 
 /**
  * `answer`: passages were found. `greet`: "hi". `notfound`: on topic, nothing matched. `offtopic`: nothing matched
@@ -176,12 +180,72 @@ export interface AssistantReply {
    * Numbered from 1. `itemId` is null for the customer's own attached file. `page`, a PDF's: the page the passages
    * citing this source are on, so one PDF quoted from two pages is two sources. Absent when the source names no pages.
    */
-  sources: { n: number; title: string; itemId: string | null; page?: number }[];
+  sources: { n: number; title: string; itemId: string | null; page?: number; href?: string }[];
   /** Up to three menus under "You could also visit". */
   visit: { path: string; href: string }[];
   /** The attached file, when there was one: whether it could be read, and why not. */
   file: { name: string; read: 'text' | 'no_text' | 'unreadable' | 'refused'; reason: string | null } | null;
 }
+
+/* ── ANSWERS WRITTEN FROM THE SOURCES, AND LONG ONES AS A PDF (0245; sir's assistant v2, tabs 07 and 13) ─────────────
+ *
+ * With the website's "Write answers with AI" on, an answer is written by the model from the passages found, and
+ * every paragraph names the sources it rests on (packages/llm `runAssistantAnswer`). `passages` then holds those
+ * paragraphs, each pointing at its first source, so a caller that reads only `passages` still reads the answer.
+ * When the model cannot be used — switched off, the month's cap reached, no AI service, or an answer it refused —
+ * the reply is the exact passages, as before, and says so: `writtenBy: 'extract'`. Never a blank, never an error.
+ *
+ *   for anyone
+ *     POST /v1/assistant/pdf              { doc, seal }  → application/pdf (the reply's own answer, on the letterhead)
+ *     POST /v1/sites/:siteId/pdf          { doc, seal }  → application/pdf (the same, for a website's visitor)
+ *
+ *   for a platform admin
+ *     GET  /v1/admin/cms/assistant/outputs?website=      → AssistantOutputs
+ *     PUT  /v1/admin/cms/assistant/outputs?website=      AssistantOutputsInput → AssistantOutputs
+ */
+
+/** How a long answer is delivered: ask the visitor (Keep in chat / Get PDF), keep it in the chat, or offer the PDF. */
+export type AssistantLongAs = 'ask' | 'chat' | 'pdf';
+
+/** Beside an answer's own fields (0245). */
+export interface AssistantWritten {
+  /** 'ai': written from the sources by the model. 'extract': the exact passages. Absent on a fixed line. */
+  writtenBy?: 'ai' | 'extract';
+  /** For 'ai': the paragraphs, each with every source it rests on, by `n`. */
+  paragraphs?: { text: string; sources: number[] }[];
+  /** Set on a long answer: how this website delivers it. */
+  long?: { as: AssistantLongAs };
+  /** The answer as a PDF can print it, sealed by the server; absent when it cannot be printed (a script the PDF has no font for). */
+  pdf?: { doc: string; seal: string };
+  /** The model said the library does not answer this: the not-found line, with the team's button. */
+  offerTeam?: true;
+}
+
+export interface AssistantLetterhead {
+  company: string; tagline: string; address: string; web: string;
+  /** '' or #rrggbb. */
+  accent: string;
+  paper: 'A4' | 'Letter';
+  pageNumbers: boolean;
+  sourcesTable: boolean;
+  /** {bot} is the bot's name. */
+  footer: string;
+  signOff: string;
+  confidential: string;
+}
+
+/** A website's tab 07 card, as the admin reads it. */
+export interface AssistantOutputs {
+  websiteId: string;
+  aiAnswers: boolean;
+  longAs: AssistantLongAs;
+  longPages: number;
+  letterhead: AssistantLetterhead;
+  capReached: boolean;
+  capUsd: number;
+  month: { from: string; spentUsd: number; calls: number; unpriced: number };
+}
+export interface AssistantOutputsInput { aiAnswers: boolean; longAs: AssistantLongAs; longPages: number; capUsd: number; letterhead: AssistantLetterhead }
 
 /** For the admin's Try it panel only, never the customer: how the answer was found. */
 export interface AssistantTrace {

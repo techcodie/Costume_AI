@@ -1223,11 +1223,11 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerDesignCustomizations(app, orgRoute, storage);
   registerCmsSite(app, orgRoute, sql, { storage });
   // Sir's costume assistant, version 1 (0232): the chat corner for anyone, and his admin tabs.
-  registerAssistant(app, orgRoute, sql, { throttle: options.throttle ?? { trustedProxyHops: undefined }, publicUrl: options.publicUrl ?? 'http://localhost:3000' });
+  registerAssistant(app, orgRoute, sql, { throttle: options.throttle ?? { trustedProxyHops: undefined }, publicUrl: options.publicUrl ?? 'http://localhost:3000', jwtSecret: options.jwtSecret });
   // 0242 · the same assistant for other websites: his Websites tab, and the public API a website's page or server calls.
   registerAssistantSites(app, orgRoute, sql, {
     throttle: options.throttle ?? { trustedProxyHops: undefined }, publicUrl: options.publicUrl ?? 'http://localhost:3000',
-    net: defaultNetDeps((options.moodboards ?? readMoodboardConfig({})).fetchTestOrigin),
+    net: defaultNetDeps((options.moodboards ?? readMoodboardConfig({})).fetchTestOrigin), jwtSecret: options.jwtSecret,
   });
   // Its pictures on notes (0235), for his Add data tab; the chat route sends them with the answers that quote a note.
   registerAssistantMedia(app, orgRoute);
