@@ -14,7 +14,8 @@
  * SHE IS THE CORNER'S ONE VOICE. The loop is lib/useTalk.ts (the same one the corner's Talk was), the voice
  * lib/speaker.ts (the one every page that reads aloud uses), the commands lib/assistant-commands.ts, and her lines and
  * acts lib/human-assistant.ts. Every page she opens goes through lib/assistant-navigate.ts. Nothing here writes an
- * answer: a question goes to the library exactly as it was said, and its quoted answer is read as the API sent it.
+ * answer: a question goes to the library exactly as it was said, and its answer (quoted, or written by AI from the
+ * library when the website's switch is on, 0245) is read as the API sent it.
  *
  * What she may do, how she sounds and what she says are her settings (/admin ▸ Assistant ▸ Human assistant, 0243).
  *

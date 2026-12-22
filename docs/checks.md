@@ -707,8 +707,10 @@ yet, and reckons under an hour for the whole set.
 
 **Visitor side, signed out, on `/about/innovations`:**
 
-1. The corner opens with the opening line and the quick questions, and says its
-   answers are quoted from the library.
+1. The corner opens with the opening line and the quick questions, and says how
+   its answers are made: quoted from the library, or — with the website's
+   "Write answers with AI" on (0245, Answers and letterhead tab) — written by AI from the
+   library with their sources, quoting the exact passages when AI cannot answer.
 2. A question about the note is answered with `[1]`, and pressing `[1]` goes
    to the note.
 3. After two on-topic questions in a row with no answer, the corner offers
