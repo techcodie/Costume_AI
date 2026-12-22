@@ -24,7 +24,7 @@ import { seedRecord } from './record-helpers';
 test('a house’s profile: its place and description, its productions, the people they keep', async ({ page, context, browser }) => {
   const org = await seedOrg('house-prof');
   await useSession(context, org);
-  await seedWarnedScript(org);
+  const { scriptId } = await seedWarnedScript(org);
   const { house, second } = await withOwner(async (sql) => {
     const [h] = await sql<{ id: string }[]>`
       insert into production_houses (org_id, name, created_by, city, founded_year)
@@ -34,8 +34,15 @@ test('a house’s profile: its place and description, its productions, the peopl
     const [p] = await sql<{ id: string }[]>`
       insert into projects (org_id, title, production_house_id, created_at)
       values (${org.orgId}, 'Second Light', ${houseId}::uuid, now() + interval '1 minute') returning id`;
-    await sql`insert into characters (org_id, project_id, normalized, canonical_name, scene_count, speaking_scene_count)
-              values (${org.orgId}, ${org.projectId}, 'VESNA', 'Vesna', 1, 1)`;
+    // In a scene of the current reading, as a parse would leave her: a character no current scene names is one only
+    // an earlier reading printed, and the house's count leaves such a row out (apps/api/src/cast/in-script.ts).
+    const [vesna] = await sql<{ id: string }[]>`
+      insert into characters (org_id, project_id, normalized, canonical_name, scene_count, speaking_scene_count)
+      values (${org.orgId}, ${org.projectId}, 'VESNA', 'Vesna', 1, 1) returning id`;
+    const [scene] = await sql<{ id: string }[]>`select id from scenes where script_id = ${scriptId}::uuid order by id limit 1`;
+    if (vesna === undefined || scene === undefined) throw new Error('the seeded script must have a scene to put Vesna in');
+    await sql`insert into scene_characters (org_id, scene_id, character_id, cue, speaking, physically_present, line_count)
+              values (${org.orgId}::uuid, ${scene.id}::uuid, ${vesna.id}::uuid, 'VESNA', true, true, 1)`;
     return { house: houseId, second: p?.id ?? '' };
   });
 
