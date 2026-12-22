@@ -745,6 +745,27 @@ no site data, so the first question is asked:
    its own, and "take me to" one of the website's menus takes the website's
    page there, never the frame. Her settings are live: no publish is needed.
 
+**Saved chats, a visitor's files, the page's own words and three sizes**
+(**lands with `web/assistant-chats`**, 0244; `assistant-chats.spec.ts`), on a
+website's page with its embed line, in a browser with no site data:
+
+1. On a page that says something the library does not, ask about it: the
+   answer quotes "This page", never the footer, a menu or a form field.
+2. Add a PDF of a few pages: it shows "Reading page N of M", then "Ready".
+   Ask about its middle page: the source is "Your file", with that page.
+   "Get the text" downloads its words, page by page.
+3. Go to another page: a chat of its own, and (files on "only the page they
+   were added on") the file is not used there. Come back, and reload: the
+   first page's chat and its file are there.
+4. Side panel and full view: the same conversation; the full view lists the
+   chats by page. Escape goes back to the corner. At 390 px every size is
+   the whole screen. Choose Voice: in the corner her panel is compact, every
+   chip is inside it, and the conversation keeps its room.
+5. Delete a chat in the full view: it and its files are gone.
+6. `/admin` ▸ Assistant ▸ Websites: "Chats and files" and "Look" for the
+   website picked. A colour, a font, square corners, the left side or dark
+   change the preview at once and, saved, the chat on the website.
+
 **The chat, saved as a PDF** (**lands with `web/assistant-voice`**; the
 document the client asked for on the 19 December call):
 
