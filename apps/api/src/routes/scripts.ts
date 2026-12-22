@@ -15,6 +15,7 @@ import { ARCHIVED_SENTENCE, type OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
 import { isParseError, mapParseError } from '../parse-errors.js';
 import { insertScenes, parseAndPersist } from '../persist.js';
+import { headingHintsEnabled, prepareUploadParse } from '../heading-hints.js';
 import { historyFor } from '../history/history.js';
 import { spendFor } from '../spend/usage.js';
 import { previewReparse } from '../reparse-preview.js';
@@ -72,7 +73,7 @@ import {
 import {
   estimateImageUsd, estimateProposalUsd, IMAGE_PRICE, PROPOSAL_COST_FIT, quoteFor, TOKEN_MODEL,
 } from '../images/estimate.js';
-import { limitRefusal } from '../billing/state.js';
+import { limitRefusal, readOnlyRefusal } from '../billing/state.js';
 import { budgetFor } from '../budget/service.js';
 import { summaryFor } from '../summary/service.js';
 import { propagationCandidates, tagsByScene } from '../breakdown/tags.js';
@@ -332,7 +333,7 @@ export function registerScripts(
    * produce two breakdowns and two bills.
    */
   app.post('/v1/projects/:id/scripts', orgRoute(async ({
-    tx, membership, request, reply, bytes, bytesUnreadable,
+    tx, membership, request, reply, bytes, bytesUnreadable, prepared,
   }) => {
     const projectId = (request.params as { id: string }).id;
     if (!UUID.test(projectId)) return reply.code(400).send({ error: 'project id must be a uuid' });
@@ -465,6 +466,7 @@ export function registerScripts(
         bytes,
         password: body.password,
         createdBy: membership.userId,
+        prepared,
       });
 
       const payload = {
@@ -519,6 +521,36 @@ export function registerScripts(
         if (!UUID.test(projectId)) return null;
         if (typeof body.sha256 !== 'string' || !SHA256.test(body.sha256)) return null;
         return storageKeyFor(membership.orgId, projectId, body.sha256.toLowerCase());
+      },
+    },
+    /*
+     * OFF BY DEFAULT (HEADING_HINTS_ENABLED). On, a NEW upload is parsed before the transaction, and a script whose
+     * headings the parser cannot read may be asked about once. A replay, a duplicate, or a production that is not
+     * there is answered by the handler from what it has, so nothing is prepared for one.
+     */
+    prepareParse: {
+      wanted: async ({ tx, request }) => {
+        if (!headingHintsEnabled()) return false;
+        const body = (request.body ?? {}) as CreateScriptBody;
+        const projectId = (request.params as { id: string }).id;
+        const key = request.headers['idempotency-key'];
+        if (typeof key !== 'string' || key.trim() === '') return false;
+        const [row] = await tx<{ fresh: boolean }[]>`
+          select exists (select 1 from projects where id = ${projectId}::uuid)
+            and not exists (select 1 from scripts where project_id = ${projectId}::uuid and sha256 = ${body.sha256 ?? ''})
+            and not exists (select 1 from idempotency_keys where key = ${key} and expires_at > now()) as fresh`;
+        return row?.fresh === true;
+      },
+      run: ({ request, bytes, key, inOrg, recordUsage }) => {
+        const body = (request.body ?? {}) as CreateScriptBody;
+        return prepareUploadParse({
+          bytes, key, password: body.password, recordUsage,
+          expectedSha256: body.sha256?.toLowerCase() ?? '',
+          // An upload the plan refuses is not asked about: the handler is about to answer 402.
+          mayAsk: () => inOrg(async (tx) => await readOnlyRefusal(tx) === null
+            && await limitRefusal(tx, 'scripts', 1) === null && await limitRefusal(tx, 'storage', bytes.length) === null),
+          log: (outcome) => request.log.info({ headingHints: outcome }, 'heading hints'),
+        });
       },
     },
   }));

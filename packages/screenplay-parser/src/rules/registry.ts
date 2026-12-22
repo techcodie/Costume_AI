@@ -1,4 +1,5 @@
 import type { HeaderStyle } from '../types.js';
+import type { ParsedHeading } from '../heading.js';
 import type { RuleContext, RuleMatch, SluglineRule } from './types.js';
 import { slugIntextV1 } from './slugIntext.js';
 import { slugSceneKeywordV1 } from './slugSceneKeyword.js';
@@ -32,6 +33,7 @@ export const RULES = [
 
 export type BoundaryRuleId =
   | (typeof RULES)[number]['id']
+  | 'slug.hinted.v1'
   | 'declared.fdx'
   | 'declared.fountain'
   | 'fallback.whole-document';
@@ -39,6 +41,8 @@ export type BoundaryRuleId =
 export interface BoundaryDecision {
   match: RuleMatch;
   ruleId: BoundaryRuleId;
+  /** The heading already read by its hinted words; absent, heading.ts reads it. */
+  parsed?: ParsedHeading;
 }
 
 /**

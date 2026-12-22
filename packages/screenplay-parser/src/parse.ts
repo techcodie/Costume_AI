@@ -27,12 +27,14 @@ import { markTitlePage } from './layout/titlePage.js';
 import { classifyLines, demoteOnScreenTextCues, promoteSluglines } from './layout/classify.js';
 import { assembleScenes, wholeDocumentScene } from './scenes.js';
 import { recogniseNonScreenplay } from './not-a-screenplay.js';
+import { HINTED_CONFIDENCE, promoteHintedHeadings } from './heading-hints.js';
 import { creditJointCues } from './characters.js';
 import { buildShapeCounts, buildTextCounts, computeBodyRightEdge, profileDocument } from './profile.js';
 import { matchNonSplitter } from './rules/nonSplitters.js';
 import { slugIntextV1 } from './rules/slugIntext.js';
 import { slugSceneKeywordV1 } from './rules/slugSceneKeyword.js';
 import type { RuleContext } from './rules/types.js';
+import type { BoundaryDecision } from './rules/registry.js';
 
 /** US Letter is 8.5in wide; at 72pt per inch that is 612pt. */
 const LETTER_WIDTH_PT = 8.5 * 72;
@@ -730,15 +732,22 @@ export async function parseScreenplay(
   // cast. Refused by name — see not-a-screenplay.ts. Declared formats
   // state their own structure, and a chosen heading format skips recognition
   // as it skips style detection.
-  const refusal = declared || options.forceHeaderStyle !== undefined
+  //
+  // So do heading hints, and they replace detection only where they match.
+  const hinted = declared || format === 'fdx' || options.headingHints === undefined
+    ? new Map<number, BoundaryDecision>()
+    : promoteHintedHeadings(doc.lines, margins?.profile ?? null, options.headingHints);
+  const refusal = declared || hinted.size > 0 || options.forceHeaderStyle !== undefined
     ? null
     : recogniseNonScreenplay(doc.lines, profiled.candidateCounts);
-  if (refusal === null) for (const w of profileWarnings) warn(w);
-  else warn(refusal);
+  if (refusal !== null) warn(refusal);
+  else if (hinted.size === 0) for (const w of profileWarnings) warn(w);
 
   let scenes: Scene[];
   if (refusal !== null) {
     scenes = [];
+  } else if (hinted.size > 0) {
+    scenes = assembleScenes(doc, { boundaries: hinted, warn });
   } else if (declared) {
     scenes = assembleScenes(doc, {
       boundaries: new Map(),
@@ -897,8 +906,8 @@ export async function parseScreenplay(
   }
 
   const profile: ParseProfile = {
-    style: refusal === null ? profiled.style : 'none',
-    confidence: refusal === null ? profiled.confidence : 0,
+    style: refusal !== null ? 'none' : hinted.size > 0 ? 'custom' : profiled.style,
+    confidence: refusal !== null ? 0 : hinted.size > 0 ? HINTED_CONFIDENCE : profiled.confidence,
     candidateCounts: profiled.candidateCounts,
     hasSceneNumbers: doc.sceneNumbers.size > 0 || scenes.some((sc) => sc.displayNumber !== null),
     isShootingScript:

@@ -13,7 +13,7 @@
  * duration would be a pool exhaustion waiting for a 900-page input.
  */
 import {
-  ParseError, parseScreenplay, type ClassifiedLine, type ParseResult, type Scene,
+  ParseError, parseScreenplay, readHeadingHints, type ClassifiedLine, type HeadingHints, type ParseResult, type Scene,
 } from '@costume/screenplay-parser';
 
 import type { OrgTx } from './org-context.js';
@@ -62,7 +62,7 @@ export const MAX_PAGES = 400;
  */
 export async function parseWithinCeiling(
   bytes: Uint8Array,
-  options: { password?: string | undefined },
+  options: { password?: string | undefined; headingHints?: HeadingHints | undefined },
 ): Promise<ParseResult> {
   return parseSourceWithinCeiling(scriptSource(bytes), options);
 }
@@ -70,19 +70,37 @@ export async function parseWithinCeiling(
 /** parseWithinCeiling for a file scriptSource has already read, so the upload can record what it found (recordedMime). */
 export async function parseSourceWithinCeiling(
   source: ScriptSource,
-  options: { password?: string | undefined },
+  options: { password?: string | undefined; headingHints?: HeadingHints | undefined },
 ): Promise<ParseResult> {
   const result = await parseScreenplay(source.input, {
     diagnostics: false,
     maxPages: MAX_PAGES + 1,
     ...source.options,
     ...(options.password === undefined ? {} : { password: options.password }),
+    ...(options.headingHints === undefined ? {} : { headingHints: options.headingHints }),
   });
   if (result.pageCount > MAX_PAGES) {
     throw new ParseError('TOO_MANY_PAGES', `The document has more than ${MAX_PAGES} pages.`);
   }
   return result;
 }
+
+/**
+ * `scripts.heading_hints` as the parser takes it: undefined for a script parsed without hints. A value that no longer
+ * reads THROWS: dropped, the re-parse would replace a whole breakdown with an empty one and look like it had worked.
+ */
+export function storedHeadingHints(value: unknown): HeadingHints | undefined {
+  if (value === null || value === undefined) return undefined;
+  const hints = readHeadingHints(value);
+  if (hints === null) throw new Error('scripts.heading_hints cannot be read, so the script was not re-parsed');
+  return hints;
+}
+
+/** An upload already parsed, before the transaction that stores it opened (heading-hints.ts). */
+export type PreparedParse =
+  | { source: ScriptSource; result: ParseResult; hints: HeadingHints | null }
+  /** The parse failed. The upload reports it where it always has. */
+  | { error: unknown };
 
 export interface PersistedScript {
   scriptId: string;
@@ -123,6 +141,8 @@ export async function parseAndPersist(
     password?: string | undefined;
     /** Who uploaded it. Null under the dev login shim, which has no real user. */
     createdBy?: string | null | undefined;
+    /** The parse of these same bytes, when it has already run. Absent, it runs here. */
+    prepared?: PreparedParse | undefined;
   },
 ): Promise<{ result: ParseResult; persisted: PersistedScript }> {
   // Outside the transaction's control flow but inside its lifetime: a ParseError
@@ -132,14 +152,17 @@ export async function parseAndPersist(
   // The file is looked at first: a Word document becomes its text, and a file
   // with no text the parser can read is refused rather than parsed as nothing.
   // Then the parse, under the page ceiling: past MAX_PAGES it is refused, never cut.
-  const source = scriptSource(input.bytes);
-  const result = await parseSourceWithinCeiling(source, { password: input.password });
+  const { prepared } = input;
+  if (prepared !== undefined && 'error' in prepared) throw prepared.error;
+  const source = prepared?.source ?? scriptSource(input.bytes);
+  const result = prepared?.result ?? await parseSourceWithinCeiling(source, { password: input.password });
+  const hints = prepared?.hints ?? null;
 
   const [script] = await tx<{ id: string }[]>`
     insert into scripts (
       org_id, project_id, filename, mime, byte_size, sha256, storage_key,
       source_format, parser_version, normalized_text, parse_profile, revision,
-      parse_stats, page_count, scene_count, truncated, warnings, status
+      parse_stats, page_count, scene_count, truncated, warnings, heading_hints, status
     ) values (
       ${input.orgId}::uuid, ${input.projectId}::uuid, ${input.filename}, ${recordedMime(source, input.mime)},
       ${input.bytes.byteLength}, ${input.sha256.toLowerCase()}, ${input.storageKey},
@@ -156,6 +179,7 @@ export async function parseAndPersist(
       } as never)},
       ${result.pageCount}, ${result.scenes.length}, ${result.truncated},
       ${tx.json(result.warnings as never)},
+      ${hints === null ? null : tx.json(hints as never)},
       'ready'
     ) returning id`;
   const scriptId = script?.id;

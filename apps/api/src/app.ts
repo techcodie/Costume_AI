@@ -26,6 +26,7 @@ import {
   type OrgTx,
 } from './org-context.js';
 import { recordUsage, type UsageRecord } from './spend/usage.js';
+import type { PreparedParse } from './persist.js';
 import { requestForLog } from './log-redact.js';
 import { REQUEST_ID_HEADER, requestIdFor } from './request-id.js';
 import type { AuthConfig } from './auth/boot.js';
@@ -443,6 +444,8 @@ export type OrgHandler = (args: {
    * should come first.
    */
   bytesUnreadable?: boolean | undefined;
+  /** What `prepareParse` made of the bytes. Undefined when it was not wanted or the route has none. */
+  prepared?: PreparedParse | undefined;
   /**
    * RECORD MONEY SPENT. Writes on its OWN connection, outside `tx`.
    *
@@ -520,6 +523,20 @@ export interface OrgRouteOptions {
     key: (args: {
       tx: OrgTx; request: FastifyRequest; membership: Membership;
     }) => Promise<string | null>;
+  };
+  /**
+   * Parse the preloaded file BEFORE the main transaction, so that a slow outside call the parse may need
+   * (heading-hints.ts) holds no connection. The handler is given the result and must not parse again.
+   */
+  prepareParse?: {
+    /** Is there anything to prepare? Runs in the short transaction that finds the file's key. */
+    wanted: (args: { tx: OrgTx; request: FastifyRequest }) => Promise<boolean>;
+    /** Runs in no transaction. `inOrg` opens a short one of its own. Must not throw. */
+    run: (args: {
+      request: FastifyRequest; bytes: Uint8Array; key: string;
+      inOrg: <T>(work: (tx: OrgTx) => Promise<T>) => Promise<T>;
+      recordUsage: (record: Omit<UsageRecord, 'orgId'>) => Promise<void>;
+    }) => Promise<PreparedParse | undefined>;
   };
 }
 
@@ -803,10 +820,15 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
          */
         let preloaded: Uint8Array | undefined;
         let unreadable = false;
+        let prepared: PreparedParse | undefined;
         if (options.preloadBytes !== undefined) {
           const { key: locate } = options.preloadBytes;
-          const storageKey = await withOrgContext(sql, userId, orgId, (tx, membership) =>
-            locate({ tx, request, membership }));
+          let prepare = false;
+          const storageKey = await withOrgContext(sql, userId, orgId, async (tx, membership) => {
+            const found = await locate({ tx, request, membership });
+            if (found !== null) prepare = await options.prepareParse?.wanted({ tx, request }) ?? false;
+            return found;
+          });
           if (storageKey !== null && storageKey !== '') {
             try {
               preloaded = await storage.get(storageKey);
@@ -815,6 +837,13 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
               // RECORDED, NOT ANSWERED. See OrgRouteOptions — answering here
               // reorders validation and produced a 409 where a 400 belonged.
               unreadable = true;
+            }
+            if (prepare && preloaded !== undefined) {
+              prepared = await options.prepareParse?.run({
+                request, bytes: preloaded, key: storageKey,
+                inOrg: (work) => withOrgContext(sql, userId, orgId, work),
+                recordUsage: (record) => recordUsage(sql, { ...record, orgId }),
+              });
             }
           }
           // No key is not an error either. A malformed request, a script in
@@ -848,7 +877,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
           }
           return handler({
             tx, membership, request, reply: deferred,
-            bytes: preloaded, bytesUnreadable: unreadable,
+            bytes: preloaded, bytesUnreadable: unreadable, prepared,
             // Bound to the POOL, not to `tx` — a receipt must survive the
             // rollback of the work it paid for.
             recordUsage: (record) => recordUsage(sql, { ...record, orgId: membership.orgId }),

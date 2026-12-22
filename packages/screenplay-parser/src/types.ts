@@ -1,4 +1,5 @@
 import type { BoundaryRuleId } from './rules/registry.js';
+import type { HeadingHints } from './heading-hints.js';
 
 /**
  * Domain types for the deterministic screenplay parser.
@@ -1073,6 +1074,12 @@ export interface ParseOptions {
 
   /** User override from the "wrong format?" control in the UI. */
   forceHeaderStyle?: HeaderStyle;
+
+  /**
+   * How this script writes its headings, when the parser's own styles do not
+   * read it. Ignored for fdx and fountain. See heading-hints.ts.
+   */
+  headingHints?: HeadingHints;
 
   /** Stop after this many pages. Guards against runaway documents. */
   maxPages?: number;

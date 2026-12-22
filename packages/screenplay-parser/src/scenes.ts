@@ -355,11 +355,12 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
   const headingAt = (lineStart: number): { slug: string; end: number } | null => {
     const head = lines[lineStart];
     if (!head) return null;
-    const match = ctx.boundaries.get(lineStart)?.match;
+    const decision = ctx.boundaries.get(lineStart);
+    const match = decision?.match;
     const printed = collapseWhitespace(match?.slug ?? head.text);
     const at = match?.headingLine ?? lineStart;
     const headingLine = lines[at] ?? head;
-    const wrap = parseHeading(printed).time === null ? headingWrap(headingLine, lines[at + 1], pitch) : null;
+    const wrap = decision?.parsed === undefined && parseHeading(printed).time === null ? headingWrap(headingLine, lines[at + 1], pitch) : null;
     return {
       slug: wrap === null ? printed : collapseWhitespace(`${printed} ${wrap.text}`),
       end: wrap === null ? at : at + 1,
@@ -462,7 +463,7 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
     const heading = headingAt(lineStart);
     if (heading === null) continue;
     const { slug } = heading;
-    const parsed = parseHeading(slug);
+    const parsed = decision?.parsed ?? parseHeading(slug);
 
     // --- time of day, per the three-class rule -----------------------------
     let timeOfDay: string | null = null;

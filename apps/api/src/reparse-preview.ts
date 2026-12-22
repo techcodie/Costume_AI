@@ -34,7 +34,7 @@ import { orphanedOperations, type OrphanedOperation } from './breakdown/orphans.
 import { readLog } from './breakdown/store.js';
 import type { MergeableScene } from './breakdown/types.js';
 import type { OrgTx } from './org-context.js';
-import { parseWithinCeiling } from './persist.js';
+import { parseWithinCeiling, storedHeadingHints } from './persist.js';
 import { matchScenes } from './reparse.js';
 
 /**
@@ -135,8 +135,8 @@ export interface ReparsePreview {
 export async function previewReparse(
   tx: OrgTx, input: { scriptId: string; bytes: Uint8Array; password?: string | undefined },
 ): Promise<ReparsePreview | null> {
-  const [script] = await tx<{ parser_version: string; scene_count: number | null }[]>`
-    select parser_version, scene_count from scripts where id = ${input.scriptId}::uuid`;
+  const [script] = await tx<{ parser_version: string; scene_count: number | null; heading_hints: unknown }[]>`
+    select parser_version, scene_count, heading_hints from scripts where id = ${input.scriptId}::uuid`;
   if (script === undefined) return null;
 
   const existing = await tx<{
@@ -149,7 +149,7 @@ export async function previewReparse(
 
   // Through the same door and the same ceiling as the upload: a Word script re-parses as it first parsed, and past
   // MAX_PAGES it is refused, never cut to its first pages.
-  const result = await parseWithinCeiling(input.bytes, { password: input.password });
+  const result = await parseWithinCeiling(input.bytes, { password: input.password, headingHints: storedHeadingHints(script.heading_hints) });
 
   const matches = matchScenes(existing, result.scenes);
   const tally = { byFingerprint: 0, bySlug: 0, byPosition: 0, unmatched: 0 };

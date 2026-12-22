@@ -45,5 +45,9 @@ export type { StoryDay, StoryDayBoundary, StoryDayCandidates, StoryDayReason, St
  */
 export { parseHeading } from './heading.js';
 export type { ParsedHeading, TimeResolution } from './heading.js';
+export {
+  headingCandidates, hintsFromProposal, isClearlyBetterSplit, openingLines, readHeadingHints,
+} from './heading-hints.js';
+export type { HeadingHints, HeadingHintStyle, HintLine, HintTimeMeaning } from './heading-hints.js';
 export { formatRate, formatRateWithPercent, ratePercent } from './rate.js';
 export type { Rate } from './rate.js';

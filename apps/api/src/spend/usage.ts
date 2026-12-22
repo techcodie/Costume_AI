@@ -58,8 +58,11 @@ import { ORG_SETTING } from '../org-context.js';
  * `video_analysis`: sir's 7 December Video Analysis (its analysis, speaker
  * estimate and script, routes/video-analyses.ts), and `speech`: answers read
  * aloud in OpenAI's voice (routes/speech.ts, sir's 20 December point).
+ *
+ * `heading_hint` is the one small call an upload may make when the parser
+ * cannot read a script's headings (heading-hints.ts). It is on no domain row.
  */
-export type UsageKind = 'analysis' | 'look' | 'image' | 'attribute_choice' | 'research' | 'ask' | 'transcription' | 'video_analysis' | 'speech';
+export type UsageKind = 'analysis' | 'look' | 'image' | 'attribute_choice' | 'research' | 'ask' | 'transcription' | 'video_analysis' | 'speech' | 'heading_hint';
 
 export interface UsageRecord {
   orgId: string;
