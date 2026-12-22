@@ -10,6 +10,9 @@
  * The library is the platform's first project (the customer side sends no project). Every reply is the API's:
  * passages quoted from the library with their sources, or one of the admin's fixed lines.
  *
+ * Drawn for another website (lib/assistant-site.tsx, 0242), it asks that website's routes instead,
+ * /api/sites/<siteId>/settings and …/messages, which answer from its published version and its own library.
+ *
  * What the corner adds, as his file does: the second on-topic miss in a row brings the team-or-demo prompt, and so
  * does `idleSeconds` of silence after a reply. Both are counted here, because the API answers one question at a
  * time and keeps nothing.
@@ -22,6 +25,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AssistantAsk, AssistantConfig, AssistantFile, AssistantReply, AssistantReplyKind, AssistantTalkAsk } from './assistant-contract';
 import { afterReply, attachProblem, formatBytes, isAssistantConfig, isAssistantReply, mimeOf, saysOff } from './assistant-chat';
 import { mediaOf, type ShownMedia } from './assistant-media';
+import { assistantRoutes, useAssistantSite } from './assistant-site';
 import { newId } from './new-id';
 
 export type ConfigRead =
@@ -113,6 +117,9 @@ export function useAssistant(path: string, typing: () => boolean): {
   /** The corner closed: nobody is left to nudge. */
   quiet: () => void;
 } {
+  const routes = assistantRoutes(useAssistantSite());
+  const configAt = routes.config;
+  const chatAt = routes.chat;
   const [read, setRead] = useState<ConfigRead>({ status: 'loading' });
   const [entries, setEntries] = useState<ChatEntry[]>([]);
   const [laneId, setLaneId] = useState<string | null>(null);
@@ -162,7 +169,7 @@ export function useAssistant(path: string, typing: () => boolean): {
     void (async () => {
       let next: ConfigRead;
       try {
-        const r = await fetch(`/api/assistant/config?path=${encodeURIComponent(path)}`, { cache: 'no-store' });
+        const r = await fetch(`${configAt}${encodeURIComponent(path)}`, { cache: 'no-store' });
         const body: unknown = await r.json().catch(() => null);
         if (r.ok && saysOff(body)) next = { status: 'off' };
         else if (r.ok && isAssistantConfig(body) && body.on) next = { status: 'on', config: body, quick: body.opening.quick.map((text) => ({ id: newId(), text })) };
@@ -179,7 +186,7 @@ export function useAssistant(path: string, typing: () => boolean): {
       }
     })();
     return () => { live = false; };
-  }, [path, stopIdle]);
+  }, [path, stopIdle, configAt]);
 
   useEffect(() => () => { if (timer.current !== null) clearTimeout(timer.current); }, []);
 
@@ -248,7 +255,7 @@ export function useAssistant(path: string, typing: () => boolean): {
         question: q, path, ...(laneId === null ? {} : { laneId }), ...(file === undefined ? {} : { file }), ...(talk === undefined ? {} : { talk: true }),
       };
       try {
-        const r = await fetch('/api/assistant/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+        const r = await fetch(chatAt, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
         const answer: unknown = await r.json().catch(() => null);
         if (r.ok && isAssistantReply(answer)) {
           settle({ id: looking, kind: 'reply', reply: shown(answer) }, () => {
@@ -266,7 +273,7 @@ export function useAssistant(path: string, typing: () => boolean): {
         settle({ id: looking, kind: 'failed', text: UNREACHED }, null);
       }
     })();
-  }, [config, attached, laneId, path, stopIdle, armIdle]);
+  }, [config, attached, laneId, path, stopIdle, armIdle, chatAt]);
 
   const touched = useCallback((): void => { if (armed.current) armIdle(); }, [armIdle]);
 

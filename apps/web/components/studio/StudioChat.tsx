@@ -17,6 +17,10 @@
  * WHEN IT IS OFF, OR ON WITH AN EMPTY LIBRARY (as a fresh database starts), or its settings cannot be read, the
  * corner is what it was: for the studio's members, the app's helper over the guides (lib/use-ask.ts); for a visitor
  * or a guest, who had no corner, none. An empty library could only answer "not found", where the guides answer.
+ *
+ * ON ANOTHER WEBSITE (0242: /embed/<siteId>, drawn in that website's page by public/embed.js) it is this same
+ * corner, told which website by lib/assistant-site.tsx: open from the start, on the path of the website's page, and
+ * a link it draws, or its close button, is handed to that page. Nothing costume-specific is said there.
  */
 import '../../app/studio-assistant.css';
 import '../../app/studio-assistant-media.css';
@@ -32,6 +36,7 @@ import { ATTACH_ACCEPT, fileReadLine, fillBot, formatBytes, launcherLine, pageMa
 import type { AssistantMessages } from '../../lib/assistant-contract';
 import { mediaLine, sourceMark } from '../../lib/assistant-media';
 import type { CareContacts } from '../../lib/care';
+import { useAssistantSite } from '../../lib/assistant-site';
 import { STUDIO_CHAT_EVENT } from '../../lib/studio-chat-event';
 import { heard, hearingProblem, recognitionCtor, type Recognition } from '../../lib/speech';
 import { useAskTurns } from '../../lib/use-ask';
@@ -53,11 +58,18 @@ export { STUDIO_CHAT_EVENT };
 
 /** A link the corner draws: inside the app by the router, anywhere else in a new tab, and never an unsafe address. */
 function Go({ href, className, testId, children }: { href: string; className?: string; testId: string; children: React.ReactNode }): React.ReactElement {
+  const site = useAssistantSite();
   const safe = safeHref(href);
   if (safe === null) return <span className={className} data-testid={testId}>{children}</span>;
+  /* On another website, a plain click takes the website's own page there; a click asking for a new tab still gets one. */
+  const follow = site === null ? undefined : (e: React.MouseEvent<HTMLAnchorElement>): void => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    site.follow(safe);
+  };
   return safe.startsWith('/')
     ? <Link href={safe} className={className} data-testid={testId}>{children}</Link>
-    : <a href={safe} className={className} target="_blank" rel="noopener noreferrer" data-testid={testId}>{children}</a>;
+    : <a href={safe} className={className} target="_blank" rel="noopener noreferrer" onClick={follow} data-testid={testId}>{children}</a>;
 }
 
 /** His "Talk to our team" and "Book a demo", to the contact page with `?type=team` or `?type=demo`. */
@@ -147,9 +159,11 @@ export function StudioChat({ page, pageName, me, care }: {
   me: { name: string; email: string } | null;
   care: CareContacts | null;
 }): React.ReactElement | null {
-  const path = usePathname();
+  const site = useAssistantSite();
+  const appPath = usePathname();
+  const path = site === null ? appPath : site.hostPath;
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(site !== null);
   const [question, setQuestion] = useState('');
   const [listening, setListening] = useState(false);
   const [voiceProblem, setVoiceProblem] = useState<string | null>(null);
@@ -217,7 +231,8 @@ export function StudioChat({ page, pageName, me, care }: {
 
   /* While Talk is on, a typed or tapped question is asked the same way, and its answer said. */
   const send = (said: string): void => { if (said.trim() === '') return; if (!(on !== null && talk.say(said))) askNow(said); setQuestion(''); };
-  const close = (): void => { talk.end(); setOpen(false); assistant.quiet(); };
+  /* On another website the frame is the window: its page hides the frame, and the conversation waits in it. */
+  const close = (): void => { talk.end(); assistant.quiet(); if (site === null) setOpen(false); else site.close(); };
   const listen = (): void => {
     const Ctor = recognitionCtor();
     if (Ctor === null) { setVoiceProblem('Voice typing is not available in this browser.'); return; }
@@ -293,7 +308,7 @@ export function StudioChat({ page, pageName, me, care }: {
               </div>
             )}
             <div className="sv-cw-hero" data-testid="ai-helper-hello">
-              <small>TURN IDEAS INTO LOOKS</small>
+              {site === null ? <small>TURN IDEAS INTO LOOKS</small> : null}
               <h2>How can I help <em>you</em> today?</h2>
               <p className="sv-asst-how" data-testid="assistant-how">Answers are quoted from our library, with where each one comes from.</p>
             </div>
@@ -329,8 +344,8 @@ export function StudioChat({ page, pageName, me, care }: {
                 onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) assistant.attach(f); }} />
             </>
           )}
-          <input ref={input} placeholder={on === null ? 'Ask Costume AI anything…' : 'Ask about costumes, sizes, scenes…'} data-ci=""
-            aria-label={on === null ? 'Ask Costume AI' : 'Ask about costumes, sizes, scenes'} value={question}
+          <input ref={input} placeholder={on === null ? 'Ask Costume AI anything…' : site !== null ? 'Ask a question…' : 'Ask about costumes, sizes, scenes…'} data-ci=""
+            aria-label={on === null ? 'Ask Costume AI' : site !== null ? 'Ask a question' : 'Ask about costumes, sizes, scenes'} value={question}
             onChange={(e) => { setQuestion(e.target.value); assistant.touched(); }} data-testid="ai-helper-input" />
           {typing ? (
             <button type="submit" className="sv-cs" data-csend="" title="Send" aria-label="Send" data-testid="ai-helper-send">
