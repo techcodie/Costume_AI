@@ -21,7 +21,8 @@ import { useFeatures } from '../lib/features';
 import { VOICE_NOTE, heard, hearingProblem, recognitionCtor, type Recognition } from '../lib/speech';
 import { useAskTurns } from '../lib/use-ask';
 import { useReadAloud } from '../lib/useReadAloud';
-import { BROWSER_VOICE_NOTE, VOICE_BY_OPENAI } from '../lib/voice';
+import { useServerVoice } from '../lib/useServerVoice';
+import { BROWSER_VOICE_NOTE, voiceByLine } from '../lib/voice';
 import { AskTurnView } from './AskConversation';
 
 export function AskDesk({ from, me }: {
@@ -43,7 +44,9 @@ export function AskDesk({ from, me }: {
   /* The natural voice (feature.aiVoice, off to start), for the signed-in person this is drawn for. */
   const features = useFeatures();
   const serverVoice = features.aiVoice === true;
-  const reader = useReadAloud(serverVoice);
+  /* Whose voice it is, OpenAI's or another service's such as Groq's, and the pieces it takes. */
+  const serverService = useServerVoice(serverVoice);
+  const reader = useReadAloud(serverVoice, serverService.pieceChars);
   const { turns, ask } = useAskTurns(page?.key ?? null, (text) => {
     if (aloudRef.current) reader.speak(text);
   });
@@ -130,7 +133,7 @@ export function AskDesk({ from, me }: {
           onChange={(e) => { setAloud(e.target.checked); if (e.target.checked) reader.unlock(); else reader.stop(); }} data-testid="ask-aloud" />
         Read answers aloud{canSpeak ? '' : ' (not available in this browser)'}
       </label>
-      {aloud ? <p className="know__hint" data-testid="ask-voice" data-voice={serverVoice ? 'openai' : 'browser'}>{serverVoice ? VOICE_BY_OPENAI : BROWSER_VOICE_NOTE}</p> : null}
+      {aloud ? <p className="know__hint" data-testid="ask-voice" data-voice={serverVoice ? serverService.service.toLowerCase() : 'browser'}>{serverVoice ? voiceByLine(serverService.service) : BROWSER_VOICE_NOTE}</p> : null}
     </div>
   );
 }

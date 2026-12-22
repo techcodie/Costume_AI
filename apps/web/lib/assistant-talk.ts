@@ -55,6 +55,8 @@ export type TalkEvent =
   | { type: 'resume' }
   /** The microphone cannot be used: not allowed, no device, no service. */
   | { type: 'micFailed'; problem: string }
+  /** A line of the voice's own, not an answer: the human assistant's greeting, her quiet line, a command's answer. */
+  | { type: 'speak'; text: string }
   /** End talk; also the corner closing and the page changing. */
   | { type: 'end' };
 
@@ -122,6 +124,18 @@ export function talkStep(state: TalkState, event: TalkEvent): Step {
       // Waiting for an answer: it is not said when it comes (it is still shown), and the microphone opens again.
       if (state.mode === 'asking') return { state: { mode: 'listening', turn: state.turn, quiet: 0 }, effects: [{ kind: 'listen' }] };
       return same(state);
+    case 'speak': {
+      // Said like an answer (its own turn, the microphone open to interrupt it), then listening again. Only while
+      // listening: never over an answer being fetched or said (its turn would silence it), never in a pause (a
+      // paused Talk says nothing until the person carries on), and never while Talk is off.
+      const text = event.text.trim();
+      if (text === '' || state.mode !== 'listening') return same(state);
+      const turn = state.turn + 1;
+      return {
+        state: { mode: 'speaking', turn, text, deaf: false },
+        effects: [{ kind: 'silence' }, { kind: 'say', turn, text }, { kind: 'listen' }],
+      };
+    }
     case 'resume':
       return state.mode === 'paused' ? { state: { mode: 'listening', turn: state.turn, quiet: 0 }, effects: [{ kind: 'listen' }] } : same(state);
     case 'micFailed':

@@ -64,7 +64,10 @@ export type ChatEntry =
   | { id: string; kind: 'reply'; reply: ShownReply }
   /** The team-or-demo prompt: after silence, or after two searches in a row found nothing. */
   | { id: string; kind: 'prompt'; text: string; why: 'idle' | 'misses' }
-  | { id: string; kind: 'failed'; text: string };
+  | { id: string; kind: 'failed'; text: string }
+  /** The human assistant's own words (her greeting, a command's answer), or a command the person spoke to her: shown
+   * in the chat when her settings say so (lib/human-assistant.ts). `name` is hers. Never sent to the library. */
+  | { id: string; kind: 'voice'; by: 'her' | 'person'; name: string; text: string };
 
 export interface Attached { id: string; file: File; name: string; size: number }
 
@@ -112,6 +115,8 @@ export function useAssistant(path: string, typing: () => boolean): {
   touched: () => void;
   /** The corner closed: nobody is left to nudge. */
   quiet: () => void;
+  /** The human assistant's line, or a command spoken to her, shown in the chat (her settings' "show as text"). */
+  voiced: (by: 'her' | 'person', name: string, text: string) => void;
 } {
   const [read, setRead] = useState<ConfigRead>({ status: 'loading' });
   const [entries, setEntries] = useState<ChatEntry[]>([]);
@@ -270,5 +275,12 @@ export function useAssistant(path: string, typing: () => boolean): {
 
   const touched = useCallback((): void => { if (armed.current) armIdle(); }, [armIdle]);
 
-  return { read, entries, laneId, chooseLane, attached, attach, detach, ask, touched, quiet: stopIdle };
+  /* The human assistant's line, or a command spoken to her, in the chat: never a question to the library. */
+  const voiced = useCallback((by: 'her' | 'person', name: string, text: string): void => {
+    const t = text.trim();
+    if (t === '') return;
+    setEntries((es) => [...es, { id: newId(), kind: 'voice', by, name, text: t }]);
+  }, []);
+
+  return { read, entries, laneId, chooseLane, attached, attach, detach, ask, touched, quiet: stopIdle, voiced };
 }

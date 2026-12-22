@@ -30,7 +30,7 @@
  *   - iPhone speaks and plays only after a tap: `unlock`, called inside the tap, wakes both.
  */
 import {
-  cleanForSpeech, fallbackLine, fallbackReason, hasDevanagari, pickVoice, serverPieces, speakingRate, speechChunks,
+  cleanForSpeech, fallbackLine, fallbackReason, hasDevanagari, pickVoice, sentenceChunks, serverPieces, speakingRate, speechChunks,
   SPEAKING_PITCH, type FallbackReason,
 } from './voice';
 
@@ -61,6 +61,22 @@ export interface AudioLike {
   onerror: ((ev: Event) => unknown) | null;
   play: () => Promise<void>;
   pause: () => void;
+  /** The server's voice at the human assistant's speed; pitch is kept by the browser (preservesPitch). */
+  playbackRate?: number;
+}
+
+/**
+ * HOW THE HUMAN ASSISTANT SOUNDS (her settings, 0243; lib/human-assistant.ts): a browser voice by name or chosen for
+ * her English, her speed and pitch, and a pause between sentences. Without a style the Speaker reads as it always has.
+ */
+export interface VoiceStyle {
+  lang: 'en-IN' | 'en-GB' | 'en-US';
+  /** '' for the most natural voice the device has; else a voice's name, used while the device lists it. */
+  voiceName: string;
+  rate: number;
+  pitch: number;
+  /** Silence between sentences, in the browser's voice. */
+  pauseMs: number;
 }
 
 export interface SpeakerOptions {
@@ -72,6 +88,10 @@ export interface SpeakerOptions {
   fetchSpeech?: FetchSpeech;
   /** The element that plays the server's audio; a test passes a stand-in. */
   makeAudio?: () => AudioLike;
+  /** The human assistant's voice, read at each answer; null for the plain reading every other page does. */
+  style?: () => VoiceStyle | null;
+  /** The most characters the server's voice takes a request (GET /api/speech/voice), read at each answer; null: its own. */
+  pieceChars?: () => number | null;
 }
 
 export interface SayOptions {
@@ -205,7 +225,7 @@ export class Speaker {
   /* ── the server's voice ── */
 
   private async server(job: Job, text: string): Promise<void> {
-    const pieces = serverPieces(text);
+    const pieces = serverPieces(text, this.opts.pieceChars?.() ?? null);
     const ask = this.opts.fetchSpeech ?? fetchSpeech;
     let next: Promise<SpeechResult> | null = pieces[0] === undefined ? null : ask(pieces[0], job.abort.signal);
     for (let i = 0; i < pieces.length; i += 1) {
@@ -251,6 +271,8 @@ export class Speaker {
       a.onended = () => settle(true);
       a.onerror = () => settle(false);
       a.src = url;
+      const style = this.opts.style?.() ?? null;
+      if (style !== null) a.playbackRate = style.rate;
       a.play().catch(() => settle(false));
     });
   }
@@ -266,14 +288,20 @@ export class Speaker {
   /* ── the browser's voice ── */
 
   /** The voice for this text: the one already chosen for its kind when the device still lists it, else the best. */
-  private async voiceFor(synth: SpeechSynthesis, text: string, deviceOnly: boolean): Promise<SpeechSynthesisVoice | null> {
+  private async voiceFor(synth: SpeechSynthesis, text: string, deviceOnly: boolean, style: VoiceStyle | null): Promise<SpeechSynthesisVoice | null> {
     const hindi = hasDevanagari(text);
-    const kind = `${hindi ? 'hi' : 'en'}${deviceOnly ? '-device' : ''}`;
     const voices = await voicesNow(synth);
+    // Her voice by name, while the device lists it (and, for the visitor's own file, while it runs on the device).
+    if (style !== null && style.voiceName !== '' && !hindi) {
+      const named = voices.find((v) => v.name === style.voiceName && (!deviceOnly || v.localService));
+      if (named !== undefined) return named;
+    }
+    const prefer = style?.lang ?? 'en-IN';
+    const kind = `${hindi ? 'hi' : prefer}${deviceOnly ? '-device' : ''}`;
     const uri = this.kept.get(kind);
     const same = uri === undefined ? undefined : voices.find((v) => v.voiceURI === uri);
     if (same !== undefined) return same;
-    const best = pickVoice(voices, { hindi, deviceOnly });
+    const best = pickVoice(voices, { hindi, deviceOnly, prefer });
     if (best === null) this.kept.delete(kind);
     else this.kept.set(kind, best.voiceURI);
     return best;
@@ -286,22 +314,39 @@ export class Speaker {
       this.finish(job);
       return;
     }
-    const voice = await this.voiceFor(synth, text, job.deviceOnly);
+    const style = this.opts.style?.() ?? null;
+    const voice = await this.voiceFor(synth, text, job.deviceOnly, style);
     if (job.stopped) return;
-    const chunks = speechChunks(text);
+    // With a pause between sentences, a sentence at a time; else as many as fit a piece, all queued at once.
+    const paced = style !== null && style.pauseMs > 0;
+    const chunks = paced ? sentenceChunks(text) : speechChunks(text);
     if (chunks.length === 0) {
       this.finish(job);
       return;
     }
-    const lang = voice?.lang ?? (hasDevanagari(text) ? 'hi-IN' : 'en-IN');
-    const rate = speakingRate(voice);
-    chunks.forEach((chunk, i) => {
-      const u = new SpeechSynthesisUtterance(chunk);
+    const lang = voice?.lang ?? (hasDevanagari(text) ? 'hi-IN' : style?.lang ?? 'en-IN');
+    const rate = style === null ? speakingRate(voice) : style.rate;
+    const pitch = style === null ? SPEAKING_PITCH : style.pitch;
+    /** In a pause between two sentences: nothing is speaking, and that is not the end. */
+    let between = false;
+    const utter = (i: number): SpeechSynthesisUtterance => {
+      const u = new SpeechSynthesisUtterance(chunks[i] ?? '');
       if (voice !== null) u.voice = voice;
       u.lang = lang;
       u.rate = rate;
-      u.pitch = SPEAKING_PITCH;
-      if (i === chunks.length - 1) u.onend = () => this.finish(job);
+      u.pitch = pitch;
+      const last = i === chunks.length - 1;
+      if (last) u.onend = () => this.finish(job);
+      else if (paced) {
+        u.onend = () => {
+          if (job.stopped || job.done) return;
+          between = true;
+          setTimeout(() => {
+            between = false;
+            if (!job.stopped && !job.done) synth.speak(utter(i + 1));
+          }, style?.pauseMs ?? 0);
+        };
+      }
       u.onerror = (e) => {
         // Cancelled by Stop or by a new answer: not a fault. Nor is anything a stopped answer's piece reports late.
         if (e.error === 'interrupted' || e.error === 'canceled' || job.done || job.stopped) return;
@@ -310,12 +355,14 @@ export class Speaker {
         synth.cancel();
         this.finish(job);
       };
-      synth.speak(u);
-    });
+      return u;
+    };
+    if (paced) synth.speak(utter(0));
+    else chunks.forEach((_, i) => synth.speak(utter(i)));
     // Chrome sometimes never fires the last `end`: once nothing is speaking or queued for a moment, it has finished.
     let idle = 0;
     job.watchdog = setInterval(() => {
-      if (synth.speaking || synth.pending) {
+      if (synth.speaking || synth.pending || between) {
         idle = 0;
         return;
       }

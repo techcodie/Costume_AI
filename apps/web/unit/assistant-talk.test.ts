@@ -130,11 +130,26 @@ describe('the loop', () => {
     }
   });
 
+  it('a line of her own is said like an answer, then she listens again; only ever while she is listening', () => {
+    const listening = run([{ type: 'start' }]).state;
+    const s = talkStep(listening, { type: 'speak', text: '  Hello, I am Meera.  ' });
+    expect(s).toEqual({
+      state: { mode: 'speaking', turn: 1, text: 'Hello, I am Meera.', deaf: false },
+      effects: [{ kind: 'silence' }, { kind: 'say', turn: 1, text: 'Hello, I am Meera.' }, { kind: 'listen' }],
+    });
+    expect(talkStep(s.state, { type: 'spoke', turn: 1 }).state).toEqual({ mode: 'listening', turn: 1, quiet: 0 });
+    // Never while off, never in a pause, never over an answer being fetched or said, and never an empty line.
+    const asking = run([{ type: 'start' }, { type: 'heard', text: 'q' }]).state;
+    const paused = { mode: 'paused', turn: 0, problem: null } as const;
+    for (const st of [TALK_OFF, paused, asking, s.state]) expect(talkStep(st, { type: 'speak', text: 'Take your time.' }), st.mode).toEqual({ state: st, effects: [] });
+    expect(talkStep(listening, { type: 'speak', text: '   ' })).toEqual({ state: listening, effects: [] });
+  });
+
   it('ONLY THE LATEST QUESTION IS EVER SAID, over every sequence of five events, Talk ended and started again included', () => {
     const alphabet: TalkEvent[] = [
       { type: 'start' }, { type: 'heard', text: 'q' }, { type: 'quiet' }, { type: 'settled', turn: 1, say: 'turn-1' },
       { type: 'settled', turn: 2, say: 'turn-2' }, { type: 'spoke', turn: 1 }, { type: 'spoke', turn: 2 }, { type: 'hush' }, { type: 'resume' },
-      { type: 'micFailed', problem: 'no microphone' }, { type: 'end' },
+      { type: 'micFailed', problem: 'no microphone' }, { type: 'speak', text: 'her' }, { type: 'end' },
     ];
     let sequences = 0;
     const walk = (state: TalkState, lastAsked: number | null, depth: number): void => {
@@ -145,6 +160,8 @@ describe('the loop', () => {
       for (const e of alphabet) {
         const { state: next, effects } = talkStep(state, e);
         let asked = lastAsked;
+        // A line of her own (the human assistant's greeting or quiet line) is said only from listening.
+        if (e.type === 'speak' && effects.length > 0 && state.mode !== 'listening') throw new Error(`her line said from ${state.mode}`);
         for (const fx of effects) {
           if (fx.kind === 'ask') {
             // TURNS ARE NEVER MINTED TWICE, across End and Talk again: what keeps a late answer to its own question.
@@ -152,11 +169,11 @@ describe('the loop', () => {
             asked = fx.turn;
           }
           // The impossibility this machine exists for: saying an answer to anything but the last question asked.
-          if (fx.kind === 'say' && (fx.turn !== asked || fx.text !== `turn-${fx.turn}`)) {
+          if (fx.kind === 'say' && fx.text !== 'her' && (fx.turn !== asked || fx.text !== `turn-${fx.turn}`)) {
             throw new Error(`said "${fx.text}" for turn ${fx.turn} after asking turn ${asked ?? 'none'}`);
           }
         }
-        if (next.mode === 'speaking' && next.turn !== asked) throw new Error(`speaking turn ${next.turn} after asking turn ${asked ?? 'none'}`);
+        if (next.mode === 'speaking' && next.text !== 'her' && next.turn !== asked) throw new Error(`speaking turn ${next.turn} after asking turn ${asked ?? 'none'}`);
         if (next.mode === 'off' && effects.some((fx) => fx.kind === 'listen' || fx.kind === 'say')) throw new Error('listening or speaking while off');
         walk(next, asked, depth - 1);
       }

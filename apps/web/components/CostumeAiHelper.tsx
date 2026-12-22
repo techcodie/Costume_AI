@@ -30,7 +30,8 @@ import { VOICE_NOTE, heard, hearingProblem, recognitionCtor, type Recognition } 
 import { useAskTurns } from '../lib/use-ask';
 import { usePreference } from '../lib/use-knowledge';
 import { useReadAloud } from '../lib/useReadAloud';
-import { BROWSER_VOICE_NOTE, VOICE_BY_OPENAI } from '../lib/voice';
+import { useServerVoice } from '../lib/useServerVoice';
+import { BROWSER_VOICE_NOTE, voiceByLine } from '../lib/voice';
 import { AskTurnView } from './AskConversation';
 import { FluentIcon } from './FluentIcon';
 
@@ -75,7 +76,9 @@ export function CostumeAiHelper({ page, pageName, section, nudgeable, firstName,
   /* The natural voice (feature.aiVoice, off to start), for the signed-in person this is drawn for. */
   const features = useFeatures();
   const serverVoice = features.aiVoice === true;
-  const reader = useReadAloud(serverVoice);
+  /* Whose voice it is, OpenAI's or another service's such as Groq's, and the pieces it takes. */
+  const serverService = useServerVoice(serverVoice);
+  const reader = useReadAloud(serverVoice, serverService.pieceChars);
   const { turns, ask } = useAskTurns(page, (text) => {
     if (aloudRef.current) reader.speak(text);
   });
@@ -183,7 +186,7 @@ export function CostumeAiHelper({ page, pageName, section, nudgeable, firstName,
             {/* Why the voice reading answers changed or stopped: a live region from the start, empty until needed. */}
             <span role="status" data-testid="ai-helper-voice-note">{reader.note === null ? null : ` ${reader.note}`}</span>
           </p>
-          {aloud ? <p className="know__hint caih__note" data-testid="ai-helper-voice" data-voice={serverVoice ? 'openai' : 'browser'}>{serverVoice ? VOICE_BY_OPENAI : BROWSER_VOICE_NOTE}</p> : null}
+          {aloud ? <p className="know__hint caih__note" data-testid="ai-helper-voice" data-voice={serverVoice ? serverService.service.toLowerCase() : 'browser'}>{serverVoice ? voiceByLine(serverService.service) : BROWSER_VOICE_NOTE}</p> : null}
           <label className="caih__nudges">
             <input type="checkbox" checked={nudges.value !== false} disabled={nudges.state !== 'ready'}
               onChange={(e) => { void nudges.save(e.target.checked); }} data-testid="ai-helper-nudges" />

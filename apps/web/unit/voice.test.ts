@@ -9,8 +9,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  cleanForSpeech, fallbackLine, fallbackReason, hasDevanagari, pickVoice, serverPieces, SERVER_FIRST_PIECE, SERVER_PIECE, speakingRate,
-  speechChunks, voiceScore, VOICE_TIER, type VoiceLike,
+  cleanForSpeech, fallbackLine, fallbackReason, hasDevanagari, OWN_FILE_NOT_SENT, ownFileLine, pickVoice, serverPieces, SERVER_FIRST_PIECE,
+  SERVER_PIECE, speakingRate, speechChunks, VOICE_BY_OPENAI, voiceByLine, voiceScore, VOICE_TIER, type VoiceLike,
 } from '../lib/voice';
 
 const v = (name: string, lang: string, extra: Partial<VoiceLike> = {}): VoiceLike => ({ name, lang, voiceURI: name, localService: true, default: false, ...extra });
@@ -262,5 +262,49 @@ describe('when the browser reads instead', () => {
       expect(line).toMatch(/your browser’s own voice is reading/);
       expect(line.split(/[.!?](?:\s|$)/).filter((s) => s.trim() !== '')).toHaveLength(1);
     }
+  });
+});
+
+/* ── the human assistant (her settings, 0243): the English she speaks, the service's own limit, whose voice it is ── */
+
+describe('the English she is set to speak', () => {
+  it('reads in the English her settings name, over the others, whatever order the list arrives in', () => {
+    for (const order of orders(SAFARI_MAC)) {
+      expect(pickVoice(order, { hindi: false })?.name).toBe('Rishi');
+      expect(pickVoice(order, { hindi: false, prefer: 'en-IN' })?.name).toBe('Rishi');
+      expect(pickVoice(order, { hindi: false, prefer: 'en-GB' })?.name).toBe('Daniel');
+      expect(pickVoice(order, { hindi: false, prefer: 'en-US' })?.name).toBe('Samantha');
+      // A Hindi text is read by a Hindi voice, whatever English she speaks.
+      expect(pickVoice(order, { hindi: true, prefer: 'en-GB' })?.name).toBe('Lekha');
+    }
+  });
+});
+
+describe('pieces for a service that takes only so much a request', () => {
+  const LONG_TEXT = Array.from({ length: 12 }, (_, i) => `Sentence ${i + 1} says how the silk is cut, pressed and stitched by hand in the workshop.`).join(' ');
+
+  it('never sends a piece longer than the service takes (Groq’s Orpheus: 200 characters), and loses nothing', () => {
+    const pieces = serverPieces(LONG_TEXT, 200);
+    expect(pieces.length).toBeGreaterThan(2);
+    for (const p of pieces) expect(p.length, p).toBeLessThanOrEqual(200);
+    expect(pieces.join(' ')).toBe(LONG_TEXT);
+    // Without a limit, as before.
+    expect(serverPieces(LONG_TEXT)).toEqual(serverPieces(LONG_TEXT, null));
+  });
+
+  it('keeps a piece at 40 characters at the least, so a tiny limit cannot cut words to nothing', () => {
+    const pieces = serverPieces(LONG_TEXT, 10);
+    for (const p of pieces) expect(p.length, p).toBeLessThanOrEqual(40);
+    expect(pieces.some((p) => p.length > 10)).toBe(true);
+    expect(pieces.join(' ')).toBe(LONG_TEXT);
+  });
+});
+
+describe('whose voice it is', () => {
+  it('OpenAI is said in the words its usage policies ask for; any other service by its own name', () => {
+    expect(voiceByLine('OpenAI')).toBe(VOICE_BY_OPENAI);
+    expect(ownFileLine('OpenAI')).toBe(OWN_FILE_NOT_SENT);
+    expect(voiceByLine('Groq')).toBe('Voice by Groq: an AI-generated voice, not a person. Answers read aloud are sent to Groq to be spoken.');
+    expect(ownFileLine('Groq')).toBe('An answer that quotes your own file is never sent to Groq.');
   });
 });
