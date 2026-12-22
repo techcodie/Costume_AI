@@ -19,7 +19,7 @@ import {
   readCompatConfig, REQUEST_FRAME_TOKENS, requestTokenBudget, structuredProviderFor,
 } from '@costume/llm';
 import {
-  headingCandidates, hintsFromProposal, isClearlyBetterSplit, openingLines,
+  headingCandidates, hintsFromProposal, isClearlyBetterSplit, mergeHeadingHints, missedHeadings, openingLines,
   type HeadingHints, type HintLine, type ParseResult,
 } from '@costume/screenplay-parser';
 
@@ -123,8 +123,13 @@ export const withoutContacts = (text: string): string => text
 
 const print = (line: HintLine): string => `[${line.id}] ${withoutContacts(line.text)}`;
 
-/** The request, held to its token budget. Null when the budget has no room for a useful one. */
-export function headingHintRequest(result: ParseResult, budget: number | null = requestTokenBudget()): { user: string; tokens: number } | null {
+/**
+ * The request, held to its token budget. Null when the budget has no room for a useful one. `missedOnly` is for a
+ * second request: the lines a first answer left out, and not the opening, which is written the way it did describe.
+ */
+export function headingHintRequest(
+  result: ParseResult, budget: number | null = requestTokenBudget(), missedOnly = false,
+): { user: string; tokens: number } | null {
   const total = Math.min(REQUEST_TOKENS, budget ?? REQUEST_TOKENS);
   const fixed = estimateRequestTokens(SYSTEM, JSON.stringify(HEADING_HINT_SCHEMA)) + REQUEST_FRAME_TOKENS + OUTPUT_TOKENS + 60;
   const room = total - fixed;
@@ -133,18 +138,18 @@ export function headingHintRequest(result: ParseResult, budget: number | null = 
   // Fewer candidates rather than the first ones: each smaller set is still spread over the whole document.
   let candidates: string[] = [];
   for (const max of [150, 110, 80, 55, 35, 20]) {
-    candidates = headingCandidates(result, max).map(print);
+    candidates = (missedOnly ? missedHeadings : headingCandidates)(result, max).map(print);
     if (estimateRequestTokens(candidates.join('\n')) <= room * 0.6) break;
   }
   let used = estimateRequestTokens(candidates.join('\n'));
   if (used > room) return null;
   const opening: string[] = [];
-  for (const line of openingLines(result).map(print)) {
+  for (const line of missedOnly ? [] : openingLines(result).map(print)) {
     used += estimateRequestTokens(`${line}\n`);
     if (used > room) break;
     opening.push(line);
   }
-  const user = `OPENING OF THE SCRIPT\n${opening.join('\n')}\n\nLINES FROM THE WHOLE SCRIPT THAT MAY BE HEADINGS\n${candidates.join('\n')}`;
+  const user = `${missedOnly ? '' : `OPENING OF THE SCRIPT\n${opening.join('\n')}\n\n`}LINES FROM THE WHOLE SCRIPT THAT MAY BE HEADINGS\n${candidates.join('\n')}`;
   return { user, tokens: estimateRequestTokens(SYSTEM, JSON.stringify(HEADING_HINT_SCHEMA), user) + REQUEST_FRAME_TOKENS };
 }
 
@@ -170,12 +175,13 @@ class HintTimeout extends Error {}
 
 /** One call, one answer checked against its schema, or the reason there is none. */
 async function ask(
-  result: ParseResult, recordUsage: Recorder, timeoutMs: number, env: Env,
+  result: ParseResult, recordUsage: Recorder, timeoutMs: number, env: Env, missedOnly = false,
 ): Promise<{ answer: unknown } | { outcome: HeadingHintOutcome }> {
-  const request = headingHintRequest(result, requestTokenBudget(env));
+  const request = headingHintRequest(result, requestTokenBudget(env), missedOnly);
   if (request === null) return { outcome: 'too_large' };
   const worst = worstCostUsd(request.tokens, env);
-  if (worst === null || worst > maxCostUsd(env)) return { outcome: 'over_cost_limit' };
+  // Two requests for one script stay inside the limit for one.
+  if (worst === null || worst * (missedOnly ? 2 : 1) > maxCostUsd(env)) return { outcome: 'over_cost_limit' };
 
   const abort = new AbortController();
   let timer: NodeJS.Timeout | undefined;
@@ -215,13 +221,31 @@ export async function tryHeadingHints(input: {
   source: ScriptSource; first: ParseResult; password?: string | undefined;
   recordUsage: Recorder; timeoutMs?: number; env?: Env;
 }): Promise<{ outcome: HeadingHintOutcome; accepted: { result: ParseResult; hints: HeadingHints } | null }> {
-  const asked = await ask(input.first, input.recordUsage, input.timeoutMs ?? HEADING_HINT_TIMEOUT_MS, input.env ?? process.env);
+  const { first, recordUsage, env = process.env } = input;
+  const timeoutMs = input.timeoutMs ?? HEADING_HINT_TIMEOUT_MS;
+  const deadline = Date.now() + timeoutMs;
+  const splitWith = async (hints: HeadingHints): Promise<{ result: ParseResult; hints: HeadingHints }> =>
+    ({ hints, result: await parseSourceWithinCeiling(input.source, { password: input.password, headingHints: hints }) });
+
+  const asked = await ask(first, recordUsage, timeoutMs, env);
   if ('outcome' in asked) return { outcome: asked.outcome, accepted: null };
-  const hints = hintsFromProposal(asked.answer, input.first);
+  const hints = hintsFromProposal(asked.answer, first);
   if (hints === null) return { outcome: 'unusable_answer', accepted: null };
-  const result = await parseSourceWithinCeiling(input.source, { password: input.password, headingHints: hints });
-  return isClearlyBetterSplit(input.first, result)
-    ? { outcome: 'accepted', accepted: { result, hints } }
+  let split = await splitWith(hints);
+
+  // A script may write its headings two ways and the answer describe one. In a PDF whose text was repaired, where the
+  // skipped numbers show it, ask once more about the lines that carry them, inside the time and cost limits of one request.
+  const { result } = split;
+  const left = deadline - Date.now();
+  if (left > timeoutMs / 5 && result.warnings.some((w) => w.code === 'garbled_text_repaired') && missedHeadings(result).length > 0) {
+    const again = await ask(result, recordUsage, left, env, true);
+    const more = 'answer' in again ? hintsFromProposal(again.answer, result) : null;
+    // A second split that cannot be made leaves the first.
+    const both = more === null ? null : await splitWith(mergeHeadingHints(hints, more)).catch(() => null);
+    if (both !== null && isClearlyBetterSplit(result, both.result)) split = both;
+  }
+  return isClearlyBetterSplit(first, split.result)
+    ? { outcome: 'accepted', accepted: split }
     : { outcome: 'not_better', accepted: null };
 }
 

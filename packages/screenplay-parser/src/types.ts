@@ -849,6 +849,17 @@ export type ParseWarningCode =
    */
   | 'declared_format_no_scene_heading'
   /**
+   * A PDF whose fonts do not say which letters their joined glyphs are, so its
+   * text came out garbled, and it was put right from the file itself. See
+   * extract/pdf-text-repair.ts.
+   */
+  | 'garbled_text_repaired'
+  /**
+   * Garbled PDF text that could not be put right: a letter shown as U+FFFD, or
+   * text left as the file gives it. Nothing is guessed.
+   */
+  | 'garbled_text_left'
+  /**
    * The INT./EXT. headings found are far fewer than the page count suggests,
    * so the density gate rejected the reading — and no other heading format
    * could take the document, so it stands rather than the whole document

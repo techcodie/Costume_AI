@@ -18,7 +18,8 @@ import { CASELESS_SCRIPTS, detectLanguageHints } from './text-utils.js';
 import { extractFdx } from './extract/fdx.js';
 import { extractFountain } from './extract/fountain.js';
 import { extractText } from './extract/text.js';
-import { extractPdf, measurePageBreakBlanks } from './extract/pdf.js';
+import { extractPdf, measurePageBreakBlanks, type PdfExtraction } from './extract/pdf.js';
+import { rowOf, wordRepairer } from './extract/pdf-text-repair.js';
 import { buildNormalizedText } from './extract/common.js';
 import type { ExtractedDocument } from './extract/types.js';
 import { analyzeMargins, type MarginAnalysis } from './layout/margins.js';
@@ -27,7 +28,7 @@ import { markTitlePage } from './layout/titlePage.js';
 import { classifyLines, demoteOnScreenTextCues, promoteSluglines } from './layout/classify.js';
 import { assembleScenes, wholeDocumentScene } from './scenes.js';
 import { recogniseNonScreenplay } from './not-a-screenplay.js';
-import { HINTED_CONFIDENCE, promoteHintedHeadings } from './heading-hints.js';
+import { HINTED_CONFIDENCE, promoteHintedHeadings, type HeadingHints } from './heading-hints.js';
 import { creditJointCues } from './characters.js';
 import { buildShapeCounts, buildTextCounts, computeBodyRightEdge, profileDocument } from './profile.js';
 import { matchNonSplitter } from './rules/nonSplitters.js';
@@ -603,6 +604,54 @@ function runLayoutPipeline(
 }
 
 // ---------------------------------------------------------------------------
+// Repaired PDF text (extract/pdf-text-repair.ts)
+// ---------------------------------------------------------------------------
+
+/** Hints saved from garbled text, in the words the repaired text prints. */
+function repairHints(hints: HeadingHints, today: readonly ClassifiedLine[], repaired: readonly ClassifiedLine[]): HeadingHints {
+  const word = wordRepairer(today, repaired);
+  return {
+    ...hints,
+    headingStyles: hints.headingStyles.map((style) => ({ ...style, keyword: word(style.keyword) })),
+    intWords: hints.intWords.map(word),
+    extWords: hints.extWords.map(word),
+    timeOfDayWords: hints.timeOfDayWords.map((entry) => ({ ...entry, word: word(entry.word) })),
+  };
+}
+
+/** The printed rows a parse starts a scene on. The whole-document stand-in starts none. */
+const sceneRows = (result: ParseResult): Set<string> => new Set(result.scenes.flatMap((scene) => {
+  const line = result.lines[scene.lineStart];
+  return line === undefined || scene.boundaryRuleId === 'fallback.whole-document' ? [] : [rowOf(line)];
+}));
+
+/**
+ * Repaired text may show the parser headings the garbled text hid, and it may
+ * as easily show it numbered lines that are not headings. A start today's text
+ * did not have is kept only where most of the new ones say INT/EXT or a time of
+ * day, which // a scene heading does and a numbered list does not. Otherwise
+ * the new ones are put back as they were and today's stand.
+ */
+function dropDoubtfulStarts(
+  boundaries: Map<number, BoundaryDecision>, lines: ClassifiedLine[], before: readonly ClassifiedLine[], today: ParseResult,
+): boolean {
+  const rows = sceneRows(today);
+  const fresh = [...boundaries].filter(([index]) => {
+    const line = lines[index];
+    return line !== undefined && !rows.has(rowOf(line));
+  });
+  const marked = fresh.filter(([, d]) => (d.match.intExt ?? d.parsed?.intExt ?? null) !== null || (d.parsed?.timeOfDayRaw ?? null) !== null);
+  if (marked.length * 2 >= fresh.length) return false;
+  for (const [index] of fresh) {
+    boundaries.delete(index);
+    const line = lines[index];
+    const was = before[index];
+    if (line !== undefined && was !== undefined) Object.assign(line, was);
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
 // Entry point
 // ---------------------------------------------------------------------------
 
@@ -616,6 +665,15 @@ function runLayoutPipeline(
 export async function parseScreenplay(
   input: string | Uint8Array,
   options: ParseOptions = {},
+): Promise<ParseResult> {
+  return parseWith(input, options);
+}
+
+/** `given`: a PDF already read, so its text is not extracted again. */
+async function parseWith(
+  input: string | Uint8Array,
+  options: ParseOptions,
+  given?: PdfExtraction,
 ): Promise<ParseResult> {
   const startedAt = process.hrtime.bigint();
 
@@ -648,6 +706,10 @@ export async function parseScreenplay(
   let pageMeasured = false;
   let marginNumbers: Map<number, import('./rules/types.js').MarginNumberInfo> | undefined;
   let doc: ExtractedDocument;
+  let headingHints = options.headingHints;
+  // The breakdown of a repaired PDF's text as the file gives it: what the
+  // repaired one is held against. Null for every other document.
+  let today: ParseResult | null = null;
   if (format === 'fdx') {
     doc = extractFdx(text);
     pageMeasured = /<SceneProperties[^>]*\bPage=/.test(text);
@@ -660,7 +722,7 @@ export async function parseScreenplay(
         'A PDF must be supplied as bytes, not as a decoded string.',
       );
     }
-    const extraction = await extractPdf(input, {
+    const extraction = given ?? await extractPdf(input, {
       ...(options.headingHints === undefined ? {} : { headingsHinted: true }),
       ...(options.maxPages === undefined ? {} : { maxPages: options.maxPages }),
       ...(options.password === undefined ? {} : { password: options.password }),
@@ -668,6 +730,10 @@ export async function parseScreenplay(
         warn({ code: w.code, message: w.message, severity: w.severity, ...(w.page === undefined ? {} : { page: w.page }) });
       },
     });
+    if (extraction.unrepaired !== undefined) {
+      today = await parseWith(input, { ...options, onWarning: () => undefined }, extraction.unrepaired);
+      if (headingHints !== undefined) headingHints = repairHints(headingHints, today.lines, extraction.lines);
+    }
     ({ doc, margins } = runLayoutPipeline(extraction.lines, {
       warn,
       sceneNumbers: extraction.sceneNumbers,
@@ -709,7 +775,7 @@ export async function parseScreenplay(
   // rather than the cause sends a reader to the wrong place. The profile keeps
   // its candidate counts and gate decisions either way.
   const profileWarnings: ParseWarning[] = [];
-  const profiled = profileDocument(doc.lines, margins?.profile ?? null, doc.pageCount, (w) => {
+  let profiled = profileDocument(doc.lines, margins?.profile ?? null, doc.pageCount, (w) => {
     profileWarnings.push(w);
   }, {
     declared,
@@ -735,10 +801,12 @@ export async function parseScreenplay(
   // as it skips style detection.
   //
   // So do heading hints, and they replace detection only where they match.
-  const hinted = declared || format === 'fdx' || options.headingHints === undefined
+  const hinted = declared || format === 'fdx' || headingHints === undefined
     ? new Map<number, BoundaryDecision>()
-    : promoteHintedHeadings(doc.lines, margins?.profile ?? null, options.headingHints);
+    : promoteHintedHeadings(doc.lines, margins?.profile ?? null, headingHints);
+  // A repaired script is not refused where today's text was read.
   const refusal = declared || hinted.size > 0 || options.forceHeaderStyle !== undefined
+    || (today !== null && today.scenes.length > 0)
     ? null
     : recogniseNonScreenplay(doc.lines, profiled.candidateCounts);
   if (refusal !== null) warn(refusal);
@@ -837,6 +905,7 @@ export async function parseScreenplay(
       ? []
       : wholeDocumentScene(doc, warn, 'no heading format could be confirmed, so no line was read as the start of a scene');
   } else {
+    const before = today === null ? [] : doc.lines.map((line) => ({ ...line }));
     const boundaries = promoteSluglines(
       doc.lines,
       profiled.style,
@@ -846,6 +915,9 @@ export async function parseScreenplay(
       marginNumbers,
       bodyRightEdge,
     );
+    if (today !== null && dropDoubtfulStarts(boundaries, doc.lines, before, today)) {
+      profiled = { ...profiled, style: today.profile.style, confidence: today.profile.confidence };
+    }
     if (profiled.style === 'custom') {
       warnHeadingsUnreadUnderCustom(doc.lines, {
         lines: doc.lines,
@@ -865,6 +937,25 @@ export async function parseScreenplay(
             'but no line in the document starts a scene under it',
         )
         : assembleScenes(doc, { boundaries, warn });
+  }
+
+  // A scene today's text has and the repaired text lost: today's breakdown
+  // stands, whole, and says so. Hints are held against hints. Ones learned from
+  // the repaired text match nothing in the garbled text, whose split is then
+  // the one they were asked for to replace (isClearlyBetterSplit).
+  if (today !== null && (hinted.size === 0 || today.scenes.some((s) => s.boundaryRuleId === 'slug.hinted.v1'))) {
+    const rows = new Set(scenes.map((scene) => doc.lines[scene.lineStart]).filter((l) => l !== undefined).map(rowOf));
+    if ([...sceneRows(today)].some((row) => !rows.has(row))) {
+      const left: ParseWarning = {
+        code: 'garbled_text_left',
+        message:
+          'This PDF\'s text is garbled. It could be repaired, but the repaired text lost a scene, so it is left as the file gives it.',
+        severity: 'warn',
+      };
+      today.warnings.push(left);
+      options.onWarning?.(left);
+      return today;
+    }
   }
 
   // Needs the whole script: a joint cue is split only when each of its names
@@ -908,7 +999,10 @@ export async function parseScreenplay(
 
   const profile: ParseProfile = {
     style: refusal !== null ? 'none' : hinted.size > 0 ? 'custom' : profiled.style,
-    confidence: refusal !== null ? 0 : hinted.size > 0 ? HINTED_CONFIDENCE : profiled.confidence,
+    confidence: refusal !== null ? 0 : hinted.size > 0 ? HINTED_CONFIDENCE
+      // Repaired text is never more sure of its headings than the text it came
+      // from, so whatever today's result would have asked for is still asked.
+      : Math.min(profiled.confidence, today?.profile.confidence ?? 1),
     candidateCounts: profiled.candidateCounts,
     hasSceneNumbers: doc.sceneNumbers.size > 0 || scenes.some((sc) => sc.displayNumber !== null),
     isShootingScript:

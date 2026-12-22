@@ -444,20 +444,26 @@ export function openingLines(result: ParseResult): HintLine[] {
   return chosen.map(({ line, id }) => toHintLine(line, id));
 }
 
+/** Lines printed the way a heading is: short, clear of the line above, unpunctuated, outside the dialogue column. */
+function couldBeHeadings(result: ParseResult): HintLine[] {
+  const { lines } = result;
+  return lines.flatMap((line, index) => {
+    if (!isBody(line)) return [];
+    const ctx: RuleContext = { line, index, lines, margins: result.profile.margins, textCounts: new Map() };
+    const candidate = toHintLine(line, index);
+    if (candidate.text.length < 2 || candidate.text.length > 90) return [];
+    return /[.!?,;।…]$/u.test(candidate.text) || !standsClear(ctx) || !outsideBodyTextBlock(ctx) ? [] : [candidate];
+  });
+}
+
 /**
  * Up to `max` lines from the WHOLE document that could be headings: short, a
  * blank line above, no closing punctuation, outside the dialogue column.
  * Repeated shapes come first, a dozen of each at most, spread start to end.
  */
 export function headingCandidates(result: ParseResult, max = 150): HintLine[] {
-  const { lines } = result;
   const groups = new Map<string, HintLine[]>();
-  for (const [index, line] of lines.entries()) {
-    if (!isBody(line)) continue;
-    const ctx: RuleContext = { line, index, lines, margins: result.profile.margins, textCounts: new Map() };
-    const candidate = toHintLine(line, index);
-    if (candidate.text.length < 2 || candidate.text.length > 90) continue;
-    if (/[.!?,;।…]$/u.test(candidate.text) || !standsClear(ctx) || !outsideBodyTextBlock(ctx)) continue;
+  for (const candidate of couldBeHeadings(result)) {
     const words = fold(candidate.text).replace(/\p{Nd}+/gu, '#').split(' ');
     // The first word that is not a number: `1. KEY`, `KEY 1` and `KEY` differ.
     const shape = words.slice(0, words[0]?.includes('#') === true || words[1]?.includes('#') === true ? 2 : 1).join(' ');
@@ -468,6 +474,43 @@ export function headingCandidates(result: ParseResult, max = 150): HintLine[] {
   const byPlace = (a: HintLine, b: HintLine): number => a.id - b.id;
   const kept = spread(repeated.sort(byPlace), max);
   return [...kept, ...spread(once.sort(byPlace), max - kept.length)].sort(byPlace);
+}
+
+/**
+ * Heading-shaped lines that carry a number the hinted split skipped, where it
+ * skipped it: evidence that the script writes headings one more way. Empty when
+ * there are too few to be a style.
+ *
+ * // Scene numbers run upward without holes, and start again at 1 with a new
+ * // episode: after 32 and before 3 come 33 onwards, and 1 and 2.
+ */
+export function missedHeadings(result: ParseResult, max = 150): HintLine[] {
+  const numbered = result.scenes.flatMap((s) => (s.displayNumber === null ? [] : [{ at: s.lineStart, n: numberValue(s.displayNumber) }]));
+  if (numbered.length === 0) return [];
+  const missed = couldBeHeadings(result).filter(({ id, text }) => {
+    // `12. PLACE` or `SCENE 12`.
+    const printed = /^(?:[^\s\p{Nd}]+\s+)?(\p{Nd}{1,4})(?!\p{Nd})/u.exec(text)?.[1];
+    if (printed === undefined || numbered.some(({ at }) => at === id)) return false;
+    const n = numberValue(printed);
+    const before = numbered.filter(({ at }) => at < id).at(-1)?.n ?? 0;
+    const after = numbered.find(({ at }) => at > id)?.n ?? Infinity;
+    return before < after ? n > before && n < after : n > before || n < after;
+  });
+  return missed.length < MIN_MAIN_STYLE_MATCHES ? [] : spread(missed, max);
+}
+
+/** Two checked hints about one script as one. Where they disagree about a word, the first is kept. */
+export function mergeHeadingHints(first: HeadingHints, second: HeadingHints): HeadingHints {
+  return {
+    ...first,
+    headingStyles: [...first.headingStyles, ...second.headingStyles].slice(0, MAX_STYLES),
+    intWords: [...new Set([...first.intWords, ...second.intWords])].slice(0, MAX_WORDS),
+    extWords: [...new Set([...first.extWords, ...second.extWords])].slice(0, MAX_WORDS),
+    timeOfDayWords: [
+      ...first.timeOfDayWords,
+      ...second.timeOfDayWords.filter((w) => first.timeOfDayWords.every((known) => fold(known.word) !== fold(w.word))),
+    ].slice(0, MAX_WORDS),
+  };
 }
 
 // ── deciding whether to believe a proposal ──────────────────────────────────
@@ -481,8 +524,13 @@ export function hintsFromProposal(proposal: unknown, result: ParseResult): Headi
   const words = readHeadingHints(proposal);
   if (words === null) return null;
   const margins = result.profile.margins;
+  // `5. INT. PLACE`: a word that says interior or exterior is not the heading's keyword, and taken
+  // for one it is lost as what it says. Corrected in a PDF whose text was repaired; others are read as answered.
+  const repaired = result.warnings.some((w) => w.code === 'garbled_text_repaired');
+  const sides = new Set([...words.intWords, ...words.extWords, ...INT_WORDS, ...EXT_WORDS].map(fold));
   const headingStyles = listOf(proposal['headingStyles'], MAX_STYLES).flatMap((raw) => {
-    const style = styleOf(raw);
+    const answered = styleOf(raw);
+    const style = answered !== null && repaired && sides.has(fold(answered.keyword)) ? { ...answered, keyword: '' } : answered;
     const cited = isRecord(raw) ? new Set(listOf(raw['exampleLineIds'], 20)) : new Set();
     if (style === null) return [];
     const starts = findStarts(result.lines, margins, { ...words, headingStyles: [style] });
@@ -525,9 +573,13 @@ export function isClearlyBetterSplit(current: ParseResult, hinted: ParseResult):
   const after = hinted.scenes.filter((s) => s.boundaryRuleId === 'slug.hinted.v1');
   if (after.length < 3 || after.length !== hinted.scenes.length) return false;
 
-  // More scenes than before, without losing the headings already found.
+  // More scenes than before, without losing the headings already found. In a PDF
+  // whose text was repaired, any scene more is one: the parser's own reading of
+  // it was already held to the scenes of the garbled text (parse.ts).
   if (before.length > 0) {
-    if (after.length < before.length * 1.5 || after.length < before.length + 2) return false;
+    const repaired = current.warnings.some((w) => w.code === 'garbled_text_repaired');
+    if (repaired ? after.length <= before.length
+      : after.length < before.length * 1.5 || after.length < before.length + 2) return false;
     // By where it is printed: a hinted parse may keep a line the first one dropped,
     // and every index after it moves. By index where a format records no position.
     const printed = (result: ParseResult, s: ParseResult['scenes'][number]): string => {

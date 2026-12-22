@@ -129,6 +129,16 @@ const RULES: readonly ScriptRule[] = [
 ];
 
 /**
+ * // Bengali, Gujarati, Oriya and Kannada draw their reph after its syllable too.
+ * A PDF seldom has text for that glyph, so in most files there is nothing to put
+ * back; text repaired from the font's tables (pdf-text-repair.ts) does have it.
+ */
+const REPAIRED_RULES: readonly ScriptRule[] = [
+  ...RULES.map((rule) => ({ ...rule, reph: { bengali: '\u09B0', gujarati: '\u0AB0', oriya: '\u0B30' }[rule.name] ?? rule.reph })),
+  { name: 'kannada', consonant: /[\u0C95-\u0CB9\u0CDE]/u, nukta: '\u0CBC', virama: '\u0CCD', preBase: '', twoPart: {}, reph: '\u0CB0' },
+];
+
+/**
  * A two-part sign, keyed by the sign: its first part and its second.
  * Derived from `twoPart`, so the two cannot disagree.
  */
@@ -291,10 +301,10 @@ function undoSubjoined(text: string): string {
  * reconstructed line texts; each script's decision is taken over all of them
  * together, the pre-base signs and the reph each on their own evidence.
  */
-export function toUnicodeOrder(lines: readonly string[]): string[] {
+export function toUnicodeOrder(lines: readonly string[], repaired = false): string[] {
   if (isDisabled('pdf:indic-drawn-order')) return [...lines];
   const chars = [...lines.join('\n')];
-  const decided = RULES.map((rule) => {
+  const decided = (repaired ? REPAIRED_RULES : RULES).map((rule) => {
     const v = violations(chars, rule);
     return {
       rule,

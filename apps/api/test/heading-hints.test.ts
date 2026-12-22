@@ -17,7 +17,7 @@ import postgres from 'postgres';
 
 import { migrate, resetSchema } from '@costume/db';
 import { resetServiceLimits, setFakeJsonPlan } from '@costume/llm';
-import { headingCandidates, parseScreenplay, type ParseResult } from '@costume/screenplay-parser';
+import { headingCandidates, hintsFromProposal, parseScreenplay, type ParseResult } from '@costume/screenplay-parser';
 
 import { buildServer } from '../src/app.js';
 import {
@@ -244,6 +244,79 @@ describe('an answer that is no use leaves the parser\'s own result', () => {
     expect(on.statusCode).toBe(off.statusCode);
     expect(on.json()).toEqual(off.json());
     expect(on.statusCode).toBeGreaterThanOrEqual(400);
+  });
+});
+
+describe('a repaired PDF that writes its headings two ways', () => {
+  let twoWays: Uint8Array;
+  let first: ParseResult;
+  let one: Record<string, unknown>;
+  let other: Record<string, unknown>;
+  beforeAll(async () => {
+    twoWays = new Uint8Array(await readFile(path.join(PARSER_TESTS, 'garbled/hindi-script-two-ways.pdf')));
+    first = await parseScreenplay(twoWays);
+    const linesLike = (heading: RegExp): number[] => first.lines.flatMap((l, i) => (heading.test(l.text) ? [i] : []));
+    const words = { ...HINDI_ANSWER, timeOfDayWords: [{ word: 'दिन', meaning: 'DAY' }, { word: 'रात्रि', meaning: 'NIGHT' }] };
+    const style = { ...HINDI_ANSWER.headingStyles[0], separators: ['-'] };
+    one = { ...words, headingStyles: [{ ...style, exampleLineIds: linesLike(/^दृश्य \d/) }] };
+    other = { ...words, headingStyles: [{ ...style, keyword: '', numberPosition: 'before_keyword', exampleLineIds: linesLike(/^\d+\. /) }] };
+  });
+
+  it('is asked about once more when the first answer describes one of them', async () => {
+    setFakeJsonPlan({ draws: [{ headingHint: one }, { headingHint: other }] });
+    const created = await upload(twoWays);
+    expect(created.statusCode, created.body).toBe(202);
+    expect(created.json()).toMatchObject({ sceneCount: 10 });
+    expect(await calls()).toBe(2);
+    const [script] = await owner`select id, heading_hints from scripts`;
+    expect(script?.['heading_hints']).toMatchObject({ headingStyles: [{ keyword: 'दृश्य' }, { keyword: '' }] });
+    const scenes = await owner`select display_number, int_ext, time_of_day from scenes where script_id = ${script?.['id'] as string} order by scene_index`;
+    expect(scenes.map((s) => s['display_number'])).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
+    expect(scenes.filter((s) => s['int_ext'] === null || s['time_of_day'] === null)).toEqual([]);
+  });
+
+  it('shows the second request the lines the first answer left out, and nothing else', async () => {
+    const hints = hintsFromProposal(one, first);
+    if (hints === null) throw new Error('made-up hints were not accepted');
+    const split = await parseScreenplay(twoWays, { headingHints: hints });
+    expect(split.scenes).toHaveLength(6);
+    const sent = headingHintRequest(split, undefined, true)?.user.split('\n') ?? [];
+    expect(sent[0]).toBe('LINES FROM THE WHOLE SCRIPT THAT MAY BE HEADINGS');
+    expect(sent.slice(1).map((l) => /^\[\d+\] (\d+)\. /.exec(l)?.[1])).toEqual(['5', '6', '7', '10']);
+  });
+
+  it('is asked once when the first answer describes both, or when two requests would pass the cost limit', async () => {
+    setFakeJsonPlan({ draws: [{ headingHint: { ...one, headingStyles: [one['headingStyles'], other['headingStyles']].flat() } }] });
+    expect((await upload(twoWays)).json()).toMatchObject({ sceneCount: 10 });
+    expect(await calls()).toBe(1);
+
+    const env = { LLM_PROVIDER: 'openai', OPENAI_API_KEY: 'test-not-a-key' };
+    Object.assign(process.env, env);
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({
+      choices: [{ message: { content: JSON.stringify(one) } }], usage: { prompt_tokens: 1000, completion_tokens: 200 },
+    })));
+    try {
+      const requests = async (limit: string): Promise<number> => {
+        let billed = 0;
+        await tryHeadingHints({
+          source: scriptSource(twoWays), first, recordUsage: async () => { billed += 1; },
+          env: { ...env, HEADING_HINTS_MAX_COST_USD: limit },
+        });
+        return billed;
+      };
+      expect(await requests('0.01')).toBe(2);
+      expect(await requests('0.002')).toBe(1);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it.each([
+    ['is no use', () => ({ headingHint: { language: 5 } })],
+    ['describes the same one again', () => ({ headingHint: one })],
+    ['does not come', () => ({ providerError: 'http 500' })],
+  ])('keeps the first answer when the second %s', async (_name, second) => {
+    setFakeJsonPlan({ draws: [{ headingHint: one }, second()] });
+    expect((await upload(twoWays)).json()).toMatchObject({ sceneCount: 6 });
+    expect(await calls()).toBe(2);
   });
 });
 

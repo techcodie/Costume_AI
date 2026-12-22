@@ -43,6 +43,13 @@ export const WARNING_COPY: Record<ParseWarningCode, WarningCopy> = {
     'We were less sure about where some scenes begin. This script did not give us enough ' +
     'clean page geometry to measure against, so we fell back on the text alone. The ' +
     'breakdown below is real — check the boundaries before you schedule from it.',
+  garbled_text_repaired: () =>
+    'This PDF did not say which letters some of its joined characters stand for, so its text came out ' +
+    'garbled. We read the missing letters from the PDF\'s own fonts. Check a name or two against the page.',
+  garbled_text_left: () =>
+    'Some text in this PDF is garbled and we could not put it right, so we have not guessed: a letter we ' +
+    'could not read is shown as \uFFFD, or the words are left as the file gives them. A Final Draft (.fdx) ' +
+    'file of the same script reads exactly.',
   // The parser's declared branch (parse.ts): a Fountain or Final Draft read with no scene heading in it.
   declared_format_no_scene_heading: () =>
     'This file was read as a screenplay-software file (Fountain or Final Draft), and none of its lines ' +
