@@ -739,6 +739,11 @@ no site data, so the first question is asked:
 6. `/admin` ▸ Assistant ▸ Human assistant: rename her, save, and the corner
    calls her by the new name. Settings ▸ Feature flags, beside the
    natural-voice switch: the voice in use and why; Test voice.
+7. With `web/assistant-websites` (0242): pick another website above the tabs
+   and rename her there. On that website's page (its embed line, published),
+   the chat frame calls her by that website's name, this app's corner keeps
+   its own, and "take me to" one of the website's menus takes the website's
+   page there, never the frame. Her settings are live: no publish is needed.
 
 **The chat, saved as a PDF** (**lands with `web/assistant-voice`**; the
 document the client asked for on the 19 December call):
