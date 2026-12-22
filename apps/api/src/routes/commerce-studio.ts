@@ -203,6 +203,17 @@ async function readBookings(tx: OrgTx, userId: string, where: string, params: un
  */
 interface FolderSpec { key: string; name: string; group: string; icon: string; hint: string; sql: string; list: string }
 const LIB_GROUPS = ['Media & images', 'Design', 'Documents', 'Research & scenes', 'Business'] as const;
+/* What a person keeps in the Fashion law library (0229), as its Saved tab lists it: the answers saved, the design dossier
+   being filed (once it has a title or a matter name), what was sent for review or downloaded for a lawyer, and the
+   matters put aside. Every row is one person's: RLS is the studio and the acting user, and the query names the user too. */
+const DOSSIER_NAME = `coalesce(nullif(btrim(body ->> 'title'), ''), nullif(btrim(body -> 'matter' ->> 'name'), ''))`;
+const LAW_ROWS = `
+  select id::text as id, 'Answer · ' || left(btrim(question), 120) as name, 'Saved' as source, saved_at as at from law_answers where user_id = $1::uuid
+  union all select 'dossier', 'Design dossier · ' || ${DOSSIER_NAME}, 'Created', updated_at from law_drafts
+    where user_id = $1::uuid and kind = 'dossier' and ${DOSSIER_NAME} is not null
+  union all select id::text, case when recipient = 'lawyer' then 'Downloaded for a lawyer · ' else 'Sent for review · ' end || matter_name, 'Created', sent_at
+    from law_reviews where user_id = $1::uuid
+  union all select id::text, 'Matter · ' || btrim(matter ->> 'name'), 'Created', put_aside_at from law_matters where user_id = $1::uuid`;
 /* Each `sql` selects n, bytes, last, recent(text[]); each `list` selects id, name, source, bytes, at, href — and `picture`, the
    file id, where the row IS a picture kept as a file, so the Library can open it in the Image workspace. $1 is the person. */
 const FOLDERS: readonly FolderSpec[] = [
@@ -259,6 +270,10 @@ const FOLDERS: readonly FolderSpec[] = [
   { key: 'research-reports', name: 'Research reports', group: 'Documents', icon: 'file', hint: 'Write a research note',
     sql: `select count(*)::int n, null::bigint bytes, max(created_at) last, (array_agg(title order by created_at desc))[1:3] recent from research_notes`,
     list: `select id, title as name, 'Created' as source, null::bigint as bytes, created_at as at, '/designer/research' as href from research_notes order by created_at desc, id desc limit 200` },
+  // Sir's call of 22 December: the Fashion law library's work kept in My Library. Each row opens the library's Saved tab.
+  { key: 'fashion-law', name: 'Fashion law', group: 'Documents', icon: 'book', hint: 'Save an answer or file a design in the Fashion law library',
+    sql: `select count(*)::int n, null::bigint bytes, max(at) last, (array_agg(name order by at desc, id desc))[1:3] recent from (${LAW_ROWS}) x`,
+    list: `select id, name, source, null::bigint as bytes, at, '/fashion-law#saved' as href from (${LAW_ROWS}) x order by at desc, id desc limit 200` },
   { key: 'tech-packs', name: 'Tech packs', group: 'Design', icon: 'clip', hint: 'Make a tech pack',
     sql: `select count(*)::int n, null::bigint bytes, max(created_at) last, (array_agg(title order by created_at desc))[1:3] recent from tech_packs`,
     list: `select id, title as name, 'Created' as source, null::bigint as bytes, created_at as at, '/designer/tech-packs' as href from tech_packs order by created_at desc, id desc limit 200` },
