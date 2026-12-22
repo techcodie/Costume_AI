@@ -1,7 +1,7 @@
 /**
  * LISTENING WHERE THE BROWSER CANNOT — Firefox and some Safari have no speech recogniser, so the voice mode records a
- * short clip and the app turns it into words (POST /api/speech/hear → the API's transcription service, Groq's Whisper
- * on the live site). The client's point of 22 December: voice "by default, without fail", in every browser.
+ * short clip and the app turns it into words (POST /api/speech/hear → the API's transcription service, OpenAI's
+ * Whisper unless the server names another). The client's point of 22 December: voice "by default, without fail", in every browser.
  *
  * One clip per thing said:
  *   - it waits up to EAR_WAIT_MS for the person to start speaking; a clip with nobody in it is never sent (quiet);
@@ -208,4 +208,34 @@ export class ClipEar {
     for (const t of this.stream?.getTracks() ?? []) t.stop();
     this.stream = null;
   }
+}
+
+/** Beside a microphone that records clips: where the words go, as every microphone on the site says where its go. */
+export const CLIP_NOTE = 'This browser cannot turn speech into words itself, so what you say is recorded and sent once to our speech service to be turned into words. Nothing is kept.';
+
+/** Said when a clip held nobody speaking. */
+export const EAR_NOTHING = 'Nothing was heard. Tap the microphone and speak.';
+
+/**
+ * A typing microphone's stand-in where the browser has no recogniser (signed-in members only: the corner and the Ask
+ * page). One tap records one thing said; a second tap, or EAR_PLAIN_MS without measurable sound, sends it. Its words
+ * come back as a recogniser's would; the microphone is released after each clip.
+ */
+export interface ClipTyping {
+  /** Tap: start recording, or send what is being recorded. */
+  toggle: (done: (r: EarResult) => void) => void;
+  dispose: () => void;
+}
+
+export function clipTyping(onRecording: (recording: boolean) => void): ClipTyping {
+  let ear: ClipEar | null = null;
+  return {
+    toggle(done) {
+      if (ear !== null && ear.recording) { ear.finish(); return; }
+      const mine = ear ?? new ClipEar(onRecording);
+      ear = mine;
+      mine.listen('en', (r) => { mine.dispose(); done(r); });
+    },
+    dispose() { ear?.dispose(); },
+  };
 }

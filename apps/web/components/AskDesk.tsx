@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { guideFor } from '../lib/ask';
 import { useFeatures } from '../lib/features';
+import { CLIP_NOTE, clipEarAvailable, clipTyping, EAR_NOTHING } from '../lib/clip-ear';
 import { VOICE_NOTE, heard, hearingProblem, recognitionCtor, type Recognition } from '../lib/speech';
 import { useAskTurns } from '../lib/use-ask';
 import { useReadAloud } from '../lib/useReadAloud';
@@ -33,6 +34,7 @@ export function AskDesk({ from, me }: {
   const page = from === null ? null : guideFor(from);
   const [question, setQuestion] = useState('');
   const [canListen, setCanListen] = useState(false);
+  const [byClip, setByClip] = useState(false);
   const [canSpeak, setCanSpeak] = useState(false);
   const [listening, setListening] = useState(false);
   const [voiceProblem, setVoiceProblem] = useState<string | null>(null);
@@ -44,24 +46,37 @@ export function AskDesk({ from, me }: {
   /* The natural voice (feature.aiVoice, off to start), for the signed-in person this is drawn for. */
   const features = useFeatures();
   const serverVoice = features.aiVoice === true;
-  /* Whose voice it is, OpenAI's or another service's such as Groq's, and the pieces it takes. */
+  /* Whose voice it is, as the server names it, and the pieces it takes. */
   const serverService = useServerVoice(serverVoice);
   const reader = useReadAloud(serverVoice, serverService.pieceChars);
   const { turns, ask } = useAskTurns(page?.key ?? null, (text) => {
     if (aloudRef.current) reader.speak(text);
   });
 
+  /* Where the browser has no recogniser (Firefox, some Safari), the words are recorded and turned into words by the
+     app (lib/clip-ear.ts): a second tap sends them. */
+  const clip = useRef(clipTyping(setListening));
   useEffect(() => {
-    setCanListen(recognitionCtor() !== null);
+    setCanListen(recognitionCtor() !== null || clipEarAvailable());
+    setByClip(recognitionCtor() === null && clipEarAvailable());
     setCanSpeak('speechSynthesis' in window);
-    return () => { rec.current?.stop(); };
+    const typing = clip.current;
+    return () => { rec.current?.stop(); typing.dispose(); };
   }, []);
 
   const send = (said: string): void => { ask(said); setQuestion(''); };
 
   const listen = (): void => {
     const Ctor = recognitionCtor();
-    if (Ctor === null) { setVoiceProblem('Voice typing is not available in this browser.'); return; }
+    if (Ctor === null) {
+      if (!clipEarAvailable()) { setVoiceProblem('Voice typing is not available in this browser.'); return; }
+      setVoiceProblem(null);
+      clip.current.toggle((r) => {
+        if (r.kind === 'heard') send(r.text);
+        else setVoiceProblem(r.kind === 'failed' ? r.problem : EAR_NOTHING);
+      });
+      return;
+    }
     if (rec.current !== null) { rec.current.stop(); return; }
     const r = new Ctor();
     r.lang = 'en-IN';
@@ -122,7 +137,7 @@ export function AskDesk({ from, me }: {
       </div>
       <p className="know__hint" data-testid="ask-voice-note">
         {canListen
-          ? VOICE_NOTE
+          ? (byClip ? CLIP_NOTE : VOICE_NOTE)
           : 'Voice typing is not available in this browser.'}
         {voiceProblem === null ? null : <> <span role="alert" data-testid="ask-voice-problem">{voiceProblem}</span></>}
         {/* Why the voice reading answers changed or stopped: a live region from the start, empty until needed. */}

@@ -35,6 +35,7 @@ import type { CareContacts } from '../../lib/care';
 import { STUDIO_CHAT_EVENT } from '../../lib/studio-chat-event';
 import { heard, hearingProblem, recognitionCtor, type Recognition } from '../../lib/speech';
 import { openFromAssistant } from '../../lib/assistant-navigate';
+import { clipEarAvailable, clipTyping, EAR_NOTHING } from '../../lib/clip-ear';
 import { useAskTurns } from '../../lib/use-ask';
 import { useAssistant, type ChatEntry, type ShownReply } from '../../lib/useAssistant';
 import { useServerVoice } from '../../lib/useServerVoice';
@@ -170,6 +171,9 @@ export function StudioChat({ page, pageName, me, care }: {
   const [question, setQuestion] = useState('');
   const [listening, setListening] = useState(false);
   const [voiceProblem, setVoiceProblem] = useState<string | null>(null);
+  /* The typing microphone where the browser has no recogniser: a clip, for a signed-in member. */
+  const clip = useRef(clipTyping(setListening));
+  useEffect(() => () => clip.current.dispose(), []);
   /* README rule 7: the corner's button waits for React, so an early click is never swallowed. */
   const [hydrated, setHydrated] = useState(false);
   const rec = useRef<Recognition | null>(null);
@@ -187,8 +191,8 @@ export function StudioChat({ page, pageName, me, care }: {
      could not be read. */
   const on = assistant.read.status === 'on' ? assistant.read : null;
   /* The natural voice (feature.aiVoice, off to start): for a signed-in member only — a visitor has no session and a
-     guest is refused it, so either would only hear the fallback line. Whose voice it is (OpenAI's or Groq's) is read
-     once (lib/useServerVoice.ts). */
+     guest is refused it, so either would only hear the fallback line. Whose voice it is, as the server names it, is
+     read once (lib/useServerVoice.ts). */
   const serverVoice = me !== null && features.aiVoice === true;
   const serverService = useServerVoice(serverVoice);
   const openCorner = useCallback((): void => setOpen(true), []);
@@ -255,7 +259,17 @@ export function StudioChat({ page, pageName, me, care }: {
   };
   const listen = (): void => {
     const Ctor = recognitionCtor();
-    if (Ctor === null) { setVoiceProblem('Voice typing is not available in this browser.'); return; }
+    if (Ctor === null) {
+      // No recogniser here (Firefox, some Safari): a signed-in member's words are recorded and turned into words by the
+      // app (lib/clip-ear.ts); anybody else is told plainly.
+      if (me === null || !clipEarAvailable()) { setVoiceProblem('Voice typing is not available in this browser.'); return; }
+      setVoiceProblem(null);
+      clip.current.toggle((r) => {
+        if (r.kind === 'heard') send(r.text);
+        else setVoiceProblem(r.kind === 'failed' ? r.problem : EAR_NOTHING);
+      });
+      return;
+    }
     if (rec.current !== null) { rec.current.stop(); return; }
     const r = new Ctor();
     r.lang = 'en-IN';
