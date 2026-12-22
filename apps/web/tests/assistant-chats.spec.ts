@@ -12,7 +12,7 @@
  * And in this app's own corner, the human assistant's panel leaves the conversation its room in every size, at
  * 1440 and at 390 wide, with every chip inside her panel.
  *
- * Screenshots go to this run's output folder (`--output`), never into the repository. Every word asked about is this
+ * Screenshots go to this run's output folder (`--output`), or to CHATS_SHOTS, never into the repository. Every word asked about is this
  * run's own (uniqueWord); everything added is removed whatever happens.
  */
 import { readFile } from 'node:fs/promises';
@@ -51,8 +51,11 @@ function tinyPdf(pages: readonly string[]): Buffer {
   return Buffer.from(body, 'latin1');
 }
 
+/* A passing test's output folder is cleared (playwright.config.ts preserveOutput), so a walk whose pictures are to be
+   looked at names a folder of its own outside the repository in CHATS_SHOTS. */
 const shot = async (page: Page, name: string): Promise<void> => {
-  await page.screenshot({ path: test.info().outputPath(`${name}.png`) });
+  const dir = process.env['CHATS_SHOTS'];
+  await page.screenshot({ path: dir === undefined || dir === '' ? test.info().outputPath(`${name}.png`) : `${dir}/${name}.png` });
 };
 
 /** The chat frame on the website's page, opened. */
@@ -118,6 +121,21 @@ test('a visitor on another website: the page first, a PDF read page by page, a c
     expect(put.status(), await put.text()).toBe(200);
     const published = await admin.request.post(`${STATE}/websites/${websiteId}/publish`);
     expect(published.status(), await published.text()).toBe(201);
+
+    // ── the admin's two cards read what was saved, and the preview follows a change at once ──
+    const adminPage = await admin.ctx.newPage();
+    await adminPage.goto('/admin/assistant?tab=sites');
+    await expect(adminPage.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
+    await adminPage.locator(`[data-testid="cms-as-site"][data-site="${websiteId}"]`).getByTestId('cms-as-site-pick').click();
+    const cards = adminPage.getByTestId('cms-as-chat-prefs');
+    await expect(cards.locator('[data-f="keepDays"]')).toHaveValue('30');
+    await expect(cards.locator('[data-f="filesOn-page"]')).toBeChecked();
+    await expect(cards.locator('[data-f="accent"]')).toHaveValue('#0f8a85');
+    await cards.locator('[data-f="side"]').selectOption('left');
+    await expect(cards.getByTestId('cms-as-look-preview')).toHaveAttribute('data-side', 'left');
+    await cards.getByTestId('cms-as-look-preview').scrollIntoViewIfNeeded();
+    await shot(adminPage, 'admin-chats-and-look');
+    await adminPage.close();
 
     // ── page two: the page's own words answer first; its footer and its form are not read ──
     await host.goto(`${origin}/two`);
