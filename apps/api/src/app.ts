@@ -125,6 +125,7 @@ import { registerCommerceStudio } from './routes/commerce-studio.js';
 import { registerDesignCustomizations } from './routes/design-customizations.js';
 import { registerCmsSite } from './routes/cms-site.js';
 import { registerAssistant } from './routes/assistant.js';
+import { registerAssistantSites } from './routes/assistant-sites.js';
 import { registerAssistantMedia } from './routes/assistant-media.js';
 import { registerCmsInvoices } from './routes/cms-invoices.js';
 import { registerCmsRegistrations } from './routes/cms-registrations.js';
@@ -1222,7 +1223,12 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerDesignCustomizations(app, orgRoute, storage);
   registerCmsSite(app, orgRoute, sql, { storage });
   // Sir's costume assistant, version 1 (0232): the chat corner for anyone, and his admin tabs.
-  registerAssistant(app, orgRoute, sql, { throttle: options.throttle ?? { trustedProxyHops: undefined } });
+  registerAssistant(app, orgRoute, sql, { throttle: options.throttle ?? { trustedProxyHops: undefined }, publicUrl: options.publicUrl ?? 'http://localhost:3000' });
+  // 0242 · the same assistant for other websites: his Websites tab, and the public API a website's page or server calls.
+  registerAssistantSites(app, orgRoute, sql, {
+    throttle: options.throttle ?? { trustedProxyHops: undefined }, publicUrl: options.publicUrl ?? 'http://localhost:3000',
+    net: defaultNetDeps((options.moodboards ?? readMoodboardConfig({})).fetchTestOrigin),
+  });
   // Its pictures on notes (0235), for his Add data tab; the chat route sends them with the answers that quote a note.
   registerAssistantMedia(app, orgRoute);
   // Sir's 14 December additions: Scripts, Registrations, an order's tax invoice, Subscriptions, Team management.
