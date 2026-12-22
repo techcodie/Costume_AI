@@ -3,7 +3,7 @@
 /**
  * SIR'S ASSISTANT, THE ADMIN SIDE (design/uploads/assistant-v1-19-dec.html, 19 December 2026): /admin ▸ Site ▸
  * Assistant. His six tabs, in his order and his words: Chatbot, Add data, Menus and links, Page openings, Bot
- * messages, Settings. Everything is read from and written to /v1/admin/cms/assistant (lib/assistant-contract.ts).
+ * messages, Settings; and from his assistant v2 (22 December), Human assistant. Everything is read from and written to /v1/admin/cms/assistant (lib/assistant-contract.ts).
  *
  * The bot quotes the library and nothing else: no model writes an answer. His file ran in the browser on invented
  * sample passages, sizes and links; none of them is drawn here, and an empty library says so. The switch in Settings
@@ -32,6 +32,7 @@ import { cx } from '../format';
 import { useLayer } from '../layer';
 import { AddDataTab } from './AddDataTab';
 import { ChatTab, type TryRequest } from './ChatTab';
+import { HumanAssistantTab } from './HumanAssistantTab';
 import { MenusTab } from './MenusTab';
 import { MessagesTab } from './MessagesTab';
 import { PATH } from './model';
@@ -46,6 +47,8 @@ const TABS = [
   { k: 'pages', l: 'Page openings' },
   { k: 'msgs', l: 'Bot messages' },
   { k: 'set', l: 'Settings' },
+  // The client's assistant v2, tab 08 (22 December): her own settings, in her own table (0243).
+  { k: 'human', l: 'Human assistant' },
 ] as const;
 type Tab = (typeof TABS)[number]['k'];
 const isTab = (k: string | undefined): k is Tab => TABS.some((t) => t.k === k);
@@ -113,6 +116,7 @@ export function Assistant({ initialTab }: { initialTab?: string }): React.ReactE
       <section className={cx('as-view')} hidden={tab !== 'pages'} data-testid="cms-as-view-pages"><PagesTab {...props} onTry={tryPage} /></section>
       <section className={cx('as-view')} hidden={tab !== 'msgs'} data-testid="cms-as-view-msgs"><MessagesTab {...props} /></section>
       <section className={cx('as-view')} hidden={tab !== 'set'} data-testid="cms-as-view-set"><SettingsTab {...props} /></section>
+      <section className={cx('as-view')} hidden={tab !== 'human'} data-testid="cms-as-view-human"><HumanAssistantTab /></section>
     </div>
   );
 }
