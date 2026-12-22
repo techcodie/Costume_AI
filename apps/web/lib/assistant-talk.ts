@@ -127,13 +127,15 @@ export function talkStep(state: TalkState, event: TalkEvent): Step {
     case 'speak': {
       // Said like an answer (its own turn, the microphone open to interrupt it), then listening again. Only while
       // listening: never over an answer being fetched or said (its turn would silence it), never in a pause (a
-      // paused Talk says nothing until the person carries on), and never while Talk is off.
+      // paused Talk says nothing until the person carries on), and never while Talk is off. The microphone that
+      // was listening is let go first, as it is when a question is heard: a clip being recorded (lib/clip-ear.ts)
+      // must not go on recording her voice, and the one opened for her line is fresh.
       const text = event.text.trim();
       if (text === '' || state.mode !== 'listening') return same(state);
       const turn = state.turn + 1;
       return {
         state: { mode: 'speaking', turn, text, deaf: false },
-        effects: [{ kind: 'silence' }, { kind: 'say', turn, text }, { kind: 'listen' }],
+        effects: [{ kind: 'deafen' }, { kind: 'silence' }, { kind: 'say', turn, text }, { kind: 'listen' }],
       };
     }
     case 'resume':

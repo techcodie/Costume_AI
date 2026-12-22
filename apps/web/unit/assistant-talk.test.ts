@@ -135,7 +135,7 @@ describe('the loop', () => {
     const s = talkStep(listening, { type: 'speak', text: '  Hello, I am Meera.  ' });
     expect(s).toEqual({
       state: { mode: 'speaking', turn: 1, text: 'Hello, I am Meera.', deaf: false },
-      effects: [{ kind: 'silence' }, { kind: 'say', turn: 1, text: 'Hello, I am Meera.' }, { kind: 'listen' }],
+      effects: [{ kind: 'deafen' }, { kind: 'silence' }, { kind: 'say', turn: 1, text: 'Hello, I am Meera.' }, { kind: 'listen' }],
     });
     expect(talkStep(s.state, { type: 'spoke', turn: 1 }).state).toEqual({ mode: 'listening', turn: 1, quiet: 0 });
     // Never while off, never in a pause, never over an answer being fetched or said, and never an empty line.
