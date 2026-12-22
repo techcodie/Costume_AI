@@ -59,9 +59,9 @@ export interface FakeDraw {
   chosen?: Record<string, string>[];
   /** What the model says when it chose nothing. Enum — see DECLINE_REASONS. */
   declineReason?: string;
-  /** For `research_answer`: say the sources do not answer it. */
+  /** For `research_answer` and `assistant_answer`: say the sources do not answer it. */
   unanswerable?: boolean;
-  /** For `research_answer`: cite this label instead — a test of the refusal of an invented one. */
+  /** For `research_answer` and `assistant_answer`: cite this label instead — a test of the refusal of an invented one. */
   citeLabel?: string;
   /** For `ask_reply`: the whole answer, in place of the one drawn from the guide. */
   reply?: { answer: string; covered: boolean; goTo: string };
@@ -178,6 +178,28 @@ function researchAnswer(draw: FakeDraw, user: string): Record<string, unknown> {
     paragraphs: sources.slice(0, 2).map((s, i) => ({
       text: `FAKE ANSWER, no model ran: source ${s.label} is ${s.header}.`,
       sources: [cite(i)],
+    })),
+    unanswerable: false,
+  };
+}
+
+/**
+ * An `assistant_answer` answer, built from the sources the message carries:
+ * one paragraph for each source, up to six, each quoting the start of what the
+ * source says, so a reply drawn from five or more sources is a LONG one and the
+ * chat's "Keep in chat / Get PDF" choice can be driven without a model. With no
+ * sources, or when the plan says so, it says the sources do not answer.
+ *
+ * Every paragraph says it is the fake.
+ */
+function assistantAnswer(draw: FakeDraw, user: string): Record<string, unknown> {
+  const blocks = [...user.matchAll(/^\[(S\d+)\] ([^\n]+)\n([^\n]*)$/gm)]
+    .map((m) => ({ label: m[1] ?? '', header: (m[2] ?? '').trim(), text: (m[3] ?? '').trim() }));
+  if (draw.unanswerable === true || blocks.length === 0) return { paragraphs: [], unanswerable: true };
+  return {
+    paragraphs: blocks.slice(0, 6).map((b) => ({
+      text: `FAKE ANSWER, no model ran. ${b.label} (${b.header}) says: ${b.text.slice(0, 400)}`,
+      sources: [draw.citeLabel ?? b.label],
     })),
     unanswerable: false,
   };
@@ -350,6 +372,8 @@ export function fakeCompleteJson(input: { schemaName: string; system?: string; u
       return { json: chooseAnswer(draw), ...shared };
     case 'research_answer':
       return { json: researchAnswer(draw, input.user ?? ''), ...shared };
+    case 'assistant_answer':
+      return { json: assistantAnswer(draw, input.user ?? ''), ...shared };
     case 'ask_reply':
       return { json: askReply(draw, input.system ?? '', input.user ?? ''), ...shared };
     case 'video_analysis':

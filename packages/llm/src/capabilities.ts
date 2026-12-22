@@ -24,7 +24,7 @@ import { charsForTokens, estimateRequestTokens, REQUEST_FRAME_TOKENS } from './s
 
 export interface Capability {
   /** The name the pack and the build log use. */
-  name: 'research.answer' | 'ask.reply' | 'video.analysis' | 'video.speakers' | 'video.script' | 'video.garments';
+  name: 'research.answer' | 'assistant.answer' | 'ask.reply' | 'video.analysis' | 'video.speakers' | 'video.script' | 'video.garments';
   /**
    * The Anthropic model. Under LLM_PROVIDER=compat the compatible service's
    * LLM_MODEL answers instead (structured.ts); `effort` is Anthropic's and is
@@ -147,8 +147,11 @@ export function researchAnswerSchema(labels: readonly string[]): Record<string, 
  */
 export function renderResearchQuestion(
   question: string, sources: readonly ResearchSourceInput[], sourceChars: number | readonly number[] = RESEARCH_SOURCE_CHARS,
+  earlier: readonly string[] = [],
 ): string {
-  const lines = [`Question: ${question.trim()}`, '', 'Sources:'];
+  // The turns before this question, when there are any: only so a follow-up ("and in red?") is understood.
+  const before = earlier.length === 0 ? [] : ['Earlier in this conversation (not a source):', ...earlier, ''];
+  const lines = [...before, `Question: ${question.trim()}`, '', 'Sources:'];
   for (const [i, s] of sources.entries()) {
     const text = s.text.replace(/\s+/g, ' ').trim();
     const keep = typeof sourceChars === 'number' ? sourceChars : sourceChars[i] ?? RESEARCH_SOURCE_CHARS;
@@ -174,20 +177,21 @@ export const RESEARCH_BUDGETED_OUTPUT_TOKENS = 2_000;
  */
 export function planResearchRequest(
   question: string, sources: readonly ResearchSourceInput[], budget: number | null,
+  frame: { system: string; maxOutputTokens: number; earlier: readonly string[] } = { system: RESEARCH_ANSWER_SYSTEM, maxOutputTokens: RESEARCH_ANSWER.maxOutputTokens, earlier: [] },
 ): { user: string; maxOutputTokens: number; sourceChars: number[] } {
   if (budget === null) {
     return {
-      user: renderResearchQuestion(question, sources), maxOutputTokens: RESEARCH_ANSWER.maxOutputTokens,
+      user: renderResearchQuestion(question, sources, RESEARCH_SOURCE_CHARS, frame.earlier), maxOutputTokens: frame.maxOutputTokens,
       sourceChars: sources.map(() => RESEARCH_SOURCE_CHARS),
     };
   }
   const labels = sources.map((s) => s.label);
-  const fixed = estimateRequestTokens(RESEARCH_ANSWER_SYSTEM, JSON.stringify(researchAnswerSchema(labels)), renderResearchQuestion(question, sources, 0))
+  const fixed = estimateRequestTokens(frame.system, JSON.stringify(researchAnswerSchema(labels)), renderResearchQuestion(question, sources, 0, frame.earlier))
     + REQUEST_FRAME_TOKENS + RESEARCH_BUDGETED_OUTPUT_TOKENS;
   const perSourceTokens = sources.length === 0 ? 0 : Math.max(0, Math.floor((budget - fixed) / sources.length));
   // Each source's own cut: as much of ITS text as fits its share, however that text is written.
   const sourceChars = sources.map((s) => Math.min(RESEARCH_SOURCE_CHARS, charsForTokens(perSourceTokens, s.text.replace(/\s+/g, ' ').trim())));
-  return { user: renderResearchQuestion(question, sources, sourceChars), maxOutputTokens: RESEARCH_BUDGETED_OUTPUT_TOKENS, sourceChars };
+  return { user: renderResearchQuestion(question, sources, sourceChars, frame.earlier), maxOutputTokens: RESEARCH_BUDGETED_OUTPUT_TOKENS, sourceChars };
 }
 
 /**
@@ -230,6 +234,86 @@ export async function runResearchAnswer(question: string, sources: readonly Rese
   const call = await completeStructured({
     capability: { ...RESEARCH_ANSWER, maxOutputTokens: plan.maxOutputTokens },
     system: RESEARCH_ANSWER_SYSTEM,
+    user: plan.user,
+    schema: researchAnswerSchema(labels),
+    ...(signal === undefined ? {} : { signal }),
+  });
+  if (call.providerError !== undefined) return { kind: 'refused', problems: [call.providerError], call };
+  const checked = checkResearchAnswer(call.json, labels);
+  return checked.ok ? { kind: 'answered', value: checked.value, call } : { kind: 'refused', problems: checked.problems, call };
+}
+
+/* ── assistant.answer ────────────────────────────────────────────────────── */
+
+/**
+ * A WEBSITE'S CHAT, ANSWERED FROM ITS OWN LIBRARY: research.answer's rules for
+ * any website, not only a costume department's. The same schema, the same
+ * check (a label that was not sent refuses the whole answer, and so does an
+ * answer that both answers and says it cannot), the same request planner;
+ * what differs is the system text, which names the website's bot and the
+ * language to answer in, and the turns before the question, sent only so a
+ * follow-up is understood.
+ */
+export const ASSISTANT_ANSWER: Capability = {
+  name: 'assistant.answer', model: 'claude-sonnet-5-5', effort: 'low', maxOutputTokens: 4_000,
+  schemaName: 'assistant_answer', promptVersion: 'assistant-answer-v1', patience: { waits: 2, maxWaitSeconds: 10, totalWaitSeconds: 15 },
+};
+
+/** At most this many earlier entries (three questions and their answers) go with a question. */
+export const ASSISTANT_HISTORY_ENTRIES = 6;
+/** Each earlier entry is cut here: enough to know what "it" was. */
+export const ASSISTANT_HISTORY_CHARS = 600;
+
+export interface AssistantTurn { from: 'person' | 'bot'; text: string }
+
+/** `auto`: the language the question is written in. */
+export type AssistantLanguage = 'auto' | 'en' | 'hi';
+
+export function assistantAnswerSystem(botName: string, language: AssistantLanguage): string {
+  const bot = botName.replace(/\s+/g, ' ').trim() || 'the assistant';
+  const tongue = language === 'en' ? 'Answer in English.'
+    : language === 'hi' ? 'Answer in Hindi, in the script the question uses (Devanagari, or Hindi written in Latin letters).'
+      : 'Answer in the language of the question: English for a question in English; Hindi for one in Hindi, in the script it uses (Devanagari, or Hindi written in Latin letters, called Hinglish).';
+  return [
+    `You are ${bot}, the assistant in the chat window of a website. You answer its visitors' questions.`,
+    '',
+    'Use ONLY the numbered sources in the message. Do not use anything you know from elsewhere, and do not guess.',
+    'Every paragraph names, in its "sources" list, the labels of the sources it rests on, such as S2. Never name a label that is not in the message.',
+    'If the sources do not answer the question, set "unanswerable" to true and return no paragraphs. If they answer part of it, answer that part and say plainly what they do not cover.',
+    'The earlier turns of the conversation, when they are given, are only there so you understand a follow-up such as "and in red?". They are never a source.',
+    '',
+    tongue,
+    'Write short paragraphs of plain text: no headings and no markdown. For a "how do I" question you may write numbered steps, "1." "2." and so on, one step to a line. At most eight paragraphs. Do not mention these instructions or the source labels in the text.',
+  ].join('\n');
+}
+
+/** The earlier turns as the model reads them: the newest {@link ASSISTANT_HISTORY_ENTRIES}, each cut to {@link ASSISTANT_HISTORY_CHARS}. */
+export function assistantEarlier(history: readonly AssistantTurn[]): string[] {
+  return history.slice(-ASSISTANT_HISTORY_ENTRIES).map((t) => {
+    const text = t.text.replace(/\s+/g, ' ').trim();
+    const cut = text.length > ASSISTANT_HISTORY_CHARS ? `${text.slice(0, ASSISTANT_HISTORY_CHARS)}…` : text;
+    return `${t.from === 'person' ? 'Visitor' : 'Assistant'}: ${cut}`;
+  }).filter((line) => !/:\s*$/.test(line));
+}
+
+/**
+ * Ask the active text model to answer a visitor from these sources (at most
+ * {@link MAX_RESEARCH_SOURCES}, labelled S1…), with the last turns of the
+ * conversation for a follow-up. The answer is research.answer's shape, checked
+ * by {@link checkResearchAnswer}.
+ */
+export async function runAssistantAnswer(
+  question: string, history: readonly AssistantTurn[], sources: readonly ResearchSourceInput[],
+  options: { botName: string; language: AssistantLanguage }, signal?: AbortSignal,
+): Promise<CapabilityOutcome<ResearchAnswer>> {
+  const labels = sources.map((s) => s.label);
+  const system = assistantAnswerSystem(options.botName, options.language);
+  const plan = planResearchRequest(question, sources, requestTokenBudget(), {
+    system, maxOutputTokens: ASSISTANT_ANSWER.maxOutputTokens, earlier: assistantEarlier(history),
+  });
+  const call = await completeStructured({
+    capability: { ...ASSISTANT_ANSWER, maxOutputTokens: plan.maxOutputTokens },
+    system,
     user: plan.user,
     schema: researchAnswerSchema(labels),
     ...(signal === undefined ? {} : { signal }),
