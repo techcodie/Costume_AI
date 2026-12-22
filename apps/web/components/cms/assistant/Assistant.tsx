@@ -5,6 +5,12 @@
  * Assistant. His six tabs, in his order and his words: Chatbot, Add data, Menus and links, Page openings, Bot
  * messages, Settings. Everything is read from and written to /v1/admin/cms/assistant (lib/assistant-contract.ts).
  *
+ * ONE ASSISTANT, MANY WEBSITES (0242). A seventh tab, Websites, adds the other websites the same chatbot serves,
+ * publishes each, and gives its embed line. The website picked above the tabs is the one every tab reads and writes
+ * (`?website=`): its own settings, lines, menus, lanes, page openings and library. This app is the first website,
+ * and is picked to start with, so the page opens as it always did. Each tab is drawn afresh for each website, so a
+ * half-typed draft for one is never saved to another.
+ *
  * The bot quotes the library and nothing else: no model writes an answer. His file ran in the browser on invented
  * sample passages, sizes and links; none of them is drawn here, and an empty library says so. The switch in Settings
  * puts the bot in the chat corner only while the library has something to quote: with nothing searched, the corner
@@ -27,17 +33,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { AssistantAdminState } from '../../../lib/assistant-contract';
 import { getJson, send, type Load } from '../api';
-import { Empty, Note, Tabs } from '../bits';
+import { Btn, Empty, Note, Tabs } from '../bits';
 import { cx } from '../format';
 import { useLayer } from '../layer';
 import { AddDataTab } from './AddDataTab';
 import { ChatTab, type TryRequest } from './ChatTab';
 import { MenusTab } from './MenusTab';
 import { MessagesTab } from './MessagesTab';
-import { PATH } from './model';
+import { atWebsite, PATH } from './model';
 import { PagesTab } from './PagesTab';
 import type { Method, TabProps } from './parts';
 import { SettingsTab } from './SettingsTab';
+import { WebsitesTab } from './WebsitesTab';
 
 const TABS = [
   { k: 'chat', l: 'Chatbot' },
@@ -46,19 +53,27 @@ const TABS = [
   { k: 'pages', l: 'Page openings' },
   { k: 'msgs', l: 'Bot messages' },
   { k: 'set', l: 'Settings' },
+  { k: 'sites', l: 'Websites' },
 ] as const;
 type Tab = (typeof TABS)[number]['k'];
 const isTab = (k: string | undefined): k is Tab => TABS.some((t) => t.k === k);
 
-/** His tab survives leaving the page and coming back, as Menus and pages' does. */
+/** His tab survives leaving the page and coming back, as Menus and pages' does; so does the website picked. */
 let lastTab: Tab = 'chat';
+let lastWebsite: string | null = null;
 
-/** The page's state, read once and again after every write. A re-read that fails keeps what is shown and says so. */
-function useAssistantState(): { load: Load<AssistantAdminState>; refresh: () => Promise<string | null> } {
+/**
+ * One website's state, read once and again after every write. A re-read that fails keeps what is shown and says so.
+ * `website` null: the server's first website, this app. Another website starts as "loading", never as the last one.
+ */
+function useAssistantState(website: string | null): { load: Load<AssistantAdminState>; refresh: () => Promise<string | null> } {
   const [load, setLoad] = useState<Load<AssistantAdminState>>({ state: 'loading' });
   const shown = useRef(false);
+  const asked = useRef(website);
   const refresh = useCallback(async (): Promise<string | null> => {
-    const l = await getJson<AssistantAdminState>(PATH);
+    const l = await getJson<AssistantAdminState>(website === null ? PATH : atWebsite(PATH, website));
+    // A read for a website no longer picked is dropped.
+    if (asked.current !== website) return null;
     if (l.state === 'ok') {
       shown.current = true;
       setLoad(l);
@@ -66,8 +81,13 @@ function useAssistantState(): { load: Load<AssistantAdminState>; refresh: () => 
     }
     if (!shown.current) setLoad(l);
     return l.state === 'refused' ? l.error : null;
-  }, []);
-  useEffect(() => { void refresh(); }, [refresh]);
+  }, [website]);
+  useEffect(() => {
+    asked.current = website;
+    shown.current = false;
+    setLoad({ state: 'loading' });
+    void refresh();
+  }, [website, refresh]);
   return { load, refresh };
 }
 
@@ -77,17 +97,23 @@ export function Assistant({ initialTab }: { initialTab?: string }): React.ReactE
   /* The tab last open in this browser, when the address names none — after hydration, as Menus and pages does. */
   useEffect(() => { if (!isTab(initialTab)) setTab(lastTab); }, [initialTab]);
   useEffect(() => { lastTab = tab; }, [tab]);
-  const { load, refresh } = useAssistantState();
+  const [website, setWebsite] = useState<string | null>(lastWebsite);
+  useEffect(() => { lastWebsite = website; }, [website]);
+  const { load, refresh } = useAssistantState(website);
   const [tryReq, setTryReq] = useState<TryRequest | null>(null);
   const seq = useRef(0);
+  /* The website every write is for: the one whose state is on screen. */
+  const shownWebsite = load.state === 'ok' ? load.value.website.id : null;
+  const pick = useCallback((id: string) => setWebsite(id), []);
 
   const write = useCallback(async <T,>(path: string, method: Method, body?: unknown): Promise<{ error: string | null; value: T | null }> => {
-    const r = await send<T>(`${PATH}${path}`, method, body);
+    if (shownWebsite === null) return { error: 'The website is still being read. Try again.', value: null };
+    const r = await send<T>(atWebsite(`${PATH}${path}`, shownWebsite), method, body);
     if (r.error !== null) return { error: r.error, value: null };
     const stale = await refresh();
     if (stale !== null) toast(stale);
     return { error: null, value: r.value };
-  }, [refresh, toast]);
+  }, [refresh, toast, shownWebsite]);
 
   const tryPage = useCallback((pageId: string) => {
     seq.current += 1;
@@ -96,7 +122,14 @@ export function Assistant({ initialTab }: { initialTab?: string }): React.ReactE
   }, []);
 
   if (load.state === 'loading') return <Empty>Reading the assistant…</Empty>;
-  if (load.state === 'refused') return <div className={cx('card')}><Note>{load.error}</Note></div>;
+  if (load.state === 'refused') {
+    return (
+      <div className={cx('card')}>
+        <Note>{load.error}</Note>
+        {website === null ? null : <Btn onClick={() => setWebsite(null)} testId="cms-as-site-home">Back to this app’s assistant</Btn>}
+      </div>
+    );
+  }
   const s = load.value;
   const props: TabProps = { s, write };
 
@@ -105,14 +138,29 @@ export function Assistant({ initialTab }: { initialTab?: string }): React.ReactE
       <p className={cx('as-lead')}>
         A chatbot that answers only from the material you add, stays on costume topics, shows its source, links to the right menu, opens with a line that fits the page the customer is on, and offers your team or a demo when the customer goes quiet. It quotes your library word for word; nothing it says is written by a model. These tabs control all of it.
       </p>
+      <div className={cx('row as-site')} data-testid="cms-as-site-picker" data-site={s.website.id}>
+        <label className={cx('sub')} htmlFor="cms-as-website">Website</label>
+        <select id="cms-as-website" value={s.website.id} onChange={(e) => setWebsite(e.target.value)} style={{ width: 'auto' }} data-testid="cms-as-website">
+          {s.websites.map((w) => <option key={w.id} value={w.id}>{w.home ? `${w.name} (this app)` : w.name}</option>)}
+        </select>
+        <span className={cx('sub')} data-testid="cms-as-site-line">
+          {s.website.home ? 'This app’s own chat corner reads these tabs as they are saved.' : s.website.version === null
+            ? 'Nothing published yet: publish it in Websites to show it.'
+            : `Version ${s.website.version} is live${s.website.changed ? '; the tabs have changed since. Publish in Websites to show the change.' : '.'}`}
+        </span>
+      </div>
       <Tabs cur={tab} onPick={(k) => { if (isTab(k)) setTab(k); }} tabs={TABS.map((t) => ({ k: t.k, l: t.l }))} />
-      {/* Every tab stays drawn while hidden, so a chat, a half-typed note or unsaved messages survive a look at another tab. */}
-      <section className={cx('as-view')} hidden={tab !== 'chat'} data-testid="cms-as-view-chat"><ChatTab {...props} tryReq={tryReq} /></section>
-      <section className={cx('as-view')} hidden={tab !== 'add'} data-testid="cms-as-view-add"><AddDataTab {...props} /></section>
-      <section className={cx('as-view')} hidden={tab !== 'menus'} data-testid="cms-as-view-menus"><MenusTab {...props} /></section>
-      <section className={cx('as-view')} hidden={tab !== 'pages'} data-testid="cms-as-view-pages"><PagesTab {...props} onTry={tryPage} /></section>
-      <section className={cx('as-view')} hidden={tab !== 'msgs'} data-testid="cms-as-view-msgs"><MessagesTab {...props} /></section>
-      <section className={cx('as-view')} hidden={tab !== 'set'} data-testid="cms-as-view-set"><SettingsTab {...props} /></section>
+      {/* Every tab stays drawn while hidden, so a chat, a half-typed note or unsaved messages survive a look at another
+          tab. Each is drawn afresh for another website (the key), so nothing typed for one is kept for the next. */}
+      <div key={s.website.id}>
+        <section className={cx('as-view')} hidden={tab !== 'chat'} data-testid="cms-as-view-chat"><ChatTab {...props} tryReq={tryReq} /></section>
+        <section className={cx('as-view')} hidden={tab !== 'add'} data-testid="cms-as-view-add"><AddDataTab {...props} /></section>
+        <section className={cx('as-view')} hidden={tab !== 'menus'} data-testid="cms-as-view-menus"><MenusTab {...props} /></section>
+        <section className={cx('as-view')} hidden={tab !== 'pages'} data-testid="cms-as-view-pages"><PagesTab {...props} onTry={tryPage} /></section>
+        <section className={cx('as-view')} hidden={tab !== 'msgs'} data-testid="cms-as-view-msgs"><MessagesTab {...props} /></section>
+        <section className={cx('as-view')} hidden={tab !== 'set'} data-testid="cms-as-view-set"><SettingsTab {...props} /></section>
+        <section className={cx('as-view')} hidden={tab !== 'sites'} data-testid="cms-as-view-sites"><WebsitesTab {...props} pick={pick} /></section>
+      </div>
     </div>
   );
 }

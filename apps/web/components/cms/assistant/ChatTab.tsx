@@ -18,7 +18,7 @@ import { send } from '../api';
 import { Btn, Chip } from '../bits';
 import { cx, fmt } from '../format';
 import { useLayer } from '../layer';
-import { byPosition, CHAT_EXTS, checkFile, FILE_MAX_MB, fill, fmtBytes, homePage, laneReads, menuWord, mimeOf, PATH, placeName } from './model';
+import { atWebsite, byPosition, CHAT_EXTS, checkFile, FILE_MAX_MB, fill, fmtBytes, homePage, laneReads, menuWord, mimeOf, PATH, placeName } from './model';
 import { AssistantPictures } from '../../studio/AssistantPictures';
 import { Hb, readBase64, type TabProps } from './parts';
 
@@ -156,7 +156,7 @@ export function ChatTab({ s, tryReq }: TabProps & { tryReq: TryRequest | null })
       ...(project === null ? {} : { projectId: project.id }),
       ...(f === null ? {} : { file: f.file }),
     };
-    const r = await send<AssistantTryReply>(`${PATH}/try`, 'POST', body);
+    const r = await send<AssistantTryReply>(atWebsite(`${PATH}/try`, s.website.id), 'POST', body);
     setBusy(false);
     if (mine !== chatNo.current) return;
     if (r.error !== null || r.value === null) { push({ kind: 'sys', text: r.error ?? 'No answer came back. Try again.' }); return; }
