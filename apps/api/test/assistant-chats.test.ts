@@ -164,7 +164,7 @@ describe('a visitor\'s chats', () => {
   });
 
   it('the page\'s own text is quoted first, marked as the page, and kept only as the reply showed it', async () => {
-    const r = await ask({ question: 'When do fittings start?', path: '/visit', chatId: null, page: { text: 'Fittings start at nine every morning. Bring your shoes.', title: 'Visit us' } });
+    const r = await ask({ question: 'When do fittings start?', path: '/visit', chatId: null, page: { text: 'Fittings start at nine every morning. Bring your shoes.\nThe car park is behind the hall. Tea is served at four.', title: 'Visit us' } });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect(r.body.kind).toBe('answer');
     expect(r.body.sources[0]).toMatchObject({ n: 1, title: 'This page: Visit us', itemId: null, from: 'page' });
@@ -180,7 +180,7 @@ describe('a visitor\'s chats', () => {
     expect(s.current?.messages[1]?.sources?.passages[0]?.text).toContain('Fittings start at nine');
     // The page's whole text is not kept: only the passage the reply showed.
     const [kept] = await owner<{ all: string }[]>`select string_agg(text || coalesce(sources::text, ''), ' ') as all from assistant_chat_messages`;
-    expect(kept?.all).not.toContain('Bring your shoes');
+    expect(kept?.all).not.toContain('car park');
     // Another page has no chat yet; another visitor sees none of it.
     expect((await state('/elsewhere')).current).toBeNull();
     expect((await state('/visit', { visitor: OTHER })).chats).toEqual([]);

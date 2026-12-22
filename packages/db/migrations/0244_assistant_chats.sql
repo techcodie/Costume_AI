@@ -483,4 +483,8 @@ BEGIN
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO costume_app', f);
   END LOOP;
 END;
-$$;
+$$;--> statement-breakpoint
+
+-- This app's own website (0242): the corner's chats are on it, and the API names it to the functions above. Its id
+-- is no secret (it names nothing a visitor can reach without the corner), so the app role may read it.
+GRANT EXECUTE ON FUNCTION app.assistant_home() TO costume_app;
