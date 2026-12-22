@@ -2,9 +2,9 @@
  * A FEW SECONDS OF SPEECH, TURNED INTO WORDS — for the chat corner's voice mode in a browser that cannot listen itself
  * (Firefox, some Safari): it records what the person says and sends it here (routes/speech.ts, POST /v1/speech/hear).
  *
- * The same speech service as transcription (config.ts: OpenAI's whisper-1, or another service named by
- * TRANSCRIBE_BASE_URL, Groq's whisper on the live site), asked once, with the clip as the browser recorded it: no
- * ffmpeg, no chunks, no segments. Whisper reads WebM, Ogg, MP4, MPEG and WAV, which is what browsers record.
+ * The same speech service as transcription (config.ts: OpenAI's whisper-1 unless TRANSCRIBE_BASE_URL names another),
+ * asked once, with the clip as the browser recorded it: no ffmpeg, no chunks, no segments. Whisper reads WebM, Ogg,
+ * MP4, MPEG and WAV, which is what browsers record.
  *
  * THE FAKE (TRANSCRIBE_PROVIDER=fake, refused under production) hears what a test tells it to: a clip whose bytes
  * begin with `FAKE-SPEECH:` is heard as the text after it; any other clip is heard as nothing. No network.

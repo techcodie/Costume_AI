@@ -35,9 +35,7 @@ const SPENT = 'a9a9a9a9-a9a9-4a9a-8a9a-a9a9a9a9a9a9';
 const KEY = 'sk-test-NOT-A-REAL-KEY-3e6b0c9d4a1f';
 const TEXT = 'Silk is hand washed in cold water.';
 
-// Every voice setting, the other service's too: one inherited from the shell would send these tests elsewhere.
-const SPEECH_ENV = ['SPEECH_PROVIDER', 'SPEECH_API_BASE', 'SPEECH_API_KEY', 'OPENAI_API_KEY', 'SPEECH_BASE_URL', 'SPEECH_MODEL', 'SPEECH_VOICE',
-  'SPEECH_FORMAT', 'SPEECH_MAX_INPUT_CHARS', 'SPEECH_PRICE_PER_MILLION_CHARS_USD'] as const;
+const SPEECH_ENV = ['SPEECH_PROVIDER', 'SPEECH_API_BASE', 'SPEECH_API_KEY', 'OPENAI_API_KEY'] as const;
 const savedEnv = Object.fromEntries(SPEECH_ENV.map((k) => [k, process.env[k]]));
 
 let app: FastifyInstance;

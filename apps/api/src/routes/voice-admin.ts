@@ -2,12 +2,12 @@
  * THE VOICE, AS THE ADMIN SEES IT — /admin ▸ Settings ▸ Feature flags, beside the natural-voice switch (the client's
  * point of 22 December: a human voice "by default, without fail", and never a silent failure).
  *
- *   GET  /v1/admin/cms/voice       → VoiceStatus (speech/status.ts): the voice members hear now — Groq's, OpenAI's or
- *                                    the browser's — and why, in plain words, with what the last request came to
+ *   GET  /v1/admin/cms/voice       → VoiceStatus (speech/status.ts): the voice members hear now — OpenAI's or the
+ *                                    browser's — and why, in plain words, with what the last request came to
  *   POST /v1/admin/cms/voice/test  {text?} → { ok: true, audio (base64), contentType, label, ms }
  *                                         | { ok: false, message }
  *        One sentence read by the voice the server is set up with, so the admin hears it before turning the switch
- *        on, and sees the plain reason when it cannot (a key, terms not accepted, a rate limit). Asked whatever the
+ *        on, and sees the plain reason when it cannot (no key, no credit left, a rate limit). Asked whatever the
  *        switch says, and noted like any other request (speech/status.ts). Its spend is recorded against the admin's
  *        own studio, kind `speech`, as every request to the voice is.
  *
@@ -56,8 +56,8 @@ export function registerVoiceAdmin(app: FastifyInstance, orgRoute: OrgRouteWrapp
     }
     const started = Date.now();
     const outcome = await provider.speak(text);
-    noteSpeech(provider.service, provider.model, outcome);
-    if (outcome.kind !== 'spoken') return { ok: false, message: plainProblem(provider.service, provider.model, outcome).message };
+    noteSpeech(provider.service, outcome);
+    if (outcome.kind !== 'spoken') return { ok: false, message: plainProblem(provider.service, outcome).message };
     const { spoken } = outcome;
     await recordUsage({ kind: 'speech', inputTokens: spoken.usage.inputTokens, outputTokens: spoken.usage.outputTokens, costUsd: spoken.costUsd });
     return {

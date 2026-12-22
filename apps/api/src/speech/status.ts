@@ -1,7 +1,7 @@
 /**
  * WHICH VOICE READS ANSWERS ALOUD, AND WHY — for the admin (/admin ▸ Settings ▸ Feature flags, routes/voice-admin.ts).
  *
- * The client's point of 22 December: a natural voice "by default, without fail". When the server's voice cannot be
+ * The client's point of 22 December: a natural voice "by default, without fail". When OpenAI's voice cannot be
  * used, every page reads with the browser's own voice and says so in one line (apps/web/lib/voice.ts fallbackLine);
  * the admin must see the plain reason, never a silent failure. A studio is told a fixed sentence (routes/speech.ts),
  * because the service's own words are about the PLATFORM's account; the admin is the platform, so is told them.
@@ -35,16 +35,16 @@ export function speechHealth(): Health {
 }
 
 /** The admin's sentence for a failure, naming the service. The service's own words follow, masked, for anything else. */
-export function plainProblem(service: string, model: string, outcome: Exclude<SpeakOutcome, { kind: 'spoken' }>): SpeechTry {
+export function plainProblem(service: string, outcome: Exclude<SpeakOutcome, { kind: 'spoken' }>): SpeechTry {
   const at = new Date().toISOString();
   if (outcome.kind === 'unavailable') {
     return { at, status: 401, code: null, problem: 'key', message: `${service} refused the key: check SPEECH_API_KEY on the server. ${outcome.reason}` };
   }
   switch (outcome.problem) {
-    case 'terms':
+    case 'credit':
       return {
-        at, status: outcome.status, code: outcome.code, problem: 'terms',
-        message: `The ${service} voice needs its terms accepted in the ${service} console: the account's owner opens the model ${model} there and accepts its terms. Until then answers are read in the browser's own voice.`,
+        at, status: outcome.status, code: outcome.code, problem: 'credit',
+        message: `${service} has no credit left on the platform's account (HTTP ${outcome.status ?? 429}${outcome.code === null ? '' : `, ${outcome.code}`}): add credit in ${service}'s billing settings. Until then answers are read in the browser's own voice.`,
       };
     case 'limit':
       return {
@@ -57,12 +57,12 @@ export function plainProblem(service: string, model: string, outcome: Exclude<Sp
 }
 
 /** Notes what a request to the voice came to. */
-export function noteSpeech(service: string, model: string, outcome: SpeakOutcome): void {
+export function noteSpeech(service: string, outcome: SpeakOutcome): void {
   if (outcome.kind === 'spoken') {
     health = { lastSpokenAt: new Date().toISOString(), lastProblem: null };
     return;
   }
-  health = { ...health, lastProblem: plainProblem(service, model, outcome) };
+  health = { ...health, lastProblem: plainProblem(service, outcome) };
 }
 
 export type VoiceInUse = 'server' | 'browser';
@@ -82,8 +82,6 @@ export interface VoiceStatus {
   why: string;
   lastSpokenAt: string | null;
   lastProblem: SpeechTry | null;
-  /** Declared price a million characters for another service; null when unknown or OpenAI's (priced by tokens). */
-  pricePerMillionCharsUsd: number | null;
 }
 
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
@@ -91,13 +89,8 @@ const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 /** The admin's reading: which voice members hear, and why. */
 export function voiceStatus(config: SpeechConfig, switchOn: boolean): VoiceStatus {
   const { lastSpokenAt, lastProblem } = health;
-  const named = config.provider === 'compat'
-    ? `${config.service} natural voice (${config.model}, voice ${config.voice})`
-    : config.provider === 'openai' ? `OpenAI natural voice (${config.model}, voice ${config.voice})` : 'The fake voice (tests only)';
-  const base = {
-    switchOn, provider: config.provider, service: config.service, model: config.model, voice: config.voice, lastSpokenAt, lastProblem,
-    pricePerMillionCharsUsd: config.provider === 'compat' ? config.pricePerMillionCharsUsd : null,
-  };
+  const named = config.provider === 'openai' ? `OpenAI natural voice (${config.model}, voice ${config.voice})` : 'The fake voice (tests only)';
+  const base = { switchOn, provider: config.provider, service: config.service, model: config.model, voice: config.voice, lastSpokenAt, lastProblem };
   if (config.unavailable !== null) {
     return { ...base, inUse: 'browser', label: 'Browser voice', why: `The natural voice is not set up on the server: ${config.unavailable}` };
   }

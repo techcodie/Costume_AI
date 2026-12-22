@@ -280,10 +280,10 @@ describe('the English she is set to speak', () => {
   });
 });
 
-describe('pieces for a service that takes only so much a request', () => {
+describe('pieces no longer than the server says one request reads', () => {
   const LONG_TEXT = Array.from({ length: 12 }, (_, i) => `Sentence ${i + 1} says how the silk is cut, pressed and stitched by hand in the workshop.`).join(' ');
 
-  it('never sends a piece longer than the service takes (Groq’s Orpheus: 200 characters), and loses nothing', () => {
+  it('never sends a piece longer than the server says one request takes, and loses nothing', () => {
     const pieces = serverPieces(LONG_TEXT, 200);
     expect(pieces.length).toBeGreaterThan(2);
     for (const p of pieces) expect(p.length, p).toBeLessThanOrEqual(200);
@@ -301,10 +301,10 @@ describe('pieces for a service that takes only so much a request', () => {
 });
 
 describe('whose voice it is', () => {
-  it('OpenAI is said in the words its usage policies ask for; any other service by its own name', () => {
+  it('OpenAI is said in the words its usage policies ask for; any other voice the server names by that name', () => {
     expect(voiceByLine('OpenAI')).toBe(VOICE_BY_OPENAI);
     expect(ownFileLine('OpenAI')).toBe(OWN_FILE_NOT_SENT);
-    expect(voiceByLine('Groq')).toBe('Voice by Groq: an AI-generated voice, not a person. Answers read aloud are sent to Groq to be spoken.');
-    expect(ownFileLine('Groq')).toBe('An answer that quotes your own file is never sent to Groq.');
+    expect(voiceByLine('the fake voice')).toBe('Voice by the fake voice: an AI-generated voice, not a person. Answers read aloud are sent to the fake voice to be spoken.');
+    expect(ownFileLine('the fake voice')).toBe('An answer that quotes your own file is never sent to the fake voice.');
   });
 });

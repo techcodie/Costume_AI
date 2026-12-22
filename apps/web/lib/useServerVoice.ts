@@ -1,18 +1,17 @@
 'use client';
 
 /**
- * WHOSE VOICE THE SERVER READS IN — OpenAI's, or another service's such as Groq's (apps/api/src/speech/provider.ts),
- * read once a page from GET /api/speech/voice for a signed-in member while the natural-voice switch is on. Every
- * page that reads aloud says whose voice it is from this (lib/voice.ts voiceByLine), and the Speaker cuts its pieces
- * to what that service takes in one request.
+ * WHOSE VOICE THE SERVER READS IN, as the server names it (apps/api/src/speech/provider.ts: OpenAI's, or the fake in
+ * tests), read once a page from GET /api/speech/voice for a signed-in member while the natural-voice switch is on.
+ * Every page that reads aloud says whose voice it is from this (lib/voice.ts voiceByLine), so the line never names a
+ * service the server does not use, and the Speaker cuts its pieces to what one request takes.
  *
- * Until it is read (and wherever it cannot be), the service is OpenAI's and the pieces are the Speaker's own: what
- * every page said before there was another service.
+ * Until it is read (and wherever it cannot be), the service is OpenAI's and the pieces are the Speaker's own.
  */
 import { useEffect, useState } from 'react';
 
 export interface ServerVoice {
-  /** "OpenAI", "Groq", or the service's host. */
+  /** "OpenAI", or "the fake voice" in tests. */
   service: string;
   /** The most characters one request takes; null for the Speaker's own pieces. */
   pieceChars: number | null;

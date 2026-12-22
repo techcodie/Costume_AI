@@ -76,7 +76,7 @@ export function CostumeAiHelper({ page, pageName, section, nudgeable, firstName,
   /* The natural voice (feature.aiVoice, off to start), for the signed-in person this is drawn for. */
   const features = useFeatures();
   const serverVoice = features.aiVoice === true;
-  /* Whose voice it is, OpenAI's or another service's such as Groq's, and the pieces it takes. */
+  /* Whose voice it is, as the server names it, and the pieces it takes. */
   const serverService = useServerVoice(serverVoice);
   const reader = useReadAloud(serverVoice, serverService.pieceChars);
   const { turns, ask } = useAskTurns(page, (text) => {

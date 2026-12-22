@@ -3,13 +3,13 @@
  *
  *   GET  /v1/speech/voice                 which voice a member's pages say reads aloud, and the piece length
  *   POST /v1/speech/hear                  a short clip turned into words, for a browser that cannot listen itself
- *   POST /v1/speech, at Groq               the terms refusal and the rate limit, answered so the page falls back
+ *   POST /v1/speech, at OpenAI             no credit left and the rate limit, answered so the page falls back
  *   GET  /v1/admin/cms/voice (+ /test)    the voice in use and why, and Test voice
  *   GET  /v1/human-assistant              her settings, for anyone (0243)
  *   GET/PUT /v1/admin/cms/assistant/human her tab, saved and checked
  *
  * No service is called: the fake transcriber (TRANSCRIBE_PROVIDER=fake reads a `FAKE-SPEECH:` clip), and a local
- * stand-in on port 0 for Groq's `/audio/speech`.
+ * stand-in on port 0 for OpenAI, named by SPEECH_API_BASE.
  */
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -24,8 +24,8 @@ import { FEATURE_OFF } from '../src/admin/features.js';
 import { GUEST_REFUSED } from '../src/auth/guests.js';
 import { HEAR_BAD_CLIP, HEAR_PER_MINUTE, SPEECH_LIMITED, SPEECH_NOT_SET_UP } from '../src/routes/speech.js';
 import { VOICE_TEST_LINE } from '../src/routes/voice-admin.js';
+import { SPEECH_MODEL, SPEECH_VOICE, silentMp3 } from '../src/speech/provider.js';
 import { resetSpeechHealth } from '../src/speech/status.js';
-import { isWav, silentWav } from '../src/speech/wav.js';
 import { CLIP_MAX_BYTES, FAKE_SPEECH_MARK } from '../src/transcription/clip.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import { TEST_STORAGE } from './s3-url.js';
@@ -34,11 +34,10 @@ const JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
 const HOME = 'b1b1b1b1-b1b1-4b1b-8b1b-b1b1b1b1b1b1';
 const STUDIO = 'b2b2b2b2-b2b2-4b2b-8b2b-b2b2b2b2b2b2';
 const BUSY = 'b3b3b3b3-b3b3-4b3b-8b3b-b3b3b3b3b3b3';
-const KEY = 'gsk_test-NOT-A-REAL-KEY-2b8f6a1c';
-const MODEL = 'canopylabs/orpheus-v1-english';
+const KEY = 'sk-test-NOT-A-REAL-KEY-2b8f6a1c';
+const SAID = 'Silk is hand washed in cold water.';
 
-const ENV = ['SPEECH_PROVIDER', 'SPEECH_API_BASE', 'SPEECH_API_KEY', 'OPENAI_API_KEY', 'SPEECH_BASE_URL', 'SPEECH_MODEL', 'SPEECH_VOICE',
-  'SPEECH_FORMAT', 'SPEECH_MAX_INPUT_CHARS', 'SPEECH_PRICE_PER_MILLION_CHARS_USD', 'TRANSCRIBE_PROVIDER', 'TRANSCRIBE_BASE_URL',
+const ENV = ['SPEECH_PROVIDER', 'SPEECH_API_BASE', 'SPEECH_API_KEY', 'OPENAI_API_KEY', 'TRANSCRIBE_PROVIDER', 'TRANSCRIBE_BASE_URL',
   'TRANSCRIBE_API_KEY', 'TRANSCRIBE_MODEL'] as const;
 const savedEnv = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
 const useEnv = (over: Partial<Record<(typeof ENV)[number], string>>): void => {
@@ -49,7 +48,9 @@ const useEnv = (over: Partial<Record<(typeof ENV)[number], string>>): void => {
 let app: FastifyInstance;
 let owner: postgres.Sql;
 let standIn: Server | undefined;
-let groqBase = '';
+let standInBase = '';
+/** Requests that reached the stand-in: what "nothing is sent" is counted by. */
+let standInHits = 0;
 const standInAnswers: { status: number; body: Uint8Array | string; type: string; headers?: Record<string, string> }[] = [];
 const ids = { boss: '', analyst: '', member: '', guest: '', busy: '' };
 type Who = keyof typeof ids;
@@ -68,7 +69,20 @@ const speechRows = async (org: string): Promise<number> => {
 const setSwitch = async (key: string, on: boolean): Promise<void> => {
   await owner`update platform_settings set value = to_jsonb(${on}::boolean) where key = ${`feature.${key}`}`;
 };
-const groqEnv = { SPEECH_BASE_URL: '', SPEECH_MODEL: MODEL, SPEECH_VOICE: 'hannah', SPEECH_API_KEY: KEY, TRANSCRIBE_PROVIDER: 'fake' };
+const openaiEnv = { SPEECH_PROVIDER: 'openai', SPEECH_API_BASE: '', SPEECH_API_KEY: KEY, TRANSCRIBE_PROVIDER: 'fake' };
+/** OpenAI's answer when it reads: the audio, its transcript, and the tokens it is priced by. */
+const readAloud = (transcript: string): { status: number; type: string; body: string } => ({
+  status: 200, type: 'application/json',
+  body: JSON.stringify({
+    choices: [{ message: { audio: { data: Buffer.from(silentMp3(8)).toString('base64'), transcript } } }],
+    usage: { prompt_tokens: 90, completion_tokens: 140, prompt_tokens_details: { audio_tokens: 0 }, completion_tokens_details: { text_tokens: 20, audio_tokens: 120 } },
+  }),
+});
+/** OpenAI's answer when the account has no credit left, under either code it has been seen to use. */
+const noCredit = (code: string): { status: number; type: string; body: string } => ({
+  status: 429, type: 'application/json',
+  body: JSON.stringify({ error: { message: 'You exceeded your current quota, please check your plan and billing details.', type: 'insufficient_quota', code } }),
+});
 
 beforeAll(async () => {
   await resetSchema(OWNER_URL);
@@ -85,6 +99,7 @@ beforeAll(async () => {
     (${HOME}, ${ids.boss}::uuid, 'owner'), (${HOME}, ${ids.analyst}::uuid, 'designer'),
     (${STUDIO}, ${ids.member}::uuid, 'designer'), (${STUDIO}, ${ids.guest}::uuid, 'guest'), (${BUSY}, ${ids.busy}::uuid, 'owner')`;
   standIn = createServer((req, res) => {
+    standInHits += 1;
     req.resume();
     req.on('end', () => {
       const a = standInAnswers.shift() ?? { status: 500, type: 'application/json', body: JSON.stringify({ error: { message: 'no answer queued' } }) };
@@ -94,8 +109,8 @@ beforeAll(async () => {
   });
   const listening = standIn;
   await new Promise<void>((resolve) => listening.listen(0, '127.0.0.1', resolve));
-  groqBase = `http://127.0.0.1:${(listening.address() as AddressInfo).port}/openai/v1`;
-  groqEnv.SPEECH_BASE_URL = groqBase;
+  standInBase = `http://127.0.0.1:${(listening.address() as AddressInfo).port}`;
+  openaiEnv.SPEECH_API_BASE = standInBase;
   useEnv({ SPEECH_PROVIDER: 'fake', TRANSCRIBE_PROVIDER: 'fake' });
   app = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 2, storage: TEST_STORAGE, throttle: { trustedProxyHops: 0 } });
   await app.ready();
@@ -114,17 +129,18 @@ afterAll(async () => {
 beforeEach(() => { standInAnswers.length = 0; resetSpeechHealth(); });
 
 describe('GET /v1/speech/voice', () => {
-  it('says which voice a member\'s pages name, and the piece to send: Groq\'s 200 characters, OpenAI\'s 1,000', async () => {
-    useEnv(groqEnv);
-    const groq = await call('member', 'GET', '/v1/speech/voice');
-    expect(groq.statusCode, groq.body).toBe(200);
-    expect(groq.json()).toEqual({ on: false, provider: 'compat', service: `127.0.0.1:${new URL(groqBase).port}`, pieceChars: 200 });
+  it('says which voice a member\'s pages name, whether the switch is on, and the longest piece to send', async () => {
+    useEnv({ SPEECH_PROVIDER: 'fake', TRANSCRIBE_PROVIDER: 'fake' });
+    const fake = await call('member', 'GET', '/v1/speech/voice');
+    expect(fake.statusCode, fake.body).toBe(200);
+    expect(fake.json()).toEqual({ on: false, provider: 'fake', service: 'the fake voice', pieceChars: 1000 });
     useEnv({ OPENAI_API_KEY: 'sk-test-NOT-REAL' });
     await setSwitch('aiVoice', true);
     try {
       expect((await call('member', 'GET', '/v1/speech/voice')).json()).toEqual({ on: true, provider: 'openai', service: 'OpenAI', pieceChars: 1000 });
     } finally {
       await setSwitch('aiVoice', false);
+      useEnv({ SPEECH_PROVIDER: 'fake', TRANSCRIBE_PROVIDER: 'fake' });
     }
   });
 
@@ -186,51 +202,46 @@ describe('POST /v1/speech/hear — a clip, turned into words', () => {
   });
 });
 
-describe('POST /v1/speech at Groq: never a silent failure', () => {
+describe('POST /v1/speech at OpenAI: never a silent failure', () => {
   beforeAll(async () => { await setSwitch('aiVoice', true); });
   afterAll(async () => { await setSwitch('aiVoice', false); useEnv({ SPEECH_PROVIDER: 'fake', TRANSCRIBE_PROVIDER: 'fake' }); });
 
-  it('the terms not accepted: 503 "not set up" for the page, which reads in the browser\'s voice; the plain reason for the admin', async () => {
-    useEnv(groqEnv);
-    standInAnswers.push({
-      status: 400, type: 'application/json',
-      body: JSON.stringify({ error: { message: `The model \`${MODEL}\` requires terms acceptance.`, type: 'invalid_request_error', code: 'model_terms_required' } }),
+  for (const code of ['insufficient_quota', 'credit_balance_exhausted']) {
+    it(`no credit left (${code}): 503 "not set up" for the page, which reads in the browser's voice; the plain reason for the admin`, async () => {
+      useEnv(openaiEnv);
+      standInAnswers.push(noCredit(code));
+      const r = await call('member', 'POST', '/v1/speech', { text: SAID });
+      expect([r.statusCode, r.json()]).toEqual([503, { error: 'speech_unavailable', message: SPEECH_NOT_SET_UP }]);
+      const status = await call('boss', 'GET', '/v1/admin/cms/voice');
+      expect(status.statusCode, status.body).toBe(200);
+      const s = status.json() as { why: string };
+      expect(s).toMatchObject({ switchOn: true, provider: 'openai', inUse: 'browser', label: 'Browser voice, for now', lastProblem: { status: 429, code, problem: 'credit' } });
+      expect(s.why).toBe(`OpenAI has no credit left on the platform's account (HTTP 429, ${code}): add credit in OpenAI's billing settings. Until then answers are read in the browser's own voice.`);
+      expect(status.body).not.toContain(KEY.slice(-4));
     });
-    const r = await call('member', 'POST', '/v1/speech', { text: 'Silk is hand washed in cold water.' });
-    expect([r.statusCode, r.json()]).toEqual([503, { error: 'speech_unavailable', message: SPEECH_NOT_SET_UP }]);
-    const status = await call('boss', 'GET', '/v1/admin/cms/voice');
-    expect(status.statusCode, status.body).toBe(200);
-    const s = status.json() as { inUse: string; label: string; why: string; lastProblem: { code: string; status: number } };
-    expect(s).toMatchObject({ switchOn: true, provider: 'compat', inUse: 'browser', label: 'Browser voice, for now', lastProblem: { status: 400, code: 'model_terms_required', problem: 'terms' } });
-    expect(s.why).toMatch(/needs its terms accepted in the .* console: the account's owner opens the model canopylabs\/orpheus-v1-english there and accepts its terms\./);
-    expect(status.body).not.toContain(KEY);
-  });
+  }
 
-  it('Groq\'s rate limit: 429 with when to try again, so the page says the voice reached its limit and the browser reads', async () => {
-    useEnv(groqEnv);
-    standInAnswers.push({ status: 429, type: 'application/json', headers: { 'retry-after': '12' }, body: JSON.stringify({ error: { message: 'Rate limit reached', code: 'rate_limit_exceeded' } }) });
-    const r = await call('member', 'POST', '/v1/speech', { text: 'Silk is hand washed in cold water.' });
+  it('OpenAI\'s rate limit: 429 with when to try again, so the page says the voice reached its limit and the browser reads', async () => {
+    useEnv(openaiEnv);
+    standInAnswers.push({ status: 429, type: 'application/json', headers: { 'retry-after': '12' }, body: JSON.stringify({ error: { message: 'Rate limit reached for requests', code: 'rate_limit_exceeded' } }) });
+    const r = await call('member', 'POST', '/v1/speech', { text: SAID });
     expect(r.statusCode, r.body).toBe(429);
     expect(r.json()).toEqual({ error: 'speech_limited', message: SPEECH_LIMITED, retryAfterSeconds: 12 });
     expect(r.headers['retry-after']).toBe('12');
+    const s = (await call('boss', 'GET', '/v1/admin/cms/voice')).json() as { why: string };
+    expect(s).toMatchObject({ inUse: 'browser', label: 'Browser voice, for now', lastProblem: { status: 429, code: 'rate_limit_exceeded', problem: 'limit' } });
+    expect(s.why).toMatch(/^OpenAI refused for its rate limit \(HTTP 429\); it said to try again in 12 seconds\./);
   });
 
-  it('when Groq reads, the page gets one WAV, and its spend is a row — free on the free plan, recorded all the same', async () => {
-    useEnv({ ...groqEnv, SPEECH_PRICE_PER_MILLION_CHARS_USD: '0' });
-    standInAnswers.push({ status: 200, type: 'audio/wav', body: silentWav(200) });
-    const said = 'Silk is hand washed in cold water.';
-    // Counted by what the row says, not by which row is newest: free (0, never NULL) and its characters.
-    const free = async (): Promise<number> => {
-      const [row] = await owner<{ n: number }[]>`
-        select count(*)::int as n from usage_events where org_id = ${STUDIO} and kind = 'speech' and cost_usd = 0 and tokens_in = ${said.length}`;
-      return row?.n ?? -1;
-    };
-    const before = await free();
-    const r = await call('member', 'POST', '/v1/speech', { text: said });
+  it('once OpenAI reads again, the admin reads that members hear it, by name', async () => {
+    useEnv(openaiEnv);
+    standInAnswers.push(noCredit('insufficient_quota'), readAloud(SAID));
+    expect((await call('member', 'POST', '/v1/speech', { text: SAID })).statusCode).toBe(503);
+    const r = await call('member', 'POST', '/v1/speech', { text: SAID });
     expect(r.statusCode, r.body).toBe(200);
-    expect(r.headers['content-type']).toBe('audio/wav');
-    expect(isWav(new Uint8Array(r.rawPayload))).toBe(true);
-    expect(await free()).toBe(before + 1);
+    expect(r.headers['content-type']).toBe('audio/mpeg');
+    const s = (await call('boss', 'GET', '/v1/admin/cms/voice')).json() as Record<string, unknown>;
+    expect(s).toMatchObject({ inUse: 'server', label: `OpenAI natural voice (${SPEECH_MODEL}, voice ${SPEECH_VOICE})`, lastProblem: null });
   });
 });
 
@@ -238,33 +249,33 @@ describe('the admin: the voice in use, and Test voice', () => {
   afterAll(() => { useEnv({ SPEECH_PROVIDER: 'fake', TRANSCRIBE_PROVIDER: 'fake' }); });
 
   it('says the switch is off and which voice is set up, and Test voice reads the test line in it', async () => {
-    useEnv(groqEnv);
+    useEnv(openaiEnv);
     const s = (await call('boss', 'GET', '/v1/admin/cms/voice')).json() as Record<string, unknown>;
-    expect(s).toMatchObject({ switchOn: false, provider: 'compat', model: MODEL, voice: 'hannah', inUse: 'browser', label: 'Browser voice' });
+    expect(s).toMatchObject({ switchOn: false, provider: 'openai', service: 'OpenAI', model: SPEECH_MODEL, voice: SPEECH_VOICE, inUse: 'browser', label: 'Browser voice' });
     expect(String(s['why'])).toMatch(/^The natural-voice switch is off/);
-    standInAnswers.push({ status: 200, type: 'audio/wav', body: silentWav(300) });
+    standInAnswers.push(readAloud(VOICE_TEST_LINE));
     const t = await call('boss', 'POST', '/v1/admin/cms/voice/test', {});
     expect(t.statusCode, t.body).toBe(200);
     const body = t.json() as { ok: boolean; audio: string; contentType: string; label: string };
-    expect(body).toMatchObject({ ok: true, contentType: 'audio/wav' });
-    expect(isWav(new Uint8Array(Buffer.from(body.audio, 'base64')))).toBe(true);
+    expect(body).toMatchObject({ ok: true, contentType: 'audio/mpeg' });
+    expect(Buffer.from(body.audio, 'base64').equals(Buffer.from(silentMp3(8)))).toBe(true);
     expect(VOICE_TEST_LINE.length).toBeLessThanOrEqual(300);
   });
 
-  it('Test voice says the plain reason when it cannot: the terms, or no key at all', async () => {
-    useEnv(groqEnv);
-    standInAnswers.push({ status: 400, type: 'application/json', body: JSON.stringify({ error: { message: 'requires terms acceptance', code: 'model_terms_required' } }) });
+  it('Test voice says the plain reason when it cannot: no credit left, or no key at all', async () => {
+    useEnv(openaiEnv);
+    standInAnswers.push(noCredit('insufficient_quota'));
     const t = (await call('boss', 'POST', '/v1/admin/cms/voice/test', { text: 'Hello there.' })).json() as { ok: boolean; message: string };
     expect(t.ok).toBe(false);
-    expect(t.message).toMatch(/needs its terms accepted/);
-    useEnv({ ...groqEnv, SPEECH_API_KEY: '' });
+    expect(t.message).toMatch(/^OpenAI has no credit left on the platform's account/);
+    useEnv({ ...openaiEnv, SPEECH_API_KEY: '' });
     const none = (await call('boss', 'POST', '/v1/admin/cms/voice/test', {})).json() as { ok: boolean; message: string };
-    expect(none.ok).toBe(false);
-    expect(none.message).toMatch(/^The natural voice is not set up on the server: SPEECH_BASE_URL points at 127\.0\.0\.1:\d+, so SPEECH_API_KEY must be set too \(the OpenAI key is never sent to another service\)\.$/);
+    expect(none).toEqual({ ok: false, message: 'The natural voice is not set up on the server: No speech key is set: set SPEECH_API_KEY (or OPENAI_API_KEY).' });
   });
 
   it('needs the CMS\'s Settings permission: a member and an analyst are refused, and nothing is sent', async () => {
-    useEnv(groqEnv);
+    useEnv(openaiEnv);
+    const hits = standInHits;
     for (const who of ['member', 'analyst'] as const) {
       for (const [method, url] of [['GET', '/v1/admin/cms/voice'], ['POST', '/v1/admin/cms/voice/test']] as const) {
         const r = await call(who, method, url, method === 'POST' ? {} : undefined);
@@ -272,7 +283,7 @@ describe('the admin: the voice in use, and Test voice', () => {
         expect(r.statusCode).toBeLessThan(500);
       }
     }
-    expect(standInAnswers.length).toBe(0);
+    expect(standInHits).toBe(hits);
   });
 });
 

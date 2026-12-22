@@ -265,8 +265,8 @@ export const SERVER_PIECE = 900;
 /** The text cut for the server's voice: a short first piece, then pieces up to SERVER_PIECE. Joined, they are the text. */
 export function serverPieces(text: string, cap: number | null = null): string[] {
   const flat = text.replace(/\s+/g, ' ').trim();
-  // A service that reads only so much a request (Groq's Orpheus: 200 characters, GET /api/speech/voice): every piece
-  // fits one of its requests, so the voice starts after one, and each next piece is asked for while one plays.
+  // The server says how much one request reads (GET /api/speech/voice): every piece fits one request, so the voice
+  // starts after one, and each next piece is asked for while one plays.
   const most = (n: number): number => (cap === null ? n : Math.max(40, Math.min(n, cap)));
   const [first] = speechChunks(flat, most(SERVER_FIRST_PIECE));
   if (first === undefined) return [];
@@ -292,7 +292,7 @@ export const VOICE_BY_OPENAI = 'Voice by OpenAI: an AI-generated voice, not a pe
 export const OWN_FILE_NOT_SENT = 'An answer that quotes your own file is never sent to OpenAI.';
 
 /**
- * The same, for whichever service the server's voice is (GET /api/speech/voice names it: OpenAI, or Groq). OpenAI's
+ * The same, for whichever voice the server names (GET /api/speech/voice: OpenAI, or the fake in tests). OpenAI's
  * words are the ones above, letter for letter.
  */
 export function voiceByLine(service: string): string {

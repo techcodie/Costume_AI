@@ -16,13 +16,13 @@
  * every other paid call — including one whose audio is then refused because it did not read the text as written
  * (speech/provider.ts `faithful`): the money left either way. Nothing is kept: not the text, not the audio.
  *
- * WHICH SERVICE (22 December): OpenAI's voice, or another speech service named by SPEECH_BASE_URL — Groq's Orpheus,
- * free on Groq's free plan (speech/provider.ts). Whatever the service answered is noted for the admin
- * (speech/status.ts): a studio is told the fixed sentences below, the admin the plain reason. A rate limit at the
- * service is answered 429, so the page says the natural voice "has reached its limit for now" and the browser reads.
+ * NEVER A SILENT FAILURE (22 December): whatever OpenAI answered is noted for the admin (speech/status.ts): a studio
+ * is told the fixed sentences below, the admin the plain reason. No credit left on the account is a setting of the
+ * platform's, like a missing key: 503 "not set up". A rate limit at the service is answered 429, so the page says the
+ * natural voice "has reached its limit for now". Either way the browser's own voice reads, and the page says so.
  *
  *   GET  /v1/speech/voice → { on, provider, service, pieceChars }
- *        Which voice a signed-in member's pages say reads aloud ("Voice by Groq…"), and how long a piece to send.
+ *        Which voice a signed-in member's pages say reads aloud ("Voice by OpenAI…"), and how long a piece to send.
  *        Not behind the switch: it reports the switch.
  *   POST /v1/speech/hear {audio, type, lang?} → { text }
  *        A short clip of the person speaking, turned into words, for a browser that cannot listen itself (Firefox,
@@ -141,7 +141,7 @@ export function registerSpeech(app: FastifyInstance, orgRoute: OrgRouteWrapper):
     }
 
     const outcome = await provider.speak(text);
-    noteSpeech(provider.service, provider.model, outcome);
+    noteSpeech(provider.service, outcome);
     if (outcome.kind === 'unavailable') {
       logNoSpeech(request.log, null, outcome.reason);
       return reply.code(503).send({ error: 'speech_unavailable', message: SPEECH_NOT_SET_UP });
@@ -153,17 +153,17 @@ export function registerSpeech(app: FastifyInstance, orgRoute: OrgRouteWrapper):
         const wait = outcome.retryAfterSeconds ?? 60;
         return reply.code(429).header('retry-after', String(wait)).send({ error: 'speech_limited', message: SPEECH_LIMITED, retryAfterSeconds: wait });
       }
-      // Terms not accepted: a setting of the platform's account, like a missing key. The admin page says which.
-      if (outcome.problem === 'terms') return reply.code(503).send({ error: 'speech_unavailable', message: SPEECH_NOT_SET_UP });
+      // No credit left: a setting of the platform's account, like a missing key. The admin page says which.
+      if (outcome.problem === 'credit') return reply.code(503).send({ error: 'speech_unavailable', message: SPEECH_NOT_SET_UP });
       return reply.code(502).send({ error: 'speech_failed', message: SPEECH_FAILED });
     }
     const { spoken } = outcome;
     // The money left when the audio arrived: recorded now, on its own connection, before anything can refuse it.
     await recordUsage({ kind: 'speech', inputTokens: spoken.usage.inputTokens, outputTokens: spoken.usage.outputTokens, costUsd: spoken.costUsd });
 
-    // A model that speaks may answer instead of reading: checked. A speech engine reads, and has no transcript.
-    const check = spoken.transcript === null ? null : faithful(text, spoken.transcript);
-    if (check !== null && !check.ok) {
+    // A model that speaks may answer instead of reading: checked.
+    const check = faithful(text, spoken.transcript);
+    if (!check.ok) {
       request.log.warn({ speechSaid: check.said, speechAdded: check.added, speechBefore: check.before, speechAfter: check.after }, 'the speech service did not read the text as written');
       return reply.code(502).send({ error: 'speech_unfaithful', message: SPEECH_UNFAITHFUL });
     }
