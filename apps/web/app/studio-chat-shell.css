@@ -100,6 +100,13 @@
 .sv-shell[data-size='corner'] .sv-ha-av { width: 36px; height: 36px; }
 .sv-shell[data-size='corner'] .sv-ha-av svg { width: 22px; height: 22px; }
 .sv-shell[data-size='corner'] .sv-ha-chips button { padding: 4px 9px; font-size: 11px; }
+/* The lanes row keeps its height: in a short corner (Meera's panel or the voice-or-text card open) a shrinking row
+   drew its second line over the conversation. In the corner it is one line that scrolls sideways, so the
+   conversation keeps the room. */
+.sv-shell .sv-asst-lanes { flex: none; }
+.sv-shell[data-size='corner'] .sv-asst-lanes { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.sv-shell[data-size='corner'] .sv-asst-lanes::-webkit-scrollbar { display: none; }
+.sv-shell[data-size='corner'] .sv-asst-lanes button { flex: none; }
 .sv-shell[data-size='side'] .sv-ha, .sv-shell[data-size='full'] .sv-ha { max-height: 42%; }
 .sv-shell[data-size='side'] .sv-cw-body, .sv-shell[data-size='full'] .sv-cw-body { min-height: 260px; }
 
