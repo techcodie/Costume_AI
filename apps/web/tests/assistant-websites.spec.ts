@@ -19,7 +19,7 @@ import type { AddressInfo } from 'node:net';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
 import type { AssistantAdminState, AssistantItem, AssistantNoteInput, AssistantReply, AssistantSiteReply } from '../lib/assistant-contract';
-import { addNote, adminState, assistantAdmin, restore, uniqueWord } from './assistant-corner-helpers';
+import { addNote, adminState, assistantAdmin, restore, setWriting, uniqueWord } from './assistant-corner-helpers';
 import { WEB_ORIGIN } from './ports';
 
 const STATE = '/api/admin/cms/assistant';
@@ -127,6 +127,8 @@ test('a second website, embedded on another origin, answers from its own library
     expect(JSON.stringify(fresh), 'the admin state carries the key').not.toContain(secret);
     siteId = fresh.website.publicId;
     expect(siteId).toMatch(/^site_[0-9a-f]{32}$/);
+    // This spec checks the quoted answers; a website writes with AI by default since 0245 (assistant-answers.spec.ts).
+    await setWriting(admin, false, websiteId);
     const embedLine = `<script src="${WEB_ORIGIN}/embed.js" data-site="${siteId}" async></script>`;
     await expect(page.getByTestId('cms-as-site-embed')).toHaveText(embedLine);
     hosted.setLine(embedLine);
