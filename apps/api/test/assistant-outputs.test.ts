@@ -128,10 +128,10 @@ describe('with "Write answers with AI" on', () => {
     expect(forged.statusCode).toBe(400);
   });
 
-  it('counts each written answer against the website\'s month', async () => {
+  it('counts no fake answer against the website\'s month', async () => {
     const o = await outputs();
-    // The fake provider bills nothing and reads no tokens: the count is of calls that cost something.
-    expect(o.month.spentUsd).toBe(0);
+    // Every answer above was the fake's, which bills nothing and is never a receipt.
+    expect(o.month).toMatchObject({ spentUsd: 0, calls: 0, unpriced: 0 });
   });
 });
 

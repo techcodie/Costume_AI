@@ -215,7 +215,8 @@ export async function composeReply(input: ComposeInput, deps: ComposeDeps): Prom
     return extractive(input, deps, 'the AI service failed', error);
   }
   const { call } = outcome;
-  if (call.inputTokens + call.outputTokens > 0) {
+  // A fake answer is never a receipt: the fake bills nothing and is not counted as an answer the month paid for.
+  if (call.provider !== 'fake' && call.inputTokens + call.outputTokens > 0) {
     try {
       await deps.spent(outputs.websiteId, call.costUsd);
     } catch (error) {

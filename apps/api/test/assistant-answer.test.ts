@@ -47,7 +47,7 @@ function input(over: Partial<ComposeInput> = {}, outputs: Partial<SiteOutputs> =
   };
 }
 
-const CALL: StructuredCallResult = { json: null, inputTokens: 900, outputTokens: 120, costUsd: 0.0021, model: 'stand-in', provider: 'fake' };
+const CALL: StructuredCallResult = { json: null, inputTokens: 900, outputTokens: 120, costUsd: 0.0021, model: 'stand-in', provider: 'compat' };
 
 /** A writer that answers with the given value, and records what it was sent. */
 function writer(value: ResearchAnswer | 'refused' | Error, call: StructuredCallResult = CALL): { write: Writer; sent: Parameters<Writer>[] } {
@@ -120,6 +120,13 @@ describe('composeReply: falls back to the exact passages, never to a blank', () 
     expect(r.writtenBy).toBe('extract');
     expect(d.why).toEqual(['the answer was refused']);
     expect(d.spent).toEqual([['w-1', 0.0021]]);
+  });
+
+  it('a fake answer is never counted against the month', async () => {
+    const d = deps(writer({ paragraphs: [{ text: 'Returned on inspection.', sources: ['S1'] }], unanswerable: false }, { ...CALL, provider: 'fake', costUsd: 0 }).write);
+    const r = await composeReply(input(), d.deps);
+    expect(r.writtenBy).toBe('ai');
+    expect(d.spent).toEqual([]);
   });
 
   it('with nothing found: the not-found line without a call', async () => {
