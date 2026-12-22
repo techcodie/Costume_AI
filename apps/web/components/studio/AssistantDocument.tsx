@@ -191,7 +191,11 @@ function Sheet({ doc, onClose, onPrinting }: { doc: ChatDocument; onClose: () =>
 }
 
 /** The top bar's button, and the sheet it opens. */
-export function SaveChat({ entries, bot, pageName, path }: { entries: readonly ChatEntry[]; bot: string; pageName: string; path: string }): React.ReactElement {
+export function SaveChat({ entries, bot, pageName, path, openSignal = 0 }: {
+  entries: readonly ChatEntry[]; bot: string; pageName: string; path: string;
+  /** Moves when the human assistant is asked to "put it in a PDF": the sheet opens, as the button would. */
+  openSignal?: number;
+}): React.ReactElement {
   /* When the copy on the sheet was saved; null while it is closed. The sheet follows the chat while open, so an
      answer that arrives meanwhile is on it — and the time moves with it, so it is never older than what it dates. */
   const [savedAt, setSavedAt] = useState<Date | null>(null);
@@ -205,6 +209,13 @@ export function SaveChat({ entries, bot, pageName, path }: { entries: readonly C
   useEffect(() => {
     setSavedAt(null);
   }, [path]);
+  /* Asked for by voice: opened as the button opens it, and only once there is a conversation to put on it. */
+  const anyRef = useRef(any);
+  anyRef.current = any;
+  useEffect(() => {
+    // The signal alone opens it: a later answer is not a new request.
+    if (openSignal > 0 && anyRef.current) setSavedAt(new Date());
+  }, [openSignal]);
   /* As it is printed: drawn at once, before the browser takes its copy for the printer. */
   const printing = useCallback((): void => { flushSync(() => setSavedAt(new Date())); }, []);
   const doc = savedAt === null ? null : documentOf(entries, { bot, pageName, path, origin: window.location.origin, at: savedAt });

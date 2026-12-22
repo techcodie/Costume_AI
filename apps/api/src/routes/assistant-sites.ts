@@ -7,7 +7,8 @@
  *
  * The public API every website uses, with no session (routes/auth.ts isPublicAuthPath):
  *
- *   GET  /v1/sites/:siteId/settings?path=   the corner's config for that page, from the latest published version
+ *   GET  /v1/sites/:siteId/settings?path=   the corner's config for that page, from the latest published version, and
+ *                                           the website's human assistant as she is now (0243, `human`)
  *   POST /v1/sites/:siteId/messages         one question, answered as the in-app chat answers, from that website's library
  *   GET  /v1/sites/:siteId/frame            the origins allowed to show /embed/<siteId> (the web's middleware reads it)
  *
@@ -43,6 +44,7 @@ import { notePictures, replyMedia } from './assistant-media.js';
 import { answer, call, callJson, idOf, NO_WEBSITE, obj, readAsk, type Snapshot } from './assistant.js';
 import type { AssistantChats } from './assistant-chats.js';
 import { isReply } from './cms.js';
+import { humanAssistantOf } from './human-assistant.js';
 
 /** Every website's questions together, a minute: the bound that holds whatever else does not. */
 const SITE_CHAT_PER_MINUTE = 240;
@@ -295,6 +297,10 @@ export function registerAssistantSites(app: FastifyInstance, orgRoute: OrgRouteW
       // "Talk to our team" and "Book a demo" open the WEBSITE's contact page, not this app's.
       contactHref: onWebsite(s.address, config.contactHref),
       site: { id: a.site.website.publicId, name: a.site.website.name, address: s.address, version: s.version },
+      // Her voice and lines are the website's own, and live: no version freezes them (0243).
+      human: await humanAssistantOf(sql, a.site.website.id),
+      // The menus she may open when asked: this version's, on the website's own address, never this app's pages.
+      menus: s.menus.map((m) => ({ path: m.path, href: onWebsite(s.address, m.href) })),
     };
     return withCors(reply, a.cors).header('cache-control', 'no-store').send(out);
   });

@@ -4,6 +4,7 @@
  * SIR'S ASSISTANT, THE ADMIN SIDE (design/uploads/assistant-v1-19-dec.html, 19 December 2026): /admin ▸ Site ▸
  * Assistant. His six tabs, in his order and his words: Chatbot, Add data, Menus and links, Page openings, Bot
  * messages, Settings. Everything is read from and written to /v1/admin/cms/assistant (lib/assistant-contract.ts).
+ * From his assistant v2 (22 December), an eighth: Human assistant, her voice and lines (0243, HumanAssistantTab.tsx).
  *
  * ONE ASSISTANT, MANY WEBSITES (0242). A seventh tab, Websites, adds the other websites the same chatbot serves,
  * publishes each, and gives its embed line. The website picked above the tabs is the one every tab reads and writes
@@ -38,6 +39,7 @@ import { cx } from '../format';
 import { useLayer } from '../layer';
 import { AddDataTab } from './AddDataTab';
 import { ChatTab, type TryRequest } from './ChatTab';
+import { HumanAssistantTab } from './HumanAssistantTab';
 import { MenusTab } from './MenusTab';
 import { MessagesTab } from './MessagesTab';
 import { atWebsite, PATH } from './model';
@@ -54,6 +56,8 @@ const TABS = [
   { k: 'msgs', l: 'Bot messages' },
   { k: 'set', l: 'Settings' },
   { k: 'sites', l: 'Websites' },
+  // The client's assistant v2, tab 08 (22 December): her own settings, one row per website (0243).
+  { k: 'human', l: 'Human assistant' },
 ] as const;
 type Tab = (typeof TABS)[number]['k'];
 const isTab = (k: string | undefined): k is Tab => TABS.some((t) => t.k === k);
@@ -160,6 +164,7 @@ export function Assistant({ initialTab }: { initialTab?: string }): React.ReactE
         <section className={cx('as-view')} hidden={tab !== 'msgs'} data-testid="cms-as-view-msgs"><MessagesTab {...props} /></section>
         <section className={cx('as-view')} hidden={tab !== 'set'} data-testid="cms-as-view-set"><SettingsTab {...props} /></section>
         <section className={cx('as-view')} hidden={tab !== 'sites'} data-testid="cms-as-view-sites"><WebsitesTab {...props} pick={pick} /></section>
+        <section className={cx('as-view')} hidden={tab !== 'human'} data-testid="cms-as-view-human"><HumanAssistantTab website={s.website.id} /></section>
       </div>
     </div>
   );

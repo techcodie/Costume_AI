@@ -42,6 +42,13 @@
  * (images/image-provider.ts). Read by name; the value goes only into the request's header, and any echo of it in the
  * service's words is masked to its last four characters.
  *
+ * ── WHAT WENT WRONG, NAMED (22 December) ──
+ *
+ * The client asked for a human voice "by default, without fail". When OpenAI cannot read, the browser's own voice
+ * reads instead and the page says so; the admin is told why in plain words (speech/status.ts): no credit left on the
+ * account (HTTP 429 with a quota, credit or billing code — `insufficient_quota`, or `credit_balance_exhausted` as this
+ * machine's key answered on 22 December), the rate limit (any other 429), or a refused key (401).
+ *
  * ── THE FAKE ──
  *
  * SPEECH_PROVIDER=fake, never under production: a short clip of real MP3 silence, a transcript that is the text, and
@@ -213,6 +220,14 @@ export interface Spoken {
 }
 
 /**
+ * What went wrong, as the admin needs to know it:
+ *   credit  no credit left on the account (429 with a quota, credit or billing code)
+ *   limit   the service's rate limit (any other 429)
+ *   other   anything else
+ */
+export type SpeechProblem = 'credit' | 'limit' | 'other';
+
+/**
  *   spoken       the audio, with its transcript, tokens and cost
  *   failed       anything else the service answered, with its own words, masked and cut
  *   unavailable  the key was refused (HTTP 401): a setting, not this text
@@ -221,12 +236,15 @@ export interface Spoken {
  */
 export type SpeakOutcome =
   | { kind: 'spoken'; spoken: Spoken }
-  | { kind: 'failed'; reason: string; status: number | null }
+  | { kind: 'failed'; reason: string; status: number | null; problem: SpeechProblem; code: string | null; retryAfterSeconds: number | null }
   | { kind: 'unavailable'; reason: string };
 
 export interface SpeechProvider {
   readonly name: 'openai' | 'fake';
+  /** Who speaks, for the admin and for the line every page that reads aloud shows: OpenAI, or the fake in tests. */
+  readonly service: string;
   readonly model: string;
+  readonly voice: string;
   speak(text: string): Promise<SpeakOutcome>;
 }
 
@@ -278,7 +296,7 @@ interface ChatAudioBody {
     prompt_tokens_details?: { audio_tokens?: unknown };
     completion_tokens_details?: { text_tokens?: unknown; audio_tokens?: unknown };
   };
-  error?: { message?: unknown };
+  error?: { message?: unknown; code?: unknown };
 }
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : 0);
@@ -290,7 +308,9 @@ function openAiProvider(env: NodeJS.ProcessEnv): SpeechProvider {
   const base = speechBase(env);
   return {
     name: 'openai',
+    service: 'OpenAI',
     model: SPEECH_MODEL,
+    voice: SPEECH_VOICE,
     async speak(text: string): Promise<SpeakOutcome> {
       if (text.trim() === '') throw new Error('an empty text is a caller mistake, not a silence to pay for');
       let response: Response;
@@ -310,7 +330,7 @@ function openAiProvider(env: NodeJS.ProcessEnv): SpeechProvider {
         const why = error instanceof Error && error.name === 'TimeoutError'
           ? `no answer within ${SPEECH_TIMEOUT_MS / 1000} seconds`
           : providerWords(error instanceof Error ? error.message : String(error), key);
-        return { kind: 'failed', status: null, reason: `The speech service could not be reached: ${why}.` };
+        return { kind: 'failed', status: null, reason: `The speech service could not be reached: ${why}.`, problem: 'other', code: null, retryAfterSeconds: null };
       }
       const raw = await response.text().catch(() => '');
       let body: ChatAudioBody = {};
@@ -320,14 +340,16 @@ function openAiProvider(env: NodeJS.ProcessEnv): SpeechProvider {
         return { kind: 'unavailable', reason: `The speech service refused the key (HTTP 401): check SPEECH_API_KEY, or OPENAI_API_KEY when SPEECH_API_KEY is not set. It said: ${providerWords(said, key)}` };
       }
       if (!response.ok) {
-        return { kind: 'failed', status: response.status, reason: `The speech service answered HTTP ${response.status}: ${providerWords(said, key) || 'with no reason given'}` };
+        return failedAnswer(response, said, typeof body.error?.code === 'string' ? body.error.code : null, key);
       }
       const audio = body.choices?.[0]?.message?.audio;
       if (typeof audio?.data !== 'string' || audio.data === '') {
-        return { kind: 'failed', status: response.status, reason: 'The speech service answered without audio.' };
+        return { kind: 'failed', status: response.status, reason: 'The speech service answered without audio.', problem: 'other', code: null, retryAfterSeconds: null };
       }
       const bytes = new Uint8Array(Buffer.from(audio.data, 'base64'));
-      if (!isMp3(bytes)) return { kind: 'failed', status: response.status, reason: 'The speech service answered with something that is not MP3.' };
+      if (!isMp3(bytes)) {
+        return { kind: 'failed', status: response.status, reason: 'The speech service answered with something that is not MP3.', problem: 'other', code: null, retryAfterSeconds: null };
+      }
       const usage: SpeechUsage = {
         inputTokens: count(body.usage?.prompt_tokens),
         outputTokens: count(body.usage?.completion_tokens),
@@ -360,7 +382,9 @@ export function silentMp3(frames: number): Uint8Array {
 function fakeProvider(): SpeechProvider {
   return {
     name: 'fake',
+    service: 'the fake voice',
     model: FAKE_SPEECH_MODEL,
+    voice: 'none',
     async speak(text: string): Promise<SpeakOutcome> {
       if (text.trim() === '') throw new Error('an empty text is a caller mistake, not a silence to pay for');
       // About as long as the text would take to say, at 15 characters a second, between a tenth of a second and a minute.
@@ -377,6 +401,64 @@ function fakeProvider(): SpeechProvider {
       };
     },
   };
+}
+
+/* ── what the service said, when it said no ─────────────────────────────── */
+
+/** Seconds from a Retry-After header, when it gives a number of them. */
+function retryAfter(response: Response): number | null {
+  const raw = (response.headers.get('retry-after') ?? '').trim();
+  const n = Number(raw);
+  return raw !== '' && Number.isFinite(n) && n >= 0 ? Math.ceil(n) : null;
+}
+
+/** Whether a refusal is the account having no credit left, rather than a rate limit: by its code, else its words. */
+export function isCreditRefusal(status: number, code: string | null, said: string): boolean {
+  if (code !== null && /quota|credit|billing/i.test(code)) return true;
+  return status === 429 && /\b(quota|credit|billing)\b/i.test(said);
+}
+
+/** A failed answer from the service, named: credit, limit or other, with its own words masked and cut. */
+function failedAnswer(response: Response, said: string, code: string | null, key: string): SpeakOutcome {
+  const words = providerWords(said, key) || 'with no reason given';
+  const problem: SpeechProblem = isCreditRefusal(response.status, code, said) ? 'credit' : response.status === 429 ? 'limit' : 'other';
+  return {
+    kind: 'failed', status: response.status, problem, code, retryAfterSeconds: retryAfter(response),
+    reason: `The speech service answered HTTP ${response.status}${code === null ? '' : ` (${code})`}: ${words}`,
+  };
+}
+
+/* ── the settings, for the admin ────────────────────────────────────────── */
+
+export interface SpeechConfig {
+  provider: 'openai' | 'fake';
+  /** Who speaks, by name. */
+  service: string;
+  model: string;
+  voice: string;
+  /** The most one request reads; the web app cuts a longer answer into pieces of at most this. */
+  maxInputChars: number;
+  /** Set when the settings cannot speak at all, naming the variables (never a value). */
+  unavailable: string | null;
+}
+
+/**
+ * How the voice is set up, read from the environment. Never throws: a setting that cannot speak says why in
+ * `unavailable`, by the variables' names.
+ */
+export function readSpeechConfig(env: NodeJS.ProcessEnv = process.env): SpeechConfig {
+  const openai = (unavailable: string | null): SpeechConfig => ({
+    provider: 'openai', service: 'OpenAI', model: SPEECH_MODEL, voice: SPEECH_VOICE, maxInputChars: SPEECH_MAX_CHARS, unavailable,
+  });
+  let name: 'openai' | 'fake';
+  try {
+    name = speechProviderNameFrom(env);
+  } catch (error) {
+    return openai(error instanceof Error ? error.message : String(error));
+  }
+  if (name === 'fake') return { ...openai(null), provider: 'fake', service: 'the fake voice', model: FAKE_SPEECH_MODEL, voice: 'none' };
+  const key = (env['SPEECH_API_KEY'] ?? '').trim() || (env['OPENAI_API_KEY'] ?? '').trim();
+  return openai(key === '' ? new SpeechUnavailable().message : null);
 }
 
 /** The provider SPEECH_PROVIDER names, ready to speak. Throws SpeechUnavailable naming what is missing; nothing is sent. */

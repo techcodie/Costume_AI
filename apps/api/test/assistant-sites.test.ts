@@ -270,6 +270,24 @@ describe('the public API', () => {
     expect((await visit('GET', '/v1/sites/shop/settings', { origin: SHOP })).statusCode).toBe(404);
   });
 
+  it("carries the website's own human assistant, live, and the menus she may open on its address (0243)", async () => {
+    const HER = '/v1/admin/cms/assistant/human';
+    const before = (await settings({ origin: SHOP })).json() as AssistantSiteSettings;
+    expect(before.human).toMatchObject({ name: 'Meera', lang: 'en-IN', rate: 0.9 });
+    // The version's menus, each on the website's address: never this app's pages.
+    expect(before.menus).toEqual([{ path: 'Shop › Sneakers', href: `${SHOP}/sneakers` }]);
+    // Saved for the shop, heard on the shop at once, with no new version; this app's own corner is untouched.
+    const mine = { ...before.human, name: 'Priya', lang: 'en-GB' as const, rate: 1.05 };
+    const saved = await as('PUT', `${HER}?website=${shop.id}`, mine as unknown as Record<string, unknown>);
+    expect(saved.statusCode, saved.body).toBe(200);
+    const after = (await settings({ origin: SHOP })).json() as AssistantSiteSettings;
+    expect(after.human).toEqual(mine);
+    expect(after.site.version).toBe(before.site.version);
+    expect((await app.inject({ method: 'GET', url: '/v1/human-assistant' })).json()).toMatchObject({ name: 'Meera', lang: 'en-IN' });
+    const back = await as('PUT', `${HER}?website=${shop.id}`, before.human as unknown as Record<string, unknown>);
+    expect(back.statusCode, back.body).toBe(200);
+  });
+
   it("a browser's preflight is answered for the website's origins only, and never allows the key's header", async () => {
     const ok = await visit('OPTIONS', `/v1/sites/${shop.publicId}/messages`, { origin: SHOP_DEV });
     expect(ok.statusCode, ok.body).toBe(204);

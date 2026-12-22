@@ -14,7 +14,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { BROWSER_FAILED, Speaker, type AudioLike, type FetchSpeech, type SpeechResult } from '../lib/speaker';
+import { BROWSER_FAILED, Speaker, type AudioLike, type FetchSpeech, type SpeechResult, type VoiceStyle } from '../lib/speaker';
 import { fallbackLine, serverPieces } from '../lib/voice';
 
 interface FakeVoice { name: string; lang: string; voiceURI: string; localService: boolean; default: boolean }
@@ -65,6 +65,7 @@ class FakeAudio implements AudioLike {
   onended: (() => void) | null = null;
   onerror: (() => void) | null = null;
   played: string[] = [];
+  playbackRate = 1;
   paused = 0;
   refuse = false;
   play(): Promise<void> {
@@ -304,5 +305,96 @@ describe('the voice is kept for the conversation', () => {
     t.speaker.say('रेशम को हाथ से धोएं।', { onDone: () => undefined });
     await flush();
     expect(synth.spoken.map((u) => [u.voice?.name, u.lang])).toEqual([['Microsoft Kalpana - Hindi (India)', 'hi-IN']]);
+  });
+});
+
+/* ── the human assistant's voice (components/studio/HumanAssistant.tsx: her settings, 0243) ── */
+
+describe('the human assistant\'s voice', () => {
+  const HER: VoiceStyle = { lang: 'en-IN', voiceName: '', rate: 0.9, pitch: 1.1, pauseMs: 600 };
+  function her(style: VoiceStyle, serverOn = false, pieceChars: number | null = null): ReturnType<typeof make> {
+    const notes: (string | null)[] = [];
+    const server = new FakeServer();
+    const audio = new FakeAudio();
+    const speaker = new Speaker({
+      onNote: (n) => notes.push(n), serverVoice: () => serverOn, fetchSpeech: server.fetch, makeAudio: () => audio,
+      style: () => style, pieceChars: () => pieceChars,
+    });
+    return { speaker, notes, server, audio, done: [] };
+  }
+
+  it('says a sentence at a time, at her speed and pitch, with her pause between sentences and none after the last', async () => {
+    const t = her(HER);
+    t.speaker.say('Silk is hand washed. Cotton can go in the machine. Wool is dried flat.', { onDone: () => t.done.push('done') });
+    await flush();
+    expect(synth.spoken.map((u) => [u.text, u.rate, u.pitch, u.lang])).toEqual([['Silk is hand washed.', 0.9, 1.1, 'en-IN']]);
+    synth.finish();
+    // Her pause: nothing for 600 ms, then the next sentence.
+    await vi.advanceTimersByTimeAsync(599);
+    expect(synth.spoken).toHaveLength(1);
+    // A pause longer than the watchdog's idle window is not mistaken for the end.
+    expect(t.done).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(synth.spoken.map((u) => u.text)).toEqual(['Silk is hand washed.', 'Cotton can go in the machine.']);
+    synth.finish();
+    await vi.advanceTimersByTimeAsync(600);
+    synth.finish();
+    await flush();
+    expect(synth.spoken.map((u) => u.text)).toEqual(['Silk is hand washed.', 'Cotton can go in the machine.', 'Wool is dried flat.']);
+    expect(t.done).toEqual(['done']);
+  });
+
+  it('a long pause is never read as the end: the watchdog waits through it', async () => {
+    const t = her({ ...HER, pauseMs: 3000 });
+    t.speaker.say('One. Two.', { onDone: () => t.done.push('done') });
+    await flush();
+    synth.finish();
+    // Three idle ticks of the watchdog (1.2 s) and more pass in the pause.
+    await vi.advanceTimersByTimeAsync(2900);
+    expect(t.done).toEqual([]);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(synth.spoken.map((u) => u.text)).toEqual(['One.', 'Two.']);
+  });
+
+  it('stopped in a pause, the next sentence is never said', async () => {
+    const t = her(HER);
+    t.speaker.say('One sentence. Another sentence.', { onDone: () => t.done.push('done') });
+    await flush();
+    synth.finish();
+    t.speaker.stop();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(synth.spoken.map((u) => u.text)).toEqual(['One sentence.']);
+    expect(t.done).toEqual([]);
+  });
+
+  it('with no pause, the answer is queued at once as every other page reads it', async () => {
+    const t = her({ ...HER, pauseMs: 0 });
+    t.speaker.say('Silk is hand washed. Cotton can go in the machine.', { onDone: () => undefined });
+    await flush();
+    expect(synth.spoken.map((u) => [u.text, u.rate])).toEqual([['Silk is hand washed. Cotton can go in the machine.', 0.9]]);
+  });
+
+  it('speaks in the voice named in her settings while the device lists it, and the best voice when it does not', async () => {
+    const named = her({ ...HER, voiceName: HEERA });
+    named.speaker.say('Silk is hand washed.', { onDone: () => undefined });
+    await flush();
+    expect(synth.spoken.map((u) => u.voice?.name)).toEqual([HEERA]);
+
+    synth = new FakeSynth();
+    vi.stubGlobal('speechSynthesis', synth);
+    const gone = her({ ...HER, voiceName: 'A voice this device does not have' });
+    gone.speaker.say('Silk is hand washed.', { onDone: () => undefined });
+    await flush();
+    expect(synth.spoken.map((u) => u.voice?.name)).toEqual([NEERJA]);
+  });
+
+  it('asks the server for pieces no longer than the service takes, and plays them at her speed', async () => {
+    const t = her(HER, true, 60);
+    t.speaker.say(LONG, { onDone: () => undefined });
+    t.server.audio(0);
+    await flush();
+    expect(t.server.asked.length).toBeGreaterThan(1);
+    for (const a of t.server.asked) expect(a.text.length, a.text).toBeLessThanOrEqual(60);
+    expect(t.audio.playbackRate).toBe(0.9);
   });
 });

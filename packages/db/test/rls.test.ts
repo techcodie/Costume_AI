@@ -255,6 +255,9 @@ describe('the enforcement flags themselves', () => {
       // 0242: the settings row is one per website and its `key` column is gone, so its policy reads `contact_href`.
       assistant_settings: 'contact_href', assistant_projects: 'name', assistant_menus: 'href', assistant_lanes: 'name',
       assistant_pages: 'match', assistant_items: 'kind',
+      // 0243 · the human assistant, one row per website: read by app.human_assistant and app.cms_human_assistant*,
+      // written by the save and by the trigger that gives each new website its row. Its policy reads `lang`.
+      human_assistant: 'lang',
       // 0242 · the websites the assistant serves, and their published versions: functions only.
       assistant_websites: 'public_id', assistant_website_versions: 'digest',
     };

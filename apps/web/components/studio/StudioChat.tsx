@@ -27,7 +27,7 @@ import '../../app/studio-assistant-media.css';
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 import { HELPER_ASK_EVENT } from '../../lib/actions';
 import { useFeatures } from '../../lib/features';
@@ -39,14 +39,16 @@ import type { CareContacts } from '../../lib/care';
 import { useAssistantSite } from '../../lib/assistant-site';
 import { STUDIO_CHAT_EVENT } from '../../lib/studio-chat-event';
 import { heard, hearingProblem, recognitionCtor, type Recognition } from '../../lib/speech';
+import { openFromAssistant } from '../../lib/assistant-navigate';
+import { clipEarAvailable, clipTyping, EAR_NOTHING } from '../../lib/clip-ear';
 import { useAskTurns } from '../../lib/use-ask';
 import { useAssistant, type ChatEntry, type ShownReply } from '../../lib/useAssistant';
-import { useTalk } from '../../lib/useTalk';
+import { useServerVoice } from '../../lib/useServerVoice';
 import type { StudioIconName } from '../../lib/studio-icons';
 import { AskTurnView } from '../AskConversation';
 import { SaveChat } from './AssistantDocument';
 import { AssistantPictures } from './AssistantPictures';
-import { TalkBar, TalkToggle } from './AssistantTalk';
+import { HumanButton, HumanPanel, useHuman, VoiceChooser } from './HumanAssistant';
 import { StudioIcon, WhatsAppIcon } from './StudioIcon';
 
 /* His `CHIPS`, asked of the helper word for word — the corner's chips while the assistant is off. */
@@ -56,20 +58,25 @@ const CHIPS: readonly [string, StudioIconName][] = [['Pricing & credits', 'calc'
    without loading this file (LazyStudioChat.tsx). */
 export { STUDIO_CHAT_EVENT };
 
-/** A link the corner draws: inside the app by the router, anywhere else in a new tab, and never an unsafe address. */
+/**
+ * A link the corner draws: inside the app by the router, anywhere else in a new tab, and never an unsafe address. A
+ * plain click goes through the one module every page the assistant opens goes through (lib/assistant-navigate.ts),
+ * so the human assistant's voice carries on to the page; a click to open it elsewhere is left to the browser.
+ */
 function Go({ href, className, testId, children }: { href: string; className?: string; testId: string; children: React.ReactNode }): React.ReactElement {
   const site = useAssistantSite();
   const safe = safeHref(href);
   if (safe === null) return <span className={className} data-testid={testId}>{children}</span>;
-  /* On another website, a plain click takes the website's own page there; a click asking for a new tab still gets one. */
-  const follow = site === null ? undefined : (e: React.MouseEvent<HTMLAnchorElement>): void => {
+  /* A plain click goes through the one module every page the assistant opens goes through: in this app, by the router;
+     in a website's frame (lib/assistant-site.tsx), to the website's own page. A click asking for a new tab gets one. */
+  const go = (e: React.MouseEvent<HTMLAnchorElement>): void => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    site.follow(safe);
+    openFromAssistant(safe);
   };
   return safe.startsWith('/')
-    ? <Link href={safe} className={className} data-testid={testId}>{children}</Link>
-    : <a href={safe} className={className} target="_blank" rel="noopener noreferrer" onClick={follow} data-testid={testId}>{children}</a>;
+    ? <Link href={safe} className={className} onClick={go} data-testid={testId}>{children}</Link>
+    : <a href={safe} className={className} target="_blank" rel="noopener noreferrer" onClick={site === null ? undefined : go} data-testid={testId}>{children}</a>;
 }
 
 /** His "Talk to our team" and "Book a demo", to the contact page with `?type=team` or `?type=demo`. */
@@ -149,6 +156,13 @@ function Entry({ entry, messages, contactHref }: { entry: ChatEntry; messages: A
         </div>
       );
     case 'failed': return <div className="sv-asst-note sv-bad" data-testid="assistant-failed">{entry.text}</div>;
+    // The human assistant: what was spoken to her, and her own lines (his "Spoken to Meera" and "Meera · voice").
+    case 'voice':
+      return entry.by === 'person' ? (
+        <div className="sv-cm sv-me" data-testid="assistant-voice-said">{entry.text}<small className="sv-asst-att">Spoken to {entry.name}</small></div>
+      ) : (
+        <div className="sv-cm sv-bot" data-testid="assistant-voice-line"><small className="sv-ha-who">{entry.name} · voice</small>{entry.text}</div>
+      );
   }
 }
 
@@ -167,6 +181,9 @@ export function StudioChat({ page, pageName, me, care }: {
   const [question, setQuestion] = useState('');
   const [listening, setListening] = useState(false);
   const [voiceProblem, setVoiceProblem] = useState<string | null>(null);
+  /* The typing microphone where the browser has no recogniser: a clip, for a signed-in member. */
+  const clip = useRef(clipTyping(setListening));
+  useEffect(() => () => clip.current.dispose(), []);
   /* README rule 7: the corner's button waits for React, so an early click is never swallowed. */
   const [hydrated, setHydrated] = useState(false);
   const rec = useRef<Recognition | null>(null);
@@ -180,12 +197,25 @@ export function StudioChat({ page, pageName, me, care }: {
   const { turns, ask: askHelper } = useAskTurns(page);
   const assistant = useAssistant(path, () => typed.current.trim() !== '' || talking.current);
   const features = useFeatures();
-  /* The natural voice (feature.aiVoice, off to start): for a signed-in member only — a visitor has no session and a
-     guest is refused it, so either would only hear the fallback line. */
-  const talk = useTalk(assistant.ask, { serverVoice: me !== null && features.aiVoice === true });
   /* Null: the helper, as before — for a member, while the assistant is off, its library is empty, or its settings
      could not be read. */
   const on = assistant.read.status === 'on' ? assistant.read : null;
+  /* The natural voice (feature.aiVoice, off to start): for a signed-in member only — a visitor has no session and a
+     guest is refused it, so either would only hear the fallback line. Whose voice it is, as the server names it, is
+     read once (lib/useServerVoice.ts). */
+  const serverVoice = me !== null && features.aiVoice === true;
+  const serverService = useServerVoice(serverVoice);
+  const openCorner = useCallback((): void => setOpen(true), []);
+  const push = useCallback((href: string): void => router.push(href), [router]);
+  /* The human assistant (the client's assistant v2, tab 08): the corner's one voice. */
+  const human = useHuman({
+    ask: assistant.ask, voiced: assistant.voiced, entries: assistant.entries,
+    opening: on === null ? '' : fillBot(on.config.opening.text, on.config.bot).trim(), quick: on === null ? [] : on.quick.map((q) => q.text),
+    contactHref: on === null ? '' : on.config.contactHref, ready: on !== null, path, push, signedIn: me !== null,
+    serverVoice, pieceChars: serverService.pieceChars, openCorner,
+    ...(site === null ? {} : { site: { publicId: site.publicId, follow: site.follow } }),
+  });
+  const talk = human.talk;
 
   useEffect(() => { typed.current = question; }, [question]);
   /* Talk has the microphone to itself: the typing mic stops when Talk starts, and what it had half heard is dropped
@@ -195,10 +225,9 @@ export function StudioChat({ page, pageName, me, care }: {
     const typingMic = rec.current;
     if (talk.on && typingMic !== null) { typingMic.onresult = null; typingMic.stop(); }
   }, [talk.on]);
-  /* A new page is a new conversation (useAssistant): Talk ends with the old one. */
-  const endTalk = talk.end;
+  /* A new page is a new conversation (useAssistant): the voice ends with the old one (HumanAssistant.tsx useHuman),
+     and carries on when she opened the page. */
   const talkSay = talk.say;
-  useEffect(() => { endTalk(); }, [path, endTalk]);
   useEffect(() => { setHydrated(true); return () => { rec.current?.stop(); }; }, []);
   useEffect(() => { if (open) { const t = setTimeout(() => input.current?.focus({ preventScroll: true }), 50); return () => clearTimeout(t); } return undefined; }, [open]);
   useEffect(() => { const m = msgs.current; if (m !== null) m.scrollTop = m.scrollHeight; }, [turns, assistant.entries]);
@@ -232,10 +261,27 @@ export function StudioChat({ page, pageName, me, care }: {
   /* While Talk is on, a typed or tapped question is asked the same way, and its answer said. */
   const send = (said: string): void => { if (said.trim() === '') return; if (!(on !== null && talk.say(said))) askNow(said); setQuestion(''); };
   /* On another website the frame is the window: its page hides the frame, and the conversation waits in it. */
-  const close = (): void => { talk.end(); assistant.quiet(); if (site === null) setOpen(false); else site.close(); };
+  const close = (): void => { human.hide(); assistant.quiet(); if (site === null) setOpen(false); else site.close(); };
+  /* The launcher, inside the tap: a person who chose voice is greeted and heard (iPhone lets the page speak only from
+     a tap). */
+  const launch = (): void => {
+    if (open) { close(); return; }
+    setOpen(true);
+    if (on !== null && human.choice === 'voice') human.openPanel();
+  };
   const listen = (): void => {
     const Ctor = recognitionCtor();
-    if (Ctor === null) { setVoiceProblem('Voice typing is not available in this browser.'); return; }
+    if (Ctor === null) {
+      // No recogniser here (Firefox, some Safari): a signed-in member's words are recorded and turned into words by the
+      // app (lib/clip-ear.ts); anybody else is told plainly.
+      if (me === null || !clipEarAvailable()) { setVoiceProblem('Voice typing is not available in this browser.'); return; }
+      setVoiceProblem(null);
+      clip.current.toggle((r) => {
+        if (r.kind === 'heard') send(r.text);
+        else setVoiceProblem(r.kind === 'failed' ? r.problem : EAR_NOTHING);
+      });
+      return;
+    }
     if (rec.current !== null) { rec.current.stop(); return; }
     const r = new Ctor();
     r.lang = 'en-IN';
@@ -270,8 +316,7 @@ export function StudioChat({ page, pageName, me, care }: {
             <a className="sv-wa" href={`https://wa.me/${phone.replace(/[^0-9]/g, '')}`} target="_blank" rel="noopener noreferrer" title="Chat on WhatsApp" aria-label="Chat on WhatsApp"><WhatsAppIcon s={17} /></a>
           )}
           <span className="sv-gtm"><StudioIcon n="spark" s={12} sw={2} /> Assistant</span>
-          {on === null ? null : <TalkToggle talk={talk} />}
-          {on === null ? null : <SaveChat entries={assistant.entries} bot={name} pageName={pageName} path={path} />}
+          {on === null ? null : <SaveChat entries={assistant.entries} bot={name} pageName={pageName} path={path} openSignal={human.reportSignal} />}
           <button type="button" className="sv-mn" data-cmin="" title={`Close ${name}`} aria-label={`Close ${name}`} onClick={close} data-testid="ai-helper-close">
             <StudioIcon n="close" s={14} sw={2} />
           </button>
@@ -330,8 +375,10 @@ export function StudioChat({ page, pageName, me, care }: {
             <button type="button" onClick={assistant.detach} title={`Remove ${attached.name}`} aria-label={`Remove ${attached.name}`} data-testid="assistant-detach">×</button>
           </div>
         )}
-        {on === null ? null : <TalkBar talk={talk} />}
+        {on === null || !open ? null : <VoiceChooser human={human} />}
         {voiceProblem === null ? null : <p className="sv-cvp" role="alert">{voiceProblem}</p>}
+        {/* While her panel is open it is the chat's way in: it has its own line to type in and its own Back to chat. */}
+        {human.open ? null : (
         <form className={`sv-cin${typing ? ' sv-typing' : ''}`} data-cin="" onSubmit={(e) => { e.preventDefault(); send(question); }}>
           {on === null ? (
             <button type="button" className="sv-ca" title="Attach" data-act="Attach" aria-label="Attach" disabled><StudioIcon n="plus" s={17} sw={2} /></button>
@@ -358,8 +405,11 @@ export function StudioChat({ page, pageName, me, care }: {
             </button>
           )}
         </form>
+        )}
+        {on === null || human.open ? null : <HumanButton human={human} />}
+        {on === null ? null : <HumanPanel human={human} serverService={serverService.service} />}
       </div>
-      <button type="button" className="sv-clau" data-copen="" aria-expanded={open} disabled={!settled} onClick={() => (open ? close() : setOpen(true))} data-testid="ai-helper-toggle">
+      <button type="button" className="sv-clau" data-copen="" aria-expanded={open} disabled={!settled} onClick={launch} data-testid="ai-helper-toggle">
         <span className="sv-pulse" />
         <span className="sv-av"><StudioIcon n="spark" s={18} sw={1.8} /></span>
         <span><b>Ask Costume AI</b><small data-testid="ai-helper-launcher-line">{launcherLine(on !== null)}</small></span>

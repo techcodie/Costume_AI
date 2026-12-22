@@ -17,7 +17,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  checkWords, FAKE_SPEECH_MODEL, faithful, isMp3, silentMp3, speechBase, SPEECH_MODEL, SPEECH_PRICE_STALE_AFTER_DAYS,
+  checkWords, FAKE_SPEECH_MODEL, faithful, isCreditRefusal, isMp3, readSpeechConfig, silentMp3, speechBase, SPEECH_MODEL, SPEECH_PRICE_STALE_AFTER_DAYS,
   SPEECH_PRICES, SPEECH_PRICES_VERIFIED_AT, speechPriceAgeDays, speechPriceUsd, speechProviderFor,
   speechProviderNameFrom, SpeechUnavailable, SPEECH_VOICE, type SpeakOutcome,
 } from '../src/speech/provider.js';
@@ -277,5 +277,25 @@ describe('the prices', () => {
     const usage = { inputTokens: 1_000_000, outputTokens: 1_000_000, inputAudioTokens: 0, outputTextTokens: 0, outputAudioTokens: 1_000_000 };
     expect(speechPriceUsd('gpt-audio-1.5', usage)).toBeCloseTo(2.5 + 64, 9);
     expect(speechPriceUsd('gpt-4o-mini-tts', usage)).toBeNull();
+  });
+});
+
+describe('what the admin is told went wrong (22 December)', () => {
+  it('no credit left is told apart from the rate limit: by its code, else by its words on a 429', () => {
+    expect(isCreditRefusal(429, 'insufficient_quota', '')).toBe(true);
+    expect(isCreditRefusal(429, 'credit_balance_exhausted', '')).toBe(true);
+    expect(isCreditRefusal(429, null, 'You exceeded your current quota, please check your plan and billing details.')).toBe(true);
+    expect(isCreditRefusal(429, 'rate_limit_exceeded', 'Rate limit reached for requests')).toBe(false);
+    expect(isCreditRefusal(429, null, 'Rate limit reached for requests')).toBe(false);
+    expect(isCreditRefusal(500, null, 'The server had an error while processing your request. Sorry about that! Check your billing? No.')).toBe(false);
+  });
+
+  it('the settings, for the admin: OpenAI with or without a key, or the fake; never a key\'s value', () => {
+    expect(readSpeechConfig({ OPENAI_API_KEY: KEY })).toEqual({
+      provider: 'openai', service: 'OpenAI', model: SPEECH_MODEL, voice: SPEECH_VOICE, maxInputChars: 1000, unavailable: null,
+    });
+    expect(readSpeechConfig({}).unavailable).toBe(new SpeechUnavailable().message);
+    expect(readSpeechConfig({ SPEECH_PROVIDER: 'fake' })).toMatchObject({ provider: 'fake', service: 'the fake voice', model: FAKE_SPEECH_MODEL });
+    expect(JSON.stringify(readSpeechConfig({ SPEECH_API_KEY: KEY }))).not.toContain(KEY.slice(-4));
   });
 });
