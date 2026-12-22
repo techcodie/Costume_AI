@@ -41,6 +41,7 @@ import type { NetDeps } from '../moodboards/link-import/net.js';
 import type { OrgTx } from '../org-context.js';
 import { notePictures, replyMedia } from './assistant-media.js';
 import { answer, call, callJson, idOf, NO_WEBSITE, obj, readAsk, type Snapshot } from './assistant.js';
+import type { AssistantChats } from './assistant-chats.js';
 import { isReply } from './cms.js';
 
 /** Every website's questions together, a minute: the bound that holds whatever else does not. */
@@ -97,6 +98,8 @@ const strs = (v: unknown, maxItems: number, maxEach: number): string[] | null =>
 
 export function registerAssistantSites(app: FastifyInstance, orgRoute: OrgRouteWrapper, sql: postgres.Sql, options: {
   throttle: ThrottleConfig; publicUrl: string; net: NetDeps;
+  /** 0244: saved chats and the page's own text (routes/assistant-chats.ts); absent, every question is answered as before. */
+  chats?: AssistantChats;
 }): void {
   const own = originOfUrl(options.publicUrl) ?? options.publicUrl;
   const chatGate = new LoginThrottle(options.throttle, SITE_CHAT_PER_MINUTE);
@@ -325,11 +328,15 @@ export function registerAssistantSites(app: FastifyInstance, orgRoute: OrgRouteW
     }
     const [count] = await sql<{ v: { ok: boolean } }[]>`select app.assistant_site_count(${a.site.website.id}::uuid) as v`;
     if (count?.v.ok !== true) return send(429, DAY_DONE);
-    const r = await answer(s, asked, fileGate);
+    // 0244: the page's own text and the visitor's saved files first, and the question and its reply kept in their chat.
+    const turn = options.chats === undefined || !options.chats.wanted(b) ? null : await options.chats.begin(request, b, { websiteId: a.site.website.id, home: false }, asked);
+    if (turn !== null && !turn.ok) return send(turn.status, turn.error);
+    const r = await answer(s, asked, fileGate, turn?.extra);
     if (!r.ok) {
       if (r.retryAfter !== undefined) reply.header('retry-after', String(r.retryAfter));
       return send(r.status, r.error);
     }
+    const chat = turn === null ? null : await turn.save(r.reply);
     const shown = { ...r.reply, visit: r.reply.visit.map((v) => ({ ...v, href: onWebsite(s.address, v.href) })) };
     const media = await replyMedia(shown, {
       talk: b['talk'] === true,
@@ -337,7 +344,7 @@ export function registerAssistantSites(app: FastifyInstance, orgRoute: OrgRouteW
       missing: (err) => request.log.warn({ err }, 'website assistant reply sent without its pictures'),
     });
     return withCors(reply, a.cors).header('cache-control', 'no-store')
-      .send({ ...shown, ...media, version: s.version, ...(session === null ? {} : { session }) });
+      .send({ ...shown, ...media, version: s.version, ...(session === null ? {} : { session }), ...(chat === null ? {} : { chat }) });
   });
 
   // For the web's middleware: who may show /embed/<siteId>. Nothing while it would refuse every question anyway.

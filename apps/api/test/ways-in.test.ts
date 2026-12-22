@@ -326,7 +326,10 @@ describe('the ways in are exactly these', () => {
     // creates no person or tenant.
     // 0242 · a question to a website's own assistant: answered only for the website's origins, this app's embed
     // window, or a server with its secret key; it stores nothing but the day's count (assistant-sites.test.ts).
-    expect(unauthenticated).toEqual(['/v1/assistant/chat', '/v1/auth/demo', '/v1/auth/forgot', '/v1/auth/login', '/v1/auth/refresh', '/v1/auth/reset', '/v1/auth/signup', '/v1/auth/verify', '/v1/billing/webhooks/razorpay', '/v1/breakdown-links/:token/decisions', '/v1/breakdown-links/:token/opened', '/v1/courier-updates/:connectionId', '/v1/marketing/unsubscribe/:token', '/v1/sites/:siteId/messages']);
+    // 0244 · a visitor's file for their own saved chat: each call establishes its owner (a verified session, or the
+    // visitor's own random id, kept only as its sha256) and reaches that owner's rows alone (assistant-chats.test.ts).
+    // A question that names a chat keeps it and its reply in that owner's chat; one that names none keeps nothing.
+    expect(unauthenticated).toEqual(['/v1/assistant/chat', '/v1/auth/demo', '/v1/auth/forgot', '/v1/auth/login', '/v1/auth/refresh', '/v1/auth/reset', '/v1/auth/signup', '/v1/auth/verify', '/v1/billing/webhooks/razorpay', '/v1/breakdown-links/:token/decisions', '/v1/breakdown-links/:token/opened', '/v1/chats/:site/files', '/v1/chats/:site/files/:fileId/uploaded', '/v1/courier-updates/:connectionId', '/v1/marketing/unsubscribe/:token', '/v1/sites/:siteId/messages']);
     // And the workshop's link, which is its own credential (Update 3, Prompt 4b), is the only other.
     expect(routes.some((r) => r.method === 'POST' && r.url === '/v1/tailor/enter')).toBe(true);
   });

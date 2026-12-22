@@ -453,6 +453,10 @@ export function isPublicAuthPath(method: string, path: string): boolean {
     if (method === 'OPTIONS') return what !== 'frame';
     return (method === 'GET' && what !== 'messages') || (method === 'POST' && what === 'messages');
   }
+  // 0244 · the chat corner's saved chats and a visitor's files (routes/assistant-chats.ts): each route establishes its
+  // owner itself — a session it verifies, or a visitor's id — and reads and writes that owner's rows alone. `:site` is
+  // `home` or a website's public id; one to three segments after it.
+  if (/^\/v1\/chats\/[^/]{1,100}(\/[^/]{1,100}){0,3}$/.test(path)) return method === 'GET' || method === 'POST' || method === 'DELETE';
   // 0216 · sir's Profile cards: each page's card design, read by those same pages for every visitor.
   if (method === 'GET' && path === '/v1/site/page-cards') return true;
   // 0174 · a CMS picture's permanent address, shown on those same public pages.
