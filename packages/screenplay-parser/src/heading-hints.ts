@@ -1,5 +1,6 @@
 import type { ClassifiedLine, MarginProfile, ParseResult } from './types.js';
 import type { BoundaryDecision } from './rules/registry.js';
+import { pageLeading } from './extract/pdf.js';
 import { parseHeading, type ParsedHeading, type TimeResolution } from './heading.js';
 import { matchNonSplitter } from './rules/nonSplitters.js';
 import { hasSeparationAbove, nextBodyLine, outsideBodyTextBlock, type RuleContext } from './rules/types.js';
@@ -145,6 +146,15 @@ function takeNumber(text: string, system: HintDigitSystem): { number: string; re
   return number === undefined ? null : { number, rest: text.slice(number.length) };
 }
 
+/** What may follow a scene number in any script; other marks only where the hints name them. */
+const AFTER_NUMBER = '.:),]-\u0964';
+
+/** `15 | PLACE - NIGHT` is a row of a table that lists the scenes, not a heading. */
+function opensTableRow(afterNumber: string, separators: readonly string[]): boolean {
+  const mark = /^\s*([^\p{L}\p{M}\p{N}\s"'“‘([])/u.exec(normalizeDashes(afterNumber))?.[1];
+  return mark !== undefined && !AFTER_NUMBER.includes(mark) && !separators.includes(mark);
+}
+
 /**
  * // A heading's parts are divided by separators with a space on at least one
  * // side (`PLACE - TIME`, `Interior. Kitchen. Night.`); a hyphen inside a word
@@ -181,12 +191,34 @@ const RESOLUTION: Record<HintTimeMeaning, TimeResolution | null> = {
   OTHER: null,
 };
 
-/** A blank line above, or the top of a page: nothing is printed above either. */
+/** The document's own line spacing, in points; 0 when it records none. Worked out once per document. */
+const LEADINGS = new WeakMap<readonly ClassifiedLine[], number>();
+function documentLeading(lines: readonly ClassifiedLine[]): number {
+  const known = LEADINGS.get(lines);
+  if (known !== undefined) return known;
+  const gaps = lines.flatMap((line, i) => {
+    const above = lines[i - 1];
+    return above === undefined || above.page !== line.page ? [] : [line.y - above.y];
+  });
+  const leading = pageLeading(gaps, gaps) ?? 0;
+  LEADINGS.set(lines, leading);
+  return leading;
+}
+
+/**
+ * A blank line above, or the top of a page: nothing is printed above either.
+ *
+ * `blankBefore` counts in the spacing of ONE page, and a page of short separate
+ * paragraphs has their gap for its spacing: no heading on it stood clear. So
+ * the gap is also measured in the spacing of the whole document.
+ */
 function standsClear(ctx: RuleContext): boolean {
   if (hasSeparationAbove(ctx)) return true;
   for (let i = ctx.index - 1; i >= 0; i -= 1) {
     const above = ctx.lines[i];
-    if (above !== undefined && isBody(above)) return above.page < ctx.line.page;
+    if (above === undefined || !isBody(above)) continue;
+    const leading = documentLeading(ctx.lines);
+    return above.page < ctx.line.page || (leading > 0 && ctx.line.y - above.y >= leading * 1.5);
   }
   return true;
 }
@@ -283,7 +315,7 @@ function matchStyle(ctx: RuleContext, style: HeadingHintStyle, hints: HeadingHin
   let displayNumber: string | null = null;
   const number = (): boolean => {
     const taken = takeNumber(stripLead(rest), style.digitSystem);
-    if (taken === null) return false;
+    if (taken === null || opensTableRow(taken.rest, style.separators)) return false;
     ({ number: displayNumber, rest } = taken);
     return true;
   };
@@ -496,8 +528,14 @@ export function isClearlyBetterSplit(current: ParseResult, hinted: ParseResult):
   // More scenes than before, without losing the headings already found.
   if (before.length > 0) {
     if (after.length < before.length * 1.5 || after.length < before.length + 2) return false;
-    const starts = new Set(after.map((s) => s.lineStart));
-    if (before.filter((s) => starts.has(s.lineStart)).length < before.length * 0.9) return false;
+    // By where it is printed: a hinted parse may keep a line the first one dropped,
+    // and every index after it moves. By index where a format records no position.
+    const printed = (result: ParseResult, s: ParseResult['scenes'][number]): string => {
+      const line = result.lines[s.lineStart];
+      return line === undefined || line.y === 0 ? String(s.lineStart) : JSON.stringify([line.page, line.y, line.text]);
+    };
+    const starts = new Set(after.map((s) => printed(hinted, s)));
+    if (before.filter((s) => starts.has(printed(current, s))).length < before.length * 0.9) return false;
   }
 
   // Printed scene numbers run upward.

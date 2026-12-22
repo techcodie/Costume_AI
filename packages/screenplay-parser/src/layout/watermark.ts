@@ -107,8 +107,13 @@ function modal(values: number[], bucket: number): number | null {
  * Returns the survivors plus what was dropped, so the caller can warn with a
  * count. A user whose script came back short deserves to know we removed
  * something, and what kind of something.
+ *
+ * `sizeByDocument`: a WIDE run must also be larger than the document's body
+ * text, not only its page's. A page that is mostly small notes has a small
+ * mode, and a long scene heading there was wide and "large" and was removed.
+ * Set only for a parse given heading hints, so that no other parse moves.
  */
-export function partitionWatermarks(items: PositionedItem[]): WatermarkReport {
+export function partitionWatermarks(items: PositionedItem[], sizeByDocument = false): WatermarkReport {
   if (isDisabled('watermark:removal')) return { kept: items, removed: [] };
   const kept: PositionedItem[] = [];
   const removed: PositionedItem[] = [];
@@ -168,6 +173,9 @@ export function partitionWatermarks(items: PositionedItem[]): WatermarkReport {
     || (item.pageHeight !== undefined && item.y - item.height >= item.pageHeight - MARGIN_BAND);
   const furniture = (item: PositionedItem): boolean => inMargin(item) && outsideBlock(item);
 
+  const documentSize = sizeByDocument
+    ? modal(items.filter((i) => i.height > 0).map((i) => i.height), 0.5) ?? 0
+    : 0;
   for (const { pageItems, dominantAngle, bodySize, pageWidth } of pages) {
     for (const item of pageItems) {
       const angle = item.angle ?? 0;
@@ -179,7 +187,7 @@ export function partitionWatermarks(items: PositionedItem[]): WatermarkReport {
       // Small AND page furniture: see SMALL IS NOT ENOUGH above.
       const undersize = item.height > 0 && item.height < bodySize * UNDERSIZE_RATIO
         && furniture(item);
-      if (offAngle || oversize || undersize || (wide && item.height > bodySize * 1.2)) {
+      if (offAngle || oversize || undersize || (wide && item.height > Math.max(bodySize, documentSize) * 1.2)) {
         removed.push(item);
       } else {
         kept.push(item);
@@ -193,8 +201,9 @@ export function partitionWatermarks(items: PositionedItem[]): WatermarkReport {
 export function removeWatermarks(
   items: PositionedItem[],
   onWarning?: (w: { code: 'watermark_detected'; message: string; severity: 'info' }) => void,
+  sizeByDocument = false,
 ): PositionedItem[] {
-  const { kept, removed } = partitionWatermarks(items);
+  const { kept, removed } = partitionWatermarks(items, sizeByDocument);
   if (removed.length > 0 && onWarning) {
     // Each sample is DOCUMENT TEXT — a production's name, a recipient's name
     // on an "Issued to" line — so each is double-quoted, the one form the

@@ -661,6 +661,7 @@ export async function parseScreenplay(
       );
     }
     const extraction = await extractPdf(input, {
+      ...(options.headingHints === undefined ? {} : { headingsHinted: true }),
       ...(options.maxPages === undefined ? {} : { maxPages: options.maxPages }),
       ...(options.password === undefined ? {} : { password: options.password }),
       onWarning: (w) => {
