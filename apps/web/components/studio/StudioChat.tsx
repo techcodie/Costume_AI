@@ -21,6 +21,9 @@
  * ON ANOTHER WEBSITE (0242: /embed/<siteId>, drawn in that website's page by public/embed.js) it is this same
  * corner, told which website by lib/assistant-site.tsx: open from the start, on the path of the website's page, and
  * a link it draws, or its close button, is handed to that page. Nothing costume-specific is said there.
+ *
+ * ITS THREE SIZES AND ITS SAVED CHATS (0244) are ChatShell.tsx's, drawn around it: this file only puts the shell's
+ * buttons in the top bar, its past chats beside the conversation, and its files over the question box (`shell`).
  */
 import '../../app/studio-assistant.css';
 import '../../app/studio-assistant-media.css';
@@ -115,7 +118,7 @@ function Reply({ entryId, reply, messages, contactHref }: { entryId: string; rep
                 {reply.sources.map((s) => (
                   <li key={s.n} id={sourceId(s.n)} tabIndex={-1} data-testid="assistant-source" data-n={s.n} data-own={s.own ? 'yes' : 'no'}
                     data-page={s.page ?? undefined}>
-                    {sourceMark(s.n)} {s.title}{pageMark(s.page)}{s.own ? ' · your file' : ''}
+                    {sourceMark(s.n)} {s.title}{pageMark(s.page)}{s.own && !s.title.startsWith('Your file') ? ' · your file' : ''}
                   </li>
                 ))}
               </ul>
@@ -166,12 +169,25 @@ function Entry({ entry, messages, contactHref }: { entry: ChatEntry; messages: A
   }
 }
 
-export function StudioChat({ page, pageName, me, care }: {
+/** What ChatShell.tsx draws inside the corner while the assistant is on (0244). */
+export interface ChatShellSlots {
+  /** The top bar's sizes and New chat, before Close. */
+  tools?: React.ReactNode;
+  /** The past chats, beside the conversation (shown in the full view). */
+  aside?: React.ReactNode;
+  /** The chat's files and how far each has been read, over the question box. */
+  tray?: React.ReactNode;
+  /** The corner was closed. */
+  onClose?: () => void;
+}
+
+export function StudioChat({ page, pageName, me, care, shell }: {
   page: string;
   pageName: string;
   /** Who asks, for the helper's email and call forms; null for a visitor or a guest, who have the assistant only. */
   me: { name: string; email: string } | null;
   care: CareContacts | null;
+  shell?: ChatShellSlots;
 }): React.ReactElement | null {
   const site = useAssistantSite();
   const appPath = usePathname();
@@ -261,7 +277,7 @@ export function StudioChat({ page, pageName, me, care }: {
   /* While Talk is on, a typed or tapped question is asked the same way, and its answer said. */
   const send = (said: string): void => { if (said.trim() === '') return; if (!(on !== null && talk.say(said))) askNow(said); setQuestion(''); };
   /* On another website the frame is the window: its page hides the frame, and the conversation waits in it. */
-  const close = (): void => { human.hide(); assistant.quiet(); if (site === null) setOpen(false); else site.close(); };
+  const close = (): void => { human.hide(); assistant.quiet(); shell?.onClose?.(); if (site === null) setOpen(false); else site.close(); };
   /* The launcher, inside the tap: a person who chose voice is greeted and heard (iPhone lets the page speak only from
      a tap). */
   const launch = (): void => {
@@ -306,6 +322,7 @@ export function StudioChat({ page, pageName, me, care }: {
     <div className={`sv-chat sv-own${open ? ' sv-open' : ''}${on === null ? '' : ' sv-asst'}`} data-chat="" data-testid="ai-helper-root"
       data-mode={on !== null ? 'assistant' : assistant.read.status === 'loading' ? 'loading' : 'helper'}>
       <div className="sv-cwin" role="dialog" aria-labelledby={titleId} aria-hidden={!open} data-testid={open ? 'ai-helper' : undefined}>
+        {on === null ? null : shell?.aside}
         <div className="sv-cw-top">
           <span className="sv-av"><StudioIcon n="spark" s={18} sw={1.8} /></span>
           <div>
@@ -317,6 +334,7 @@ export function StudioChat({ page, pageName, me, care }: {
           )}
           <span className="sv-gtm"><StudioIcon n="spark" s={12} sw={2} /> Assistant</span>
           {on === null ? null : <SaveChat entries={assistant.entries} bot={name} pageName={pageName} path={path} openSignal={human.reportSignal} />}
+          {on === null ? null : shell?.tools}
           <button type="button" className="sv-mn" data-cmin="" title={`Close ${name}`} aria-label={`Close ${name}`} onClick={close} data-testid="ai-helper-close">
             <StudioIcon n="close" s={14} sw={2} />
           </button>
@@ -375,6 +393,7 @@ export function StudioChat({ page, pageName, me, care }: {
             <button type="button" onClick={assistant.detach} title={`Remove ${attached.name}`} aria-label={`Remove ${attached.name}`} data-testid="assistant-detach">×</button>
           </div>
         )}
+        {on === null ? null : shell?.tray}
         {on === null || !open ? null : <VoiceChooser human={human} />}
         {voiceProblem === null ? null : <p className="sv-cvp" role="alert">{voiceProblem}</p>}
         {/* While her panel is open it is the chat's way in: it has its own line to type in and its own Back to chat. */}

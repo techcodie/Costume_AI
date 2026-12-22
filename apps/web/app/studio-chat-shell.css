@@ -1,0 +1,139 @@
+/*
+ * THE CHAT IN THREE SIZES, ITS SAVED CHATS AND ITS FILES (0244; components/studio/ChatShell.tsx). The corner's own
+ * rules stay in studio.css, studio-assistant.css and studio-assistant-media.css; this sizes its window, draws the
+ * past chats and the files, gives the human assistant's panel room in each size, and applies the website's look.
+ * Motion is none: a size is a layout, and it changes at once.
+ */
+
+/* The shell adds no box of its own: the corner is laid out as it always was. */
+.sv-shell { display: contents; }
+
+/* ── this app: the side panel and the full view ── */
+.sv-shell[data-host='app'][data-size='side'] .sv-chat.sv-open { top: 0; bottom: 0; right: 0; width: min(100vw, max(50vw, 440px)); z-index: 60; }
+.sv-shell[data-host='app'][data-side='left'][data-size='side'] .sv-chat.sv-open { right: auto; left: 0; }
+.sv-shell[data-host='app'][data-size='full'] .sv-chat.sv-open { inset: 0; z-index: 90; }
+.sv-shell[data-host='app'][data-size='side'] .sv-chat.sv-open .sv-cwin,
+.sv-shell[data-host='app'][data-size='full'] .sv-chat.sv-open .sv-cwin {
+  width: 100%; height: 100%; max-width: none; max-height: none; border-radius: 0; animation: none;
+}
+.sv-shell[data-host='app'][data-size='side'] .sv-chat.sv-open .sv-cwin { box-shadow: -24px 0 60px -30px rgba(22, 20, 58, .5); }
+/* The corner on the left, when the website's look says so. */
+.sv-shell[data-host='app'][data-side='left'] .sv-chat { right: auto; left: 20px; align-items: flex-start; }
+
+/* ── the full view: the past chats on the left, the conversation on the right ── */
+.sv-shell-chats { display: none; }
+.sv-shell[data-size='full'] .sv-cwin { padding-left: 300px; }
+.sv-shell[data-size='full'] .sv-shell-chats {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 300px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px;
+  padding: 18px 12px 14px; overflow-y: auto; background: #f6f5fc; border-right: 1px solid #eceaf8; z-index: 3;
+}
+.sv-shell[data-size='full'] .sv-cmsgs { padding-left: max(16px, calc((100% - 760px) / 2)); padding-right: max(16px, calc((100% - 760px) / 2)); }
+.sv-shell-chats-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; }
+.sv-shell-chats-head b { font: 700 14px var(--sv-fb); color: #1d1a3d; }
+.sv-shell-chats-head button {
+  display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px; border: 0; border-radius: 999px; cursor: pointer;
+  font: 600 11.5px var(--sv-fb); color: #fff; background: var(--sv-ac);
+}
+.sv-shell-chats section h4 { margin: 4px 4px 4px; font: 600 10.5px var(--sv-fm); letter-spacing: .04em; color: #6b6a85; overflow-wrap: anywhere; }
+.sv-shell-chats ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.sv-shell-chats li { display: flex; align-items: center; gap: 4px; }
+.sv-shell-chat {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 7px 10px; border: 0; border-radius: 12px; cursor: pointer;
+  text-align: left; background: transparent; color: #2b2850;
+}
+.sv-shell-chat span { font: 500 12.5px/1.35 var(--sv-fb); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-shell-chat small { font: 400 10.5px var(--sv-fb); color: #7d7aa0; }
+.sv-shell-chat:hover { background: #fff; }
+.sv-shell-chat[aria-current='true'] { background: #fff; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sv-ac) 35%, #fff); }
+.sv-shell-del {
+  flex: none; width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 50%; cursor: pointer; color: #6b6a85; background: transparent;
+}
+.sv-shell-del:hover { background: #fff; color: #8a2222; }
+.sv-shell-del.sv-shell-sure { width: auto; padding: 0 9px; border-radius: 999px; font: 600 11px var(--sv-fb); color: #fff; background: #b42318; }
+.sv-shell-none, .sv-shell-kept { margin: 0; padding: 0 4px; font: 400 11px/1.45 var(--sv-fb); color: #6b6a85; }
+.sv-shell-chats .sv-shell-kept { margin-top: auto; }
+.sv-shell-bad { margin: 0; padding: 0 4px; font: 500 11.5px/1.4 var(--sv-fb); color: #8a2222; }
+
+/* ── the top bar's New chat and the three sizes ── */
+.sv-shell-tools { display: flex; align-items: center; gap: 4px; flex: none; }
+.sv-shell-sizes { display: flex; gap: 2px; padding: 2px; border-radius: 999px; background: #f1f0fa; }
+.sv-shell-tool {
+  width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 50%; cursor: pointer; color: #55536e; background: #f1f0fa;
+}
+.sv-shell-sizes .sv-shell-tool { width: 26px; height: 26px; background: transparent; }
+.sv-shell-sizes .sv-shell-tool[aria-pressed='true'] { color: #fff; background: var(--sv-ac); }
+.sv-shell-tool:focus-visible, .sv-shell-chat:focus-visible, .sv-shell-del:focus-visible, .sv-shell-chats-head button:focus-visible,
+.sv-shell-file button:focus-visible { outline: 2px solid var(--sv-ac); outline-offset: 2px; }
+/* With the shell's buttons there, the top bar keeps the name to one line rather than pushing Close out. */
+.sv-shell .sv-cw-top { gap: 8px; }
+.sv-shell .sv-cw-top > div:not(.sv-shell-tools) { min-width: 0; }
+.sv-shell .sv-cw-top b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── the chat's files, over the question box ── */
+.sv-shell-files {
+  display: flex; flex-direction: column; gap: 6px; margin: 8px 14px 0; padding: 8px 10px; border-radius: 14px; max-height: 128px; overflow-y: auto; flex-shrink: 0;
+  background: #fff; box-shadow: inset 0 0 0 1px #ebe9f8;
+}
+.sv-shell-file { display: flex; align-items: center; gap: 8px; color: #2b2850; }
+.sv-shell-file > svg { flex: none; color: var(--sv-ac); }
+.sv-shell-file span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sv-shell-file b { font: 600 12px var(--sv-fb); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-shell-file small { font: 400 11px/1.35 var(--sv-fb); color: #55536e; }
+.sv-shell-file[data-status='failed'] small { color: #8a2222; }
+.sv-shell-file progress { width: 100%; height: 4px; accent-color: var(--sv-ac); }
+.sv-shell-file button {
+  flex: none; padding: 5px 10px; border: 0; border-radius: 999px; cursor: pointer; font: 600 11px var(--sv-fb);
+  color: var(--sv-ac); background: color-mix(in srgb, var(--sv-ac) 10%, #fff);
+}
+
+/*
+ * ── THE HUMAN ASSISTANT IN EACH SIZE ──
+ * In the corner her panel was allowed most of the window and the conversation became a strip. Now the conversation
+ * keeps its room in every size, her panel is compact in the corner (it scrolls inside itself when it must), and her
+ * chips wrap onto a second line instead of running off the edge. The side panel and the full view have room for both.
+ */
+.sv-shell .sv-cw-body { min-height: 190px; }
+.sv-shell .sv-ha { flex: 0 1 auto; min-height: 0; }
+.sv-shell .sv-ha-chips { flex-wrap: wrap; overflow-x: visible; }
+.sv-shell[data-size='corner'] .sv-ha { max-height: 46%; margin: 6px 10px 10px; padding: 10px; gap: 8px; border-radius: 18px; }
+.sv-shell[data-size='corner'] .sv-ha-main { gap: 5px; }
+.sv-shell[data-size='corner'] .sv-ha-av { width: 36px; height: 36px; }
+.sv-shell[data-size='corner'] .sv-ha-av svg { width: 22px; height: 22px; }
+.sv-shell[data-size='corner'] .sv-ha-chips button { padding: 4px 9px; font-size: 11px; }
+.sv-shell[data-size='side'] .sv-ha, .sv-shell[data-size='full'] .sv-ha { max-height: 42%; }
+.sv-shell[data-size='side'] .sv-cw-body, .sv-shell[data-size='full'] .sv-cw-body { min-height: 260px; }
+
+/* ── a phone: every size is the whole screen ── */
+@media (max-width: 480px) {
+  .sv-shell[data-host='app'] .sv-chat.sv-open { inset: 0; width: auto; z-index: 90; }
+  .sv-shell .sv-chat.sv-open .sv-cwin { width: 100%; height: 100%; max-width: none; max-height: none; border-radius: 0; }
+  .sv-shell .sv-shell-sizes .sv-shell-tool[data-size='side'] { display: none; }
+  .sv-shell[data-size='full'] .sv-cwin { padding-left: 0; padding-top: 0; }
+  .sv-shell[data-size='full'] .sv-shell-chats {
+    position: static; width: auto; max-height: 34%; flex: none; order: -1; border-right: 0; border-bottom: 1px solid #eceaf8; padding: 12px 10px;
+  }
+  .sv-shell .sv-ha { max-height: 45%; }
+  .sv-shell .sv-cw-body { min-height: 220px; }
+}
+
+/* ── the website's look (lib/assistant-chats.tsx lookOf): corners and dark ── */
+.sv-shell[data-host='app'][data-corners='none'] .sv-chat:not(.sv-open) .sv-clau,
+.sv-shell[data-corners='none'] .sv-cin { border-radius: 4px; }
+.sv-shell[data-host='app'][data-size='corner'][data-corners='none'] .sv-cwin { border-radius: 2px; }
+.sv-shell[data-corners='none'] .sv-cw-body, .sv-shell[data-corners='none'] .sv-ha, .sv-shell[data-corners='none'] .sv-cm { border-radius: 4px; }
+.sv-shell[data-host='app'][data-size='corner'][data-corners='small'] .sv-cwin { border-radius: 12px; }
+.sv-shell[data-corners='small'] .sv-cw-body, .sv-shell[data-corners='small'] .sv-ha { border-radius: 10px; }
+.sv-shell[data-corners='small'] .sv-cin { border-radius: 10px; }
+.sv-shell[data-corners='small'] .sv-cm { border-radius: 10px; }
+
+.sv-shell[data-theme='dark'] .sv-cwin, .sv-shell[data-theme='dark'] .sv-cw-top, .sv-shell[data-theme='dark'] .sv-cin,
+.sv-shell[data-theme='dark'] .sv-shell-files { background: #17162a; color: #ecebf7; }
+.sv-shell[data-theme='dark'] .sv-cw-body { background: #201f36; box-shadow: inset 0 0 0 1px #2c2a48; }
+.sv-shell[data-theme='dark'] .sv-cw-top b, .sv-shell[data-theme='dark'] .sv-cw-hero h2, .sv-shell[data-theme='dark'] .sv-cin input,
+.sv-shell[data-theme='dark'] .sv-shell-file, .sv-shell[data-theme='dark'] .sv-shell-chats-head b, .sv-shell[data-theme='dark'] .sv-shell-chat { color: #ecebf7; }
+.sv-shell[data-theme='dark'] .sv-cm.sv-bot { background: #2a2946; color: #ecebf7; box-shadow: inset 0 0 0 1px #37355a; }
+.sv-shell[data-theme='dark'] .sv-shell-chats { background: #13122a; border-color: #2c2a48; }
+.sv-shell[data-theme='dark'] .sv-shell-chat:hover, .sv-shell[data-theme='dark'] .sv-shell-chat[aria-current='true'] { background: #24233f; }
+.sv-shell[data-theme='dark'] .sv-shell-tool, .sv-shell[data-theme='dark'] .sv-shell-sizes, .sv-shell[data-theme='dark'] .sv-cw-top .sv-mn,
+.sv-shell[data-theme='dark'] .sv-cw-top .sv-asst-doc-open { background: #2a2946; color: #d8d6ef; }
+.sv-shell[data-theme='dark'] .sv-shell-file small, .sv-shell[data-theme='dark'] .sv-shell-kept, .sv-shell[data-theme='dark'] .sv-asst-how { color: #b5b3d3; }

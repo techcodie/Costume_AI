@@ -9,6 +9,12 @@
  *   from the page  `costumeai:open` with the page's path each time the visitor opens the chat, so a website whose
  *                  pages change without loading (a single-page site) still gets the right page opening
  *
+ *   0244, saved chats and the look:
+ *   to the page    `costumeai:read` for the words of the page, each time a question is sent; `costumeai:layout`
+ *                  with the chat's size (corner, side panel, full view), its side and its colour
+ *   from the page  `costumeai:open` also carries the visitor's random id, which the page keeps, and the page's
+ *                  look; `costumeai:page` answers `costumeai:read`
+ *
  * Messages go to the page's origin alone (`host`), and are read only from the window that framed this one and from
  * that origin. Opened outside a frame, a clicked link opens in a new tab instead.
  *
@@ -16,11 +22,13 @@
  * plain line, where the corner itself, which draws nothing for a visitor when it cannot read its settings, would
  * leave an empty frame.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { isAssistantConfig } from '../../lib/assistant-chat';
+import { appVisitor, type HostLook } from '../../lib/assistant-chats';
 import { AssistantSiteProvider, fromHost, hostOrigin, type AssistantSite, type ToHost } from '../../lib/assistant-site';
-import { StudioChat } from './StudioChat';
+import { newId } from '../../lib/new-id';
+import { ChatShell } from './ChatShell';
 
 type Check = { state: 'reading' } | { state: 'ok'; name: string } | { state: 'refused'; text: string };
 
@@ -28,6 +36,10 @@ const UNREAD = 'The chat could not be opened just now. Try again in a moment.';
 
 export function EmbedCorner({ siteId, path, host }: { siteId: string; path: string; host: string | null }): React.ReactElement {
   const [hostPath, setHostPath] = useState(path);
+  const [visitor, setVisitor] = useState<string | null>(null);
+  const [hostLook, setHostLook] = useState<HostLook | null>(null);
+  /* Questions waiting for the page's words, by the id each asked with. */
+  const waiting = useRef(new Map<string, (page: { text: string; title: string } | null) => void>());
   const [check, setCheck] = useState<Check>({ state: 'reading' });
   const origin = hostOrigin(host);
 
@@ -65,10 +77,20 @@ export function EmbedCorner({ siteId, path, host }: { siteId: string; path: stri
     const onMessage = (e: MessageEvent): void => {
       if (e.source !== window.parent || origin === null || e.origin !== origin) return;
       const m = fromHost(e.data);
-      if (m !== null) setHostPath(m.path);
+      if (m === null) return;
+      if (m.type === 'costumeai:page') {
+        const done = waiting.current.get(m.id);
+        waiting.current.delete(m.id);
+        done?.(m.text.trim() === '' ? null : { text: m.text, title: m.title });
+        return;
+      }
+      setHostPath(m.path);
+      /* A page whose embed.js keeps no id (an older copy): this window's own storage keeps one instead. */
+      setVisitor((v) => v ?? m.visitor ?? appVisitor());
+      if (m.look !== undefined) setHostLook(m.look);
     };
     window.addEventListener('message', onMessage);
-    tell({ type: 'costumeai:ready' });
+    if (!tell({ type: 'costumeai:ready' })) setVisitor(appVisitor());
     return () => window.removeEventListener('message', onMessage);
   }, [check.state, origin, tell]);
 
@@ -77,7 +99,17 @@ export function EmbedCorner({ siteId, path, host }: { siteId: string; path: stri
     hostPath,
     follow: (href) => { if (!tell({ type: 'costumeai:navigate', href })) window.open(href, '_blank', 'noopener,noreferrer'); },
     close: () => { tell({ type: 'costumeai:close' }); },
-  }), [siteId, hostPath, tell]);
+    visitor,
+    hostLook,
+    readPage: () => new Promise((resolve) => {
+      const id = newId();
+      if (!tell({ type: 'costumeai:read', id })) { resolve(null); return; }
+      waiting.current.set(id, resolve);
+      /* A page that does not answer in a second is asked about no more: the question goes without its words. */
+      setTimeout(() => { if (waiting.current.delete(id)) resolve(null); }, 1000);
+    }),
+    layout: (size, side, accent) => { tell({ type: 'costumeai:layout', size, side, accent }); },
+  }), [siteId, hostPath, tell, visitor, hostLook]);
 
   if (check.state !== 'ok') {
     return (
@@ -92,7 +124,7 @@ export function EmbedCorner({ siteId, path, host }: { siteId: string; path: stri
     <AssistantSiteProvider value={site}>
       <div className="sv-root sv-embed" data-testid="embed-corner" data-site={siteId}>
         <div className="sv-var sv-v3">
-          <StudioChat page="embed" pageName={check.name} me={null} care={null} />
+          <ChatShell page="embed" pageName={check.name} me={null} care={null} />
         </div>
       </div>
     </AssistantSiteProvider>
