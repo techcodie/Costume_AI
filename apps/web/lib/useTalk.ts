@@ -26,7 +26,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { bargesIn, isOwnLine, TALK_OFF, talkStep, type TalkEffect, type TalkEvent, type TalkState } from './assistant-talk';
-import { Speaker, type SpeakerOptions } from './speaker';
+import { ClipEar, clipEarAvailable } from './clip-ear';
+import { Speaker, type SpeakerOptions, type VoiceStyle } from './speaker';
 import { hearingProblem, recognitionCtor, type Recognition } from './speech';
 import type { AskOptions, AskSettled } from './useAssistant';
 
@@ -45,9 +46,26 @@ export const STOPPED_LISTENING = 'Your browser stopped listening. Tap Listen aga
 
 type Ask = (question: string, talk: AskOptions) => void;
 
-/** Why Talk cannot run here, or null. Read in the browser only. */
-export function talkUnsupported(): string | null {
-  if (recognitionCtor() === null) return CANNOT_LISTEN;
+/**
+ * A spoken command's turn (lib/assistant-commands.ts, lib/human-assistant.ts): what she says, what happens at once
+ * (a slower voice is set before she says she will be slower), and what happens once she has said it (a page opens,
+ * the voice waits or ends). `after` is dropped when the line is stopped part way: "stop" means stop.
+ */
+export interface CommandTurn { say: string; now?: () => void; after?: () => void }
+
+/** The human assistant's parts of the loop; every one optional, so Talk without them is Talk as it was. */
+export interface TalkExtras {
+  /** A command, or null to ask the library. Asked of everything heard or typed before it goes to the library. */
+  command?: (said: string) => CommandTurn | null;
+  /** The recogniser's language, read at each listen: en-IN, en-GB, en-US or hi-IN. */
+  listenLang?: () => string;
+  /** Where the browser cannot listen: a clip recorder, for a signed-in member (lib/clip-ear.ts); null for anybody else. */
+  ear?: () => ClipEar | null;
+}
+
+/** Why Talk cannot run here, or null. Read in the browser only. `ear`: a recorded clip may stand in for listening. */
+export function talkUnsupported(ear = false): string | null {
+  if (recognitionCtor() === null && !(ear && clipEarAvailable())) return CANNOT_LISTEN;
   if (typeof window.speechSynthesis === 'undefined' || typeof window.SpeechSynthesisUtterance === 'undefined') return CANNOT_SPEAK;
   return null;
 }
@@ -75,6 +93,11 @@ export class TalkController {
   private readonly speaker: Speaker;
   /** The turn whose answer quotes the visitor's own attached file: said on the device only. */
   private ownFileTurn: number | null = null;
+  /** What a command does once its line has been said, for that turn only. */
+  private after: { turn: number; run: () => void } | null = null;
+  /** A clip is being recorded in place of the recogniser (lib/clip-ear.ts). */
+  private earOn: ClipEar | null = null;
+  private readonly extras: TalkExtras;
 
   private readonly onState: (s: TalkState) => void;
   private readonly onNote: (note: string | null) => void;
@@ -87,7 +110,9 @@ export class TalkController {
   constructor(
     onState: (s: TalkState) => void, onNote: (note: string | null) => void, onHearing: (words: string | null) => void, ask: () => Ask,
     voice: Omit<SpeakerOptions, 'onNote'> = { serverVoice: () => false },
+    extras: TalkExtras = {},
   ) {
+    this.extras = extras;
     this.onState = onState;
     this.onNote = onNote;
     this.onHearing = onHearing;
@@ -113,8 +138,19 @@ export class TalkController {
       case 'ask': this.askNow(fx.turn, fx.question); return;
       case 'say': {
         const { turn } = fx;
-        // A late `spoke` for an earlier answer changes nothing (talkStep checks the turn).
-        this.speaker.say(fx.text, { deviceOnly: this.ownFileTurn === turn, onDone: () => this.dispatch({ type: 'spoke', turn }) });
+        // A late `spoke` for an earlier answer changes nothing (talkStep checks the turn). A command's `after` runs
+        // first, so a voice that ends or waits never opens a microphone on its way out.
+        this.speaker.say(fx.text, {
+          deviceOnly: this.ownFileTurn === turn,
+          onDone: () => {
+            const after = this.after;
+            if (after !== null && after.turn === turn) {
+              this.after = null;
+              after.run();
+            }
+            this.dispatch({ type: 'spoke', turn });
+          },
+        });
         return;
       }
     }
@@ -122,6 +158,16 @@ export class TalkController {
 
   private askNow(turn: number, question: string): void {
     this.onNote(null);
+    this.after = null;
+    const handled = this.extras.command?.(question) ?? null;
+    if (handled !== null) {
+      this.ownFileTurn = null;
+      handled.now?.();
+      if (handled.after !== undefined) this.after = { turn, run: handled.after };
+      // Settled after this step has finished, as an answer from the library is.
+      queueMicrotask(() => this.dispatch({ type: 'settled', turn, say: handled.say }));
+      return;
+    }
     this.ask()(question, {
       talk: true,
       onSettled: (s: AskSettled) => {
@@ -134,14 +180,19 @@ export class TalkController {
   }
 
   private listen(): void {
-    if (this.rec !== null) return;
+    if (this.rec !== null || this.earOn !== null) return;
     const Ctor = recognitionCtor();
     if (Ctor === null) {
+      const ear = this.extras.ear?.() ?? null;
+      if (ear !== null) {
+        this.listenByClip(ear);
+        return;
+      }
       this.dispatch({ type: 'micFailed', problem: CANNOT_LISTEN });
       return;
     }
     const r = new Ctor() as unknown as TalkRecognition;
-    r.lang = 'en-IN';
+    r.lang = this.extras.listenLang?.() ?? 'en-IN';
     r.interimResults = true;
     r.continuous = false;
     this.heard = false;
@@ -217,7 +268,32 @@ export class TalkController {
     }
   }
 
+  /**
+   * One clip, in place of the recogniser. Never while the voice speaks: the clip would hold our own voice. The Stop
+   * button interrupts there, and the clip starts once the answer has been said.
+   */
+  private listenByClip(ear: ClipEar): void {
+    if (this.state.mode !== 'listening') return;
+    this.earOn = ear;
+    const lang = (this.extras.listenLang?.() ?? 'en-IN').startsWith('hi') ? 'hi' : 'en';
+    ear.listen(lang, (heard) => {
+      if (this.earOn !== ear) return;
+      this.earOn = null;
+      if (heard.kind === 'heard') {
+        if (isOwnLine(heard.text)) this.dispatch({ type: 'quiet' });
+        else this.dispatch({ type: 'heard', text: heard.text });
+      } else if (heard.kind === 'quiet') {
+        this.dispatch({ type: 'quiet' });
+      } else {
+        this.dispatch({ type: 'micFailed', problem: heard.problem });
+      }
+    });
+  }
+
   private deafen(): void {
+    const ear = this.earOn;
+    this.earOn = null;
+    ear?.stop();
     const r = this.rec;
     this.rec = null;
     if (r === null) return;
@@ -241,6 +317,7 @@ export class TalkController {
 
   /** Torn down with the corner: nothing left listening or speaking. */
   dispose(): void {
+    this.after = null;
     this.deafen();
     this.speaker.stop();
     // Off, with the count of questions kept: a turn is never minted twice (lib/assistant-talk.ts).
@@ -259,40 +336,81 @@ export interface Talk {
   serverVoice: boolean;
   /** Why Talk cannot run in this browser, shown when the person taps Talk; null where it can. */
   unsupported: string | null;
-  start: () => void;
+  /** A clip is being recorded in place of the browser's recogniser: "Done speaking" sends it now. */
+  recording: boolean;
+  /** Talk on. `opening`: a line said first (the human assistant's greeting), then it listens. False where it cannot. */
+  start: (opening?: string) => boolean;
   end: () => void;
   /** Stop: stop saying the answer, and listen again. */
   hush: () => void;
   resume: () => void;
   /** A typed or tapped question while Talk is on: asked, and its answer said. False when Talk is off. */
   say: (question: string) => boolean;
+  /** A line of the voice's own (her quiet line, a line said again), said while Talk is on. */
+  speak: (text: string) => void;
+  /** "Done speaking": the clip being recorded is sent now. */
+  doneSpeaking: () => void;
 }
 
-/** `serverVoice`: the platform's switch is on and the person is signed in (the API refuses anybody else). */
-export function useTalk(ask: Ask, opts: { serverVoice?: boolean } = {}): Talk {
+export interface TalkOptions {
+  /** The platform's switch is on and the person is signed in (the API refuses anybody else). */
+  serverVoice?: boolean;
+  /** The human assistant's voice, read at each answer; absent for Talk as it always was. */
+  style?: () => VoiceStyle | null;
+  /** The most characters the server's voice takes a request (GET /api/speech/voice), or null. */
+  pieceChars?: number | null;
+  command?: TalkExtras['command'];
+  /** The recogniser's language: en-IN unless set. */
+  listenLang?: string;
+  /** A signed-in member: where the browser cannot listen, a recorded clip stands in (lib/clip-ear.ts). */
+  ear?: boolean;
+}
+
+export function useTalk(ask: Ask, opts: TalkOptions = {}): Talk {
   const serverVoice = opts.serverVoice === true;
-  const serverNow = useRef(serverVoice);
-  serverNow.current = serverVoice;
+  const now = useRef(opts);
+  now.current = opts;
   const [state, setState] = useState<TalkState>(TALK_OFF);
   const [note, setNote] = useState<string | null>(null);
   const [hearing, setHearing] = useState<string | null>(null);
   const [unsupported, setUnsupported] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
   const askNow = useRef(ask);
   askNow.current = ask;
+  const ear = useRef<ClipEar | null>(null);
   const ctl = useRef<TalkController | null>(null);
-  if (ctl.current === null) ctl.current = new TalkController(setState, setNote, setHearing, () => askNow.current, { serverVoice: () => serverNow.current });
+  if (ctl.current === null) {
+    ctl.current = new TalkController(setState, setNote, setHearing, () => askNow.current, {
+      serverVoice: () => now.current.serverVoice === true,
+      style: () => now.current.style?.() ?? null,
+      pieceChars: () => now.current.pieceChars ?? null,
+    }, {
+      command: (said) => now.current.command?.(said) ?? null,
+      listenLang: () => now.current.listenLang ?? 'en-IN',
+      ear: () => {
+        if (now.current.ear !== true || !clipEarAvailable()) return null;
+        if (ear.current === null) ear.current = new ClipEar(setRecording);
+        return ear.current;
+      },
+    });
+  }
 
-  useEffect(() => () => ctl.current?.dispose(), []);
+  useEffect(() => () => { ctl.current?.dispose(); ear.current?.dispose(); }, []);
 
-  const start = useCallback((): void => {
-    const why = talkUnsupported();
+  const start = useCallback((opening?: string): boolean => {
+    const why = talkUnsupported(now.current.ear === true);
     setUnsupported(why);
     setNote(null);
-    if (why === null) ctl.current?.start();
+    if (why !== null) return false;
+    ctl.current?.start();
+    if (opening !== undefined && opening.trim() !== '') ctl.current?.dispatch({ type: 'speak', text: opening });
+    return true;
   }, []);
   const end = useCallback((): void => {
     setUnsupported(null);
     ctl.current?.dispatch({ type: 'end' });
+    // The microphone is let go with the voice: the browser's indicator goes out.
+    ear.current?.dispose();
   }, []);
   const hush = useCallback((): void => ctl.current?.dispatch({ type: 'hush' }), []);
   const resume = useCallback((): void => ctl.current?.dispatch({ type: 'resume' }), []);
@@ -302,6 +420,11 @@ export function useTalk(ask: Ask, opts: { serverVoice?: boolean } = {}): Talk {
     c.dispatch({ type: 'heard', text: question });
     return true;
   }, []);
+  const speak = useCallback((text: string): void => ctl.current?.dispatch({ type: 'speak', text }), []);
+  const doneSpeaking = useCallback((): void => ear.current?.finish(), []);
 
-  return { state, on: state.mode !== 'off', hearing: state.mode === 'listening' ? hearing : null, note, serverVoice, unsupported, start, end, hush, resume, say };
+  return {
+    state, on: state.mode !== 'off', hearing: state.mode === 'listening' ? hearing : null, note, serverVoice, unsupported, recording,
+    start, end, hush, resume, say, speak, doneSpeaking,
+  };
 }

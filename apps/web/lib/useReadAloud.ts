@@ -20,13 +20,20 @@ export interface ReadAloud {
   note: string | null;
 }
 
-/** `serverVoice`: the platform's switch is on and the person is signed in. */
-export function useReadAloud(serverVoice: boolean): ReadAloud {
+/**
+ * `serverVoice`: the platform's switch is on and the person is signed in. `pieceChars`: the most the server's voice
+ * takes a request (lib/useServerVoice.ts), or null.
+ */
+export function useReadAloud(serverVoice: boolean, pieceChars: number | null = null): ReadAloud {
   const [note, setNote] = useState<string | null>(null);
   const serverNow = useRef(serverVoice);
   serverNow.current = serverVoice;
+  const piecesNow = useRef(pieceChars);
+  piecesNow.current = pieceChars;
   const speaker = useRef<Speaker | null>(null);
-  if (speaker.current === null) speaker.current = new Speaker({ onNote: setNote, serverVoice: () => serverNow.current });
+  if (speaker.current === null) {
+    speaker.current = new Speaker({ onNote: setNote, serverVoice: () => serverNow.current, pieceChars: () => piecesNow.current });
+  }
 
   useEffect(() => () => speaker.current?.stop(), []);
 

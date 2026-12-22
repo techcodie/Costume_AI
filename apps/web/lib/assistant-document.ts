@@ -100,6 +100,8 @@ export function documentOf(entries: readonly ChatEntry[], o: { bot: string; page
       case 'line': return { id: e.id, kind: 'aside', text: e.text };
       case 'note': return { id: e.id, kind: 'aside', text: e.text };
       case 'prompt': return { id: e.id, kind: 'aside', text: e.text };
+      // The human assistant: a command spoken to her reads as asked, her own line as an aside.
+      case 'voice': return e.by === 'person' ? { id: e.id, kind: 'asked', text: e.text, file: null } : { id: e.id, kind: 'aside', text: `${e.name}: ${e.text}` };
     }
   });
   return {
