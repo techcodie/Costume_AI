@@ -1,6 +1,7 @@
 /**
  * The re-parse banner says which way the parser versions differ, and only says
- * "may have improved" when the running parser is the later one. After a
+ * "may have improved" when the running parser is the later one. It says it in
+ * plain words: what happened, then what the person can do. After a
  * rollback the stored version is the newer one, and the old sentence pointed a
  * person at a downgrade. No browser: tests/scene-studio.spec.ts runs the real
  * banner and the real re-parse.
@@ -51,19 +52,34 @@ describe('the banner’s words follow the order', () => {
     expect(html).toContain('may have improved');
   });
 
-  it('a newer breakdown is not told it may have improved, and is told re-parsing goes back', () => {
+  it('a newer breakdown is not told it may have improved, and is told reading it again goes back', () => {
     const html = banner('0.8.0', '0.7.0');
     expect(html).toContain('data-order="newer"');
     expect(html).not.toContain('improved');
-    expect(html).toContain('a later version than the one this site runs now');
-    expect(html).toContain('can undo fixes made');
+    expect(html).toContain('a newer version of our script reader');
+    expect(html).toContain('can undo fixes made since');
+    expect(html).toContain('keep working with this breakdown as it is');
   });
 
   it('an unorderable pair claims neither direction', () => {
     const html = banner('legacy', '0.7.0');
     expect(html).toContain('data-order="unknown"');
     expect(html).not.toContain('improved');
-    expect(html).not.toContain('later version');
+    expect(html).not.toMatch(/newer version|older version/);
+  });
+
+  it('says what happened in plain words and what can be done, without the word "parser"', () => {
+    for (const [from, to] of [['0.6.2', '0.7.0'], ['0.8.0', '0.7.0'], ['legacy', '0.7.0']] as const) {
+      const html = banner(from, to);
+      // What happened: the breakdown came from another version of the script reader.
+      expect(html).toContain('This breakdown was made by');
+      // What can be done: a sentence of its own, naming the preview by its button's words.
+      const next = /<p class="stale-banner__line stale-banner__next">([^<]*)<\/p>/.exec(html)?.[1] ?? '';
+      expect(next, `no "what you can do" sentence for ${from} → ${to}`).toContain('“What would change?”');
+      // The visible words, not the code's: "parser" and "re-parse" are this codebase's names for it.
+      const words = html.replace(/<[^>]+>/g, ' ');
+      expect(words).not.toMatch(/\bparser\b|re-?pars/i);
+    }
   });
 
   it('every variant still names both versions where the page’s tests read them', () => {

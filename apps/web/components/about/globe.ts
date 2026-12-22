@@ -93,7 +93,8 @@ export function createGlobe(box: HTMLElement, canvas: HTMLCanvasElement, o: Glob
     on(el, 'click', (e) => { e.stopPropagation(); o.onPick?.(p.id); });
     on(el, 'mouseenter', () => { S.hi = p.id; o.onHover?.(p.id); });
     on(el, 'mouseleave', () => { S.hi = null; o.onHover?.(null); });
-    return { el, p };
+    /* Half the pill's size, read once it is laid out and again when the box changes (a web font may have arrived). */
+    return { el, p, hw: 0, hh: 0 };
   });
   cleanups.push(() => pills.forEach(({ el }) => el.remove()));
 
@@ -112,6 +113,7 @@ export function createGlobe(box: HTMLElement, canvas: HTMLCanvasElement, o: Glob
     if (w !== S.W || h !== S.H) {
       S.W = w; S.H = h; canvas.width = w * dpr; canvas.height = h * dpr;
       canvas.style.width = `${w}px`; canvas.style.height = `${h}px`; ctx2.setTransform(dpr, 0, 0, dpr, 0, 0);
+      pills.forEach((pl) => { pl.hw = 0; pl.hh = 0; });
     }
   }
 
@@ -212,12 +214,19 @@ export function createGlobe(box: HTMLElement, canvas: HTMLCanvasElement, o: Glob
       c.globalAlpha = Math.min(1, v[2] * 1.4); c.fillStyle = o.look.hub; c.beginPath(); c.arc(p[0], p[1], 3.2, 0, 7); c.fill(); c.globalAlpha = 1;
     });
     /* pills */
-    pills.forEach(({ el, p }) => {
+    /* Read every pill's size before any is moved, so the reads cost one layout rather than one each. */
+    pills.forEach((pl) => { if (pl.hw === 0) { pl.hw = pl.el.offsetWidth / 2; pl.hh = pl.el.offsetHeight / 2; } });
+    pills.forEach(({ el, p, hw, hh }) => {
       const v = proj3(...v3(p.lon, p.lat));
       const vis = v[2] > 0.16;
       const q = sc(v, cx, cy, R);
-      const x = q[0] + p.dx, y = q[1] + p.dy;
-      if (vis && (p.dx !== 0 || p.dy !== 0)) { c.strokeStyle = p.colour; c.globalAlpha = 0.8; c.lineWidth = 1.2; c.beginPath(); c.moveTo(q[0], q[1]); c.lineTo(x, y); c.stroke(); c.globalAlpha = 1; }
+      /* A pill near the rim is kept wholly inside the box, its leader line joining it to its dot: on a phone the
+         globe is as wide as the window, and a pill centred on the rim ran half off the screen. The margin allows
+         for the 1.12 scale of a lit pill. */
+      const mx = hw * 1.12 + 4, my = hh * 1.12 + 4;
+      const x = W > 2 * mx ? Math.min(W - mx, Math.max(mx, q[0] + p.dx)) : q[0] + p.dx;
+      const y = H > 2 * my ? Math.min(H - my, Math.max(my, q[1] + p.dy)) : q[1] + p.dy;
+      if (vis && (x !== q[0] || y !== q[1])) { c.strokeStyle = p.colour; c.globalAlpha = 0.8; c.lineWidth = 1.2; c.beginPath(); c.moveTo(q[0], q[1]); c.lineTo(x, y); c.stroke(); c.globalAlpha = 1; }
       const lit = S.sel === p.id || S.hi === p.id;
       if (vis) { c.fillStyle = p.colour; c.beginPath(); c.arc(q[0], q[1], lit ? 5 : 3, 0, 7); c.fill(); }
       el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) scale(${lit ? 1.12 : 1})`;

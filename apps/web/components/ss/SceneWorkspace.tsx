@@ -38,8 +38,9 @@ import {
 import { scriptTimeWords, shownIntExt, shownLocation, shownTime } from '../../lib/heading-correction';
 import { CorrectedMark, FactWithMark } from '../CorrectedMark';
 import { breakdownKeyOf } from '../../lib/scene-keys';
+import { FRAMING_LABEL } from '../../lib/format';
 import {
-  RISK_RULES, SHARE_RULE, type CostumeMoney, type RiskHit, type SceneCast, type SceneMoney, type Slide,
+  RISK_RULES, SHARE_RULE, castCountText, type CostumeMoney, type RiskHit, type SceneCast, type SceneMoney, type Slide,
 } from '../../lib/scene-workspace';
 import { MOOD, type MoodTag } from '../../lib/tokens';
 import type { PaletteRead, Read } from './useWorkspaceData';
@@ -59,7 +60,7 @@ export interface SceneWorkspaceProps {
   storyDayBar?: React.ReactNode;
   /** The export's row for this scene, or undefined while it is read or when it failed. */
   exported: Read<ExportScene | undefined>;
-  /** Who is on camera here and the costume each wears; null until the export is read. */
+  /** Who is in this scene, on camera or heard off-screen, and the costume each wears; null until the export is read. */
   cast: SceneCast | null;
   /** The budget plan's state: money is drawn only from a plan that was read. */
   moneyState: 'loading' | 'failed' | 'loaded';
@@ -81,6 +82,12 @@ export function SceneWorkspace(props: SceneWorkspaceProps): React.ReactElement {
   const opening = readLines(scene.bodyElements, 3);
   const approveRefused = approveRefusal(scene);
   const chipFix = chipCorrection(scene);
+  /* ONE DAY, SAID ONCE. The heading's chip leads with the day the script PRINTS ("DAY 4"); the export's story day
+     is OUR count of days, worked out from the headings. Where the script prints a day and our count agrees, both
+     chips said the same thing — "DAY 1" over "Day 1". So ours is drawn only where it adds something: the heading
+     prints no day, or our count differs; and it is called "Story day" so the two cannot be read as one fact. */
+  const storyDay = props.exported.state === 'loaded' ? props.exported.body?.storyDay ?? null : null;
+  const ourDay = storyDay !== null && storyDay.index !== (chip?.day ?? null) ? storyDay.index : null;
   // The place a person corrected, with its mark; else the script's place, else its heading.
   const fixedPlace = shownLocation(scene);
   const place = fixedPlace.corrected
@@ -113,13 +120,13 @@ export function SceneWorkspace(props: SceneWorkspaceProps): React.ReactElement {
         <div className="sstudio-ws__plate" data-tone={frameTone(shownTime(scene).value)} data-testid="ws-plate">
           <span className="sstudio-ws__chips" aria-hidden="true">
             {chip !== null ? (
-              <span className="sstudio-ws__chip">
+              <span className="sstudio-ws__chip" data-testid="ws-heading-chip">
                 {[chipLead(chip), chip.time].filter((x) => x !== null && x !== '').join(' · ')}{chip.inherited ? ' ↩' : ''}
                 {chipFix !== null ? <> <CorrectedMark script={chipFix.script} testId="ws-chip-corrected" /></> : null}
               </span>
             ) : null}
-            {props.exported.state === 'loaded' && props.exported.body?.storyDay != null ? (
-              <span className="sstudio-ws__chip">Day {props.exported.body.storyDay.index}</span>
+            {ourDay !== null ? (
+              <span className="sstudio-ws__chip" data-testid="ws-story-day-chip" data-story-day={ourDay}>Story day {ourDay}</span>
             ) : null}
           </span>
           {label.missing ? null : <span className="sstudio-ws__big" aria-hidden="true">{label.text}</span>}
@@ -217,7 +224,7 @@ function BriefTab(props: SceneWorkspaceProps): React.ReactElement {
     <div className="sstudio-ws__brief">
       <div className="sstudio-ws__k3">
         <div data-testid="ws-tile-characters">
-          <span>On camera, speaking</span>
+          <span>In the scene, speaking</span>
           <b>{cast === null ? '…' : cast.slides.length}</b>
         </div>
         <div data-testid="ws-tile-garments">
@@ -248,7 +255,7 @@ function BriefTab(props: SceneWorkspaceProps): React.ReactElement {
         <p className="sstudio-ws__note" role="status">Reading the costumes…</p>
       ) : cast.slides.length === 0 ? (
         <p className="sstudio-ws__note" data-testid="ws-no-cast">
-          Nobody speaks on camera in this scene, so no costume is derived here. Someone seen and silent has no cue, so the
+          Nobody in this scene speaks on camera or off-screen, so no costume is derived here. Someone seen and silent has no cue, so the
           parser cannot find them.
         </p>
       ) : (
@@ -291,11 +298,13 @@ function Carousel(props: SceneWorkspaceProps & { cast: SceneCast }): React.React
   return (
     <div className="sstudio-ws__carousel" data-testid="ws-carousel" data-count={slides.length}>
       {/* One chip per person, by roster key. A long cast scrolls sideways inside its own row. */}
-      <div className="sstudio-ws__who" role="group" aria-label="Characters on camera in this scene">
+      <div className="sstudio-ws__who" role="group" aria-label="Characters in this scene, on camera or heard off-screen">
+        {/* A chip says how its person is shown only when it is NOT on camera; its text is its accessible name. */}
         {slides.map((s, i) => (
           <button key={s.rosterKey} type="button" aria-pressed={i === at} className={i === at ? 'is-on' : undefined}
-            data-testid="ws-who" data-character={s.rosterKey} onClick={() => setAt(i)}>
+            data-testid="ws-who" data-character={s.rosterKey} data-framing={s.framing} onClick={() => setAt(i)}>
             {s.name}
+            {s.framing === 'on-camera' ? null : <small> · {FRAMING_LABEL[s.framing]}</small>}
           </button>
         ))}
       </div>
@@ -430,14 +439,14 @@ function IntelTab(props: SceneWorkspaceProps): React.ReactElement {
   const { scene, cast, risk } = props;
   const exported = props.exported.state === 'loaded' ? props.exported.body : undefined;
   const day = exported?.storyDay ?? null;
+  const printed = frameChip(scene)?.day ?? null;
   const moodKnown = scene.moodTag !== null && scene.moodTag in MOOD;
-  const voices = cast?.voiceOnly.length ?? 0;
   return (
     <div className="sstudio-ws__intel">
       <div className="sstudio-ws__tiles">
         <div className="sstudio-ws__tile" data-testid="ws-intel-cast">
           <span>Speaking characters</span>
-          <b>{cast === null ? '…' : `${cast.slides.length} on camera${voices > 0 ? ` · ${voices} voice only` : ''}`}</b>
+          <b>{cast === null ? '…' : castCountText(cast)}</b>
           <small>from the script&apos;s cues</small>
         </div>
         <div className="sstudio-ws__tile" data-testid="ws-intel-heading">
@@ -467,7 +476,13 @@ function IntelTab(props: SceneWorkspaceProps): React.ReactElement {
                 : day === null ? 'no day fixed' : `Day ${day.index}`}
             {shownTime(scene).value === null ? '' : <> · <FactWithMark shown={shownTime(scene)} script={scriptTimeWords(scene)} empty="" /></>}
           </b>
-          <small>{day === null ? 'nothing in the headings fixes one here' : day.provenance === 'observed' ? 'observed in the headings' : day.provenance === 'chosen' ? 'set by a person' : 'assumed from the times of day'}</small>
+          <small>
+            {day === null ? 'nothing in the headings fixes one here' : day.provenance === 'observed' ? 'observed in the headings' : day.provenance === 'chosen' ? 'set by a person' : 'assumed from the times of day'}
+            {/* Our count, beside a day the heading prints as a different number: say which is which. */}
+            {day !== null && printed !== null && printed !== day.index
+              ? <span data-testid="ws-intel-day-printed"> · our count of story days; the heading prints DAY {printed}</span>
+              : null}
+          </small>
         </div>
         <div className="sstudio-ws__tile" data-testid="ws-intel-risk" data-score={risk.length}>
           <span>Continuity risk</span>

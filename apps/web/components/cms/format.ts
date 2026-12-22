@@ -69,6 +69,18 @@ export function colAt(i: number): string {
   return COL[((i % COL.length) + COL.length) % COL.length] ?? '#8b6cf0';
 }
 
+/**
+ * His palette for the initials avatars, which print white letters on it. Every one of his eight is under the 4.5:1
+ * that text needs under white (his amber 2.8:1, his violet 3.8:1), so each is his own hue, darkened only as far as
+ * white initials pass (the picture tour, 21 December). Same order as COL, so a name keeps its colour; his charts and
+ * bars, which carry no text, keep COL.
+ */
+export const AV_COL = ['#7c59ee', '#da2f5f', '#1b8469', '#a36816', '#2e72da', '#af49c2', '#c2522c', '#247f94'] as const;
+
+export function avAt(i: number): string {
+  return AV_COL[((i % AV_COL.length) + AV_COL.length) % AV_COL.length] ?? '#7c59ee';
+}
+
 /** His string hash, for a stable avatar colour per name. */
 export function hue(s: string): number {
   let h = 7;

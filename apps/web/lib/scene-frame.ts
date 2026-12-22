@@ -233,9 +233,10 @@ export interface CastCircles {
 }
 
 /**
- * Up to `max` circles for the people ON SCREEN who speak, in the parser's
- * order. A voice-only cue needs no costume and has no face in the scene, so
- * it is counted and never drawn.
+ * Up to `max` circles for the people IN THE SCENE who speak — seen, or heard
+ * off-screen from inside the location — in the parser's order. A voice-only
+ * cue needs no costume and has no face in the scene, so it is counted and
+ * never drawn.
  */
 export function castCircles(scene: Pick<Scene, 'characters'>, max = 4): CastCircles {
   const present = scene.characters.filter((c) => c.physicallyPresent);

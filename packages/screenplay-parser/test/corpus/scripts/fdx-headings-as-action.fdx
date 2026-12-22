@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<FinalDraft DocumentType="Script" Template="No" Version="5">
+
+  <Content>
+
+    <Paragraph Type="Action">
+      <Text>INT. VESNA'S FLAT - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Vesna sits at the table with the radio on.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VESNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Turn it up.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ALEXEI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>It is only an advert.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>EXT. TRUCK DEPOT - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Dragutin waits by the gate in a wet coat.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>DRAGUTIN</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>You are late.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ALEXEI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>The roads were closed.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>INT. TRAM DEPOT OFFICE - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VESNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>You came back.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ALEXEI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>I always do.</Text>
+    </Paragraph>
+
+  </Content>
+
+</FinalDraft>

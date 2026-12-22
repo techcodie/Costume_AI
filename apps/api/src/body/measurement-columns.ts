@@ -124,6 +124,30 @@ export const SHARED_COLUMNS: readonly string[] = [
 /** The same, as one comma-separated list for SQL built from these constants. */
 export const SHARED_COLUMN_LIST = SHARED_COLUMNS.join(', ');
 
+/**
+ * EVERY COLUMN THAT RECORDS SOMETHING ABOUT THE PERSON, which is every column
+ * a person writes except `build` and the display unit. A row can exist with
+ * only a build in it: choosing "Show a woman" on a character nobody has
+ * measured stores the choice (the stand-in photograph is shown on it), and
+ * that is not a measurement. Counting such a row as "measured" would tell a
+ * supervisor a character was taken when nobody has held a tape to anyone.
+ */
+const RECORDED_COLUMNS: readonly string[] = [
+  ...MEASUREMENT_NUMERIC_FIELDS.map((f) => NUMERIC_COLUMN[f]),
+  'body_type', 'shoe_size', 'notes',
+  ...Object.values(FACT_COLUMN).filter((c) => c !== 'build'),
+];
+
+/**
+ * SQL: whether the measurement row `alias` records anything beyond the body
+ * choice. Built from constants only. `num_nonnulls` is total (never NULL), so
+ * the comparison is TRUE or FALSE and never UNKNOWN.
+ */
+export function recordedSql(alias: string): string {
+  if (!/^[a-z][a-z0-9_]*$/.test(alias)) throw new Error(`recordedSql: not an alias: ${alias}`);
+  return `num_nonnulls(${RECORDED_COLUMNS.map((c) => `${alias}.${c}`).join(', ')}) > 0`;
+}
+
 /** Sourced bounds, in centimetres (see the header). */
 const SOURCED: Partial<Record<BodyNumericField, { min: number; max: number }>> = {
   upperBustCm: { min: 50, max: 180 },

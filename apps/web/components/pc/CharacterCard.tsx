@@ -29,6 +29,8 @@ import { hrefFor } from '../../lib/entities';
 export interface PcCharacter {
   id: string; name: string; normalized: string; projectId: string; projectTitle: string; sceneCount: number; speakingSceneCount: number;
   costumeCount: number; measured: number; actors: string[]; photoUrl: string | null; contentLabel?: string | null;
+  /** A name only an earlier reading printed (apps/api/src/cast/in-script.ts): its scene count is that reading's. */
+  leftBehind: boolean;
   /** As typed on the Identity tab; null when nobody has. */
   phone?: string | null; whatsapp?: string | null;
 }

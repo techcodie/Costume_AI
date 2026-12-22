@@ -45,7 +45,14 @@
  */
 import { redactSecrets } from '../redact-secrets.js';
 import { maxOutputTokens, observeBudget } from '../budget.js';
-import { backoffFor, pace, recordThrottle, sleep } from '../pacing.js';
+import { acquire, backoffFor, pace, recordThrottle, release, sleep } from '../pacing.js';
+import {
+  classifyServiceLimit, estimateRequestTokens, noteDailyLimit, observeAllowance, REQUEST_FRAME_TOKENS, requestTokenBudgetFor,
+  serviceLimitMessage, standingDailyLimit, type ServiceLimit,
+} from '../service-limits.js';
+
+/** Read here and in service-limits.ts; exported from this adapter, where the helper's tests first asked for it. */
+export { retryAfterSeconds } from '../service-limits.js';
 import { recordUsage } from '../spend.js';
 import { runBatched, type CallTier, type RawCall, type TokenPrice } from './batch-runner.js';
 import { openAiStrictJsonSchema } from '../schema.js';
@@ -182,17 +189,68 @@ export function compatCostUsd(price: TokenPrice | null, inputTokens: number, out
 
 /* ── the wire ────────────────────────────────────────────────────────────── */
 
-type Sent = { kind: 'answered'; status: number; text: string } | { kind: 'failed'; providerError: string };
+type Sent =
+  | { kind: 'answered'; status: number; text: string }
+  | { kind: 'failed'; providerError: string; limit?: ServiceLimit };
 
 /**
- * POST one chat completion, backing off on 429 and 5xx on the shared ladder.
+ * HOW LONG A CALL WAITS FOR THE SERVICE'S MINUTE TO COME ROUND.
+ *
+ * A person waiting on an answer is given ONE short wait, up to 30 seconds: the
+ * services this adapter exists for (a free plan, 8,000 tokens a minute measured
+ * on 22 Dec) say "try again in 25s" or "in 52s". Half a minute is waited out
+ * for them — the answer then comes, inside a proxy's minute — and anything
+ * longer is said at once, since holding a page for a minute to then perhaps be
+ * refused again is worse than saying so. A run over a whole script waits
+ * as long as the service asks, a few times: it is already a long job, and a
+ * refusal there costs nothing (a 429 used no request, measured).
+ */
+export interface Patience {
+  /** How many times the service's minute may be waited out. */
+  waits: number;
+  /** The longest one wait may be: a "try again in" past this is said at once. */
+  maxWaitSeconds: number;
+  /** All the waiting together, at most. */
+  totalWaitSeconds: number;
+}
+export const INTERACTIVE_PATIENCE: Patience = { waits: 3, maxWaitSeconds: 30, totalWaitSeconds: 30 };
+export const BATCH_PATIENCE: Patience = { waits: 8, maxWaitSeconds: 90, totalWaitSeconds: 8 * 90 };
+
+/** The shortest wait after a 429, whatever the service says: a "0s" retry still backs off. */
+const BACKOFF_FLOOR_MS = 1_000;
+
+/** Both prices declared 0: the plan is a free one, and the words for a limit may say so. */
+const declaredFree = (config: CompatConfig): boolean => config.price !== null && config.price.input === 0 && config.price.output === 0;
+
+/**
+ * POST one chat completion. A 5xx backs off on the shared ladder; a 413 or 429
+ * is read for WHICH limit it is (service-limits.ts):
+ *
+ *   too large      returned at once: the same request is refused however long anybody waits
+ *   per day        returned at once, and remembered for this model until the time the
+ *                  service gave, so the rest of a run is not sent to be refused one by one
+ *   per minute     waited out within the caller's {@link Patience}, then returned
  *
  * A throttle is a PROVIDER failure and never reaches a schema check: a
  * throttled call has no answer, and counting it as a bad one is how 49 rate
  * limits once rendered as "schema validity 0.125" (pacing.ts).
+ *
+ * The caller's {@link Patience} caps the total waited, for a 5xx as for a
+ * 429. A wait that would pass it is not taken: the call gives up at once, so
+ * a person is told when to try again instead of watching a reply that never
+ * comes. The last attempt is never followed by a wait: nothing is asked
+ * after it. A 5xx that gives up is a service error, never called a limit.
  */
-async function send(config: CompatConfig, body: Record<string, unknown>, signal: AbortSignal | undefined): Promise<Sent> {
-  for (let throttled = 0; throttled <= 4; throttled += 1) {
+async function send(
+  config: CompatConfig, body: Record<string, unknown>, signal: AbortSignal | undefined, patience: Patience,
+): Promise<Sent> {
+  const model = typeof body['model'] === 'string' ? body['model'] : config.model;
+  const free = declaredFree(config);
+  let waits = 0;
+  let waitedMs = 0;
+  for (let serverErrors = 0; ;) {
+    const standing = standingDailyLimit(model, free);
+    if (standing !== null) return { kind: 'failed', providerError: serviceLimitMessage(standing), limit: standing };
     let response: Response;
     try {
       response = await fetch(`${config.baseUrl}/chat/completions`, {
@@ -207,16 +265,75 @@ async function send(config: CompatConfig, body: Record<string, unknown>, signal:
         providerError: redactSecrets(`network: ${error instanceof Error ? error.message : String(error)}`, [config.key]),
       };
     }
-    if (response.status === 429 || response.status >= 500) {
-      if (response.status === 429) recordThrottle('compat');
-      await response.text().catch(() => '');
-      await sleep(backoffFor(throttled, response.headers.get('retry-after')));
+    observeAllowance(model, response.headers);
+    if (response.status === 413 || response.status === 429) {
+      const text = await response.text().catch(() => '');
+      const retryAfter = response.headers.get('retry-after');
+      const limit = classifyServiceLimit(response.status, text, retryAfter, free);
+      if (limit === null) return { kind: 'answered', status: response.status, text };
+      if (limit.kind === 'per_day') noteDailyLimit(model, limit.retryAfterSeconds);
+      /*
+       * The service's own "try again in", plus up to a second so a request
+       * does not land in the very millisecond the minute turns — not the
+       * shared ladder's +50% jitter, which turned a 25-second wait into 37
+       * (measured 22 Dec: a person's request then waited past its patience
+       * and was refused for a figure of 1 second). With no figure, the ladder.
+       */
+      const ms = limit.retryAfterSeconds === null
+        ? backoffFor(waits, retryAfter)
+        : Math.ceil(Math.max(limit.retryAfterSeconds * 1000, BACKOFF_FLOOR_MS) + Math.random() * 1000);
+      const waitable = limit.kind === 'per_minute' && waits < patience.waits
+        && (limit.retryAfterSeconds ?? 0) <= patience.maxWaitSeconds
+        && waitedMs + ms <= patience.totalWaitSeconds * 1000 + 1000;
+      if (!waitable) return { kind: 'failed', providerError: serviceLimitMessage(limit), limit };
+      recordThrottle('compat');
+      await sleep(ms);
+      waitedMs += ms;
+      waits += 1;
+      continue;
+    }
+    if (response.status >= 500) {
+      const text = await response.text().catch(() => '');
+      const ms = backoffFor(serverErrors, response.headers.get('retry-after'));
+      if (serverErrors >= 4 || waitedMs + ms > patience.totalWaitSeconds * 1000) {
+        const attempts = serverErrors + 1;
+        return {
+          kind: 'failed',
+          providerError: redactSecrets(
+            `service error, gave up after ${attempts} attempt${attempts === 1 ? '' : 's'}: ${response.status}: ${text.slice(0, 400)}`, [config.key],
+          ),
+        };
+      }
+      await sleep(ms);
+      waitedMs += ms;
+      serverErrors += 1;
       continue;
     }
     return { kind: 'answered', status: response.status, text: await response.text().catch(() => '') };
   }
-  return { kind: 'failed', providerError: 'throttled: gave up after 5 attempts' };
 }
+
+/**
+ * HOW HARD A REASONING MODEL THINKS, for the one family measured to need it.
+ *
+ * `gpt-oss` counts its reasoning against `max_tokens`. Measured on 22 Dec on
+ * the service's free plan: a mood/brief request at the default effort spent
+ * its whole 887-token allowance reasoning, wrote no JSON, and was refused
+ * (`json_validate_failed`) — every scene, every time. At `low` the same request
+ * reasoned in 203 tokens and answered in 369. So `low`, unless
+ * LLM_REASONING_EFFORT says `medium` or `high`. Any other model is sent no
+ * such field: a model that does not take it would refuse the request.
+ */
+export function reasoningEffortFor(model: string, env: NodeJS.ProcessEnv = process.env): 'low' | 'medium' | 'high' | null {
+  if (!/(?:^|\/)gpt-oss/i.test(model)) return null;
+  const set = (env['LLM_REASONING_EFFORT'] ?? '').trim().toLowerCase();
+  return set === 'medium' || set === 'high' ? set : 'low';
+}
+
+const withReasoning = (base: Record<string, unknown>, model: string): Record<string, unknown> => {
+  const effort = reasoningEffortFor(model);
+  return effort === null ? base : { ...base, reasoning_effort: effort };
+};
 
 /**
  * A 400 that refuses the structured-output request itself, rather than the
@@ -254,18 +371,19 @@ async function askStructured(
   schemaName: string,
   schema: Record<string, unknown>,
   signal: AbortSignal | undefined,
+  patience: Patience = INTERACTIVE_PATIENCE,
 ): Promise<Sent> {
   const first = await send(config, {
     ...base,
     messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
     response_format: jsonSchemaFormat(schemaName, schema),
-  }, signal);
+  }, signal, patience);
   if (first.kind === 'failed' || first.status !== 400 || !STRUCTURED_REFUSED.test(first.text)) return first;
   return send(config, {
     ...base,
     messages: [{ role: 'system', content: jsonObjectSystem(system, schema) }, { role: 'user', content: user }],
     response_format: { type: 'json_object' },
-  }, signal);
+  }, signal, patience);
 }
 
 interface ChatPayload {
@@ -333,6 +451,8 @@ export async function completeJsonCompat(input: {
   images?: readonly InputImage[];
   signal?: AbortSignal;
   env?: NodeJS.ProcessEnv;
+  /** How long, in all, to wait on the service before giving up (see `send`). Unset: {@link INTERACTIVE_PATIENCE}. */
+  patience?: Patience;
 }): Promise<StructuredCallResult> {
   const config = readCompatConfig(input.env ?? process.env);
   const images = input.images ?? [];
@@ -352,14 +472,17 @@ export async function completeJsonCompat(input: {
 
   const sent = await askStructured(
     config,
-    { model, max_tokens: input.maxOutputTokens, temperature: 0 },
+    withReasoning({ model, max_tokens: input.maxOutputTokens, temperature: 0 }, model),
     input.system,
     userContent(input.user, images),
     input.schemaName,
     input.schema,
     input.signal,
+    input.patience ?? INTERACTIVE_PATIENCE,
   );
-  if (sent.kind === 'failed') return failed(sent.providerError);
+  // A refusal for a limit was not billed: its cost is a known 0, not unknown.
+  if (sent.kind === 'failed') return { ...failed(sent.providerError), ...(sent.limit === undefined ? {} : { limit: sent.limit, costUsd: 0 }) };
+  // A 413 never reaches here: `send` reads it as a `too_large` limit (service-limits.ts).
   if (sent.status < 200 || sent.status >= 300) {
     return failed(redactSecrets(`${sent.status}: ${sent.text.slice(0, 400)}`, [config.key]));
   }
@@ -400,6 +523,19 @@ export async function completeJsonCompat(input: {
 
 /* ── the breakdown (Scene Studio's moods and briefs) ─────────────────────── */
 
+/**
+ * What one scene's mood-and-brief request comes to, estimated high: the
+ * prompt, the schema, the scene and the output it reserves. The adapter sends
+ * a scene only when this fits the request budget, and the estimate a person
+ * is shown before a run counts with the same function, so the two cannot
+ * disagree about which scenes are too long.
+ */
+export function sceneRequestTokens(input: EvalSceneInput, promptVersion: string): number {
+  return estimateRequestTokens(
+    systemPrompt(promptVersion as PromptVersion), JSON.stringify(openAiStrictJsonSchema(false)), renderBatch([{ ref: 's0', input }], false),
+  ) + REQUEST_FRAME_TOKENS + maxOutputTokens(1);
+}
+
 export const compatProvider: LlmProvider = {
   name: 'compat',
 
@@ -439,18 +575,56 @@ export const compatProvider: LlmProvider = {
         ? renderRepair(tagged[0].input, context.violations)
         : renderBatch(tagged, batched);
       const budgeted = maxOutputTokens(tagged.length);
-      await pace('compat');
-      const sent = await askStructured(
-        config,
-        { model, max_tokens: budgeted, temperature: 0 },
-        systemPrompt(options.promptVersion as PromptVersion),
-        user,
-        'costume_breakdown',
-        openAiStrictJsonSchema(batched) as unknown as Record<string, unknown>,
-        options.signal,
-      );
+      const system = systemPrompt(options.promptVersion as PromptVersion);
+      const schema = openAiStrictJsonSchema(batched) as unknown as Record<string, unknown>;
+      /*
+       * A SCENE TOO LONG FOR ONE REQUEST IS NOT SENT, AND IS COUNTED.
+       *
+       * Under a request budget (a free plan, service-limits.ts) a scene whose
+       * text alone fills it would be refused by the service — or, near the
+       * line, read and then leave no minute for the next. Cutting the scene to
+       * fit was not done: a mood and a brief written from the first half of a
+       * scene read as the scene's, and are not. So it comes back as a
+       * `too_large` limit, unsent and unbilled, and the run counts it.
+       */
+      const budget = requestTokenBudgetFor('compat');
+      const wanted = estimateRequestTokens(system, JSON.stringify(schema), user) + REQUEST_FRAME_TOKENS + budgeted;
+      if (budget !== null && wanted > budget) {
+        const limit: ServiceLimit = {
+          kind: 'too_large', retryAfterSeconds: null, limitTokens: budget, requestedTokens: wanted, notSent: true, free: declaredFree(config),
+        };
+        return { json: null, payload: null, inputTokens: 0, outputTokens: 0, model, providerError: serviceLimitMessage(limit), limit };
+      }
+      /*
+       * ONE AT A TIME. `runBatched` starts every scene at once, and `pace`
+       * alone spaced nothing: callers arriving together all read the same
+       * last-request time and all went. On a plan of 8,000 tokens a minute a
+       * script's scenes then hit the service together, and all but two or
+       * three came back throttled. The slot makes them queue; the service's
+       * own "try again in" (BATCH_PATIENCE) sets the pace from there.
+       */
+      await acquire('compat');
+      let sent: Sent;
+      try {
+        await pace('compat');
+        sent = await askStructured(
+          config,
+          withReasoning({ model, max_tokens: budgeted, temperature: 0 }, model),
+          system,
+          user,
+          'costume_breakdown',
+          schema,
+          options.signal,
+          BATCH_PATIENCE,
+        );
+      } finally {
+        release('compat');
+      }
       if (sent.kind === 'failed') {
-        return { json: null, payload: null, inputTokens: 0, outputTokens: 0, model, providerError: sent.providerError };
+        return {
+          json: null, payload: null, inputTokens: 0, outputTokens: 0, model, providerError: sent.providerError,
+          ...(sent.limit === undefined ? {} : { limit: sent.limit }),
+        };
       }
       if (sent.status < 200 || sent.status >= 300) {
         return {

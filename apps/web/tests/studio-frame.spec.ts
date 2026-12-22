@@ -87,6 +87,54 @@ test('his colour dots switch the frame, and the choice is kept', async ({ page, 
   await expect(page.getByTestId('studio-tone-C')).toHaveAttribute('aria-pressed', 'true');
 });
 
+/*
+ * A SIDE MENU LEFT CLOSED IS CLOSED FROM THE FIRST PAINT. The choice was read by the page's code once it ran, so every
+ * page drew the menu open and then slid it shut. Timing cannot show the difference; this holds the page's code back
+ * (its script files are refused) and looks at what the browser draws from the HTML and the boot script alone. Before
+ * the fix that was an open menu.
+ */
+test('a side menu closed by hand is closed on the next page before its code runs, and one opened again is open', async ({ page, context }) => {
+  const org = await seedOrg('studio-side-kept');
+  await useSession(context, org);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const menu = page.getByTestId('sidebar');
+  const width = (): Promise<number> => menu.evaluate((e) => Math.round(e.getBoundingClientRect().width));
+  const withoutCode = /\/_next\/static\/chunks\/.*\.js(\?.*)?$/;
+
+  await page.goto('/designer');
+  await pageReady(page);
+  await expect(menu).toBeVisible();
+  await page.getByTestId('sidebar-menu').click();
+  await expect(page.getByTestId('studio-frame')).toHaveClass(/sv-sb-off/);
+  await expect(menu).toBeHidden();
+
+  await page.route(withoutCode, (r) => r.abort());
+  await page.goto('/designer/measurements');
+  await expect(page.getByTestId('studio-frame')).toBeAttached();
+  // React has not run, so his class is not there: the fold is the boot script's alone.
+  await expect(page.getByTestId('studio-frame')).not.toHaveClass(/sv-sb-off/);
+  await expect(menu).toBeHidden();
+  expect(await width(), 'the closed menu still takes room before the page’s code runs').toBe(0);
+  await page.unroute(withoutCode);
+
+  // With its code, the page keeps it closed, and the button says so.
+  await page.goto('/designer/measurements');
+  await pageReady(page);
+  await expect(page.getByTestId('studio-frame')).toHaveClass(/sv-sb-off/);
+  await expect(menu).toBeHidden();
+  await expect(page.getByTestId('sidebar-menu')).toHaveAttribute('aria-pressed', 'false');
+
+  // Opened again by hand, the next page draws it open from the first paint too.
+  await page.getByTestId('sidebar-menu').click();
+  await expect(menu).toBeVisible();
+  await page.route(withoutCode, (r) => r.abort());
+  await page.goto('/designer');
+  await expect(page.getByTestId('studio-frame')).toBeAttached();
+  await expect(menu).toBeVisible();
+  expect(await width(), 'the menu opened by hand is folded before the page’s code runs').toBeGreaterThan(150);
+  await page.unroute(withoutCode);
+});
+
 test('a Coming soon address that has since been built opens its page, and an unknown one is not found', async ({ page, context }) => {
   const org = await seedOrg('studio-soon');
   await useSession(context, org);

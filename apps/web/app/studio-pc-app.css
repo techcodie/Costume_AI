@@ -161,3 +161,35 @@ a.pc-tcard { display: block; color: var(--pc-ink); }
 @media (max-width: 700px) {
   .pc-root .pc-f2 { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* THE BODY CARD BESIDE A CHARACTER'S MEASUREMENTS (components/body/CharacterBodyCard.tsx, 22 December 2026). The
+   stand-in photograph is the card's subject, so the card is 380px rather than his 320px rail, and keeps his sticky
+   place beside the table. Below 1100px it stacks under the table, as his .pc-two does, the picture capped so the
+   card is never taller than a phone's screen. */
+@media (min-width: 1101px) {
+  .pc-two.pc-two-body { grid-template-columns: minmax(0, 1fr) 380px; }
+  .pc-two-body > .pc-bodycard { position: sticky; top: 136px; }
+}
+.pc-bodycard { display: flex; flex-direction: column; gap: 12px; }
+.pc-bodycard-head { gap: 8px; }
+/* The body itself: the photograph, or the figure drawn from the numbers, with Front · Side · Back under it. */
+.pc-bodycard-body { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.pc-bodycard-body .bodyv__photo { max-width: 100%; }
+.pc-bodycard-body .bodyv__photo-frame { grid-template-columns: minmax(0, 1fr) 96px; }
+.pc-bodycard-body .bodyv__figure--full { max-width: 220px; }
+.pc-bodycard-body .bodyv__empty-state .bodyv__figure--full { max-width: 120px; }
+.pc-bodycard-choose { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 6px 4px 4px; }
+.pc-bodycard-ghost { opacity: .5; }
+.pc-bodycard-ghost .pc-sil { display: block; height: 128px; width: auto; max-width: none; }
+.pc-bodycard-ask { margin: 4px 0 0; font: 500 19px/1.25 var(--pc-fd); letter-spacing: .02em; color: var(--pc-ink); }
+.pc-bodycard-why { margin: 0; font-size: 12.5px; color: var(--pc-mut); max-width: 30ch; }
+.pc-bodycard-kinds { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
+.pc-bodycard-kinds button { min-width: 128px; padding: 9px 16px; font-size: 13px; }
+.pc-bodycard-kinds button[aria-pressed="true"] { opacity: .55; cursor: default; }
+.pc-bodycard-line { margin: 0; font-size: 12.5px; color: var(--pc-mut); text-align: center; }
+:where(.pc-own) button.pc-bodycard-switch { padding: 0; background: none; color: var(--pc-ac); font-weight: 600; font-size: inherit; text-decoration: underline; }
+.pc-bodycard-error { margin: 0; font-size: 12.5px; color: var(--pc-rd); text-align: center; }
+@media (max-width: 1100px) {
+  .pc-bodycard-body .bodyv__photo { max-width: 340px; }
+}
+.pc-bodycard-ghost .pc-mk { display: none; }

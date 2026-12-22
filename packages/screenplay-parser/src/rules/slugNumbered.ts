@@ -12,8 +12,12 @@ import {
   type SluglineRule,
 } from './types.js';
 
-/** `12  INT. HOUSE - DAY  12`, or `12. LOCATION`. */
-const RE_NUMBERED = /^(\d{1,3}[A-Z]?)[.)]?\s+(.*?)(?:\s+(\d{1,3}[A-Z]?))?$/;
+/**
+ * `12  INT. HOUSE - DAY  12`, or `12. LOCATION`. Exported so page cleanup
+ * (layout/cleanup.ts) splits a numbered CONTINUED head with the same numbers
+ * this rule would read off it.
+ */
+export const RE_NUMBERED = /^(\d{1,3}[A-Z]?)[.)]?\s+(.*?)(?:\s+(\d{1,3}[A-Z]?))?$/;
 
 /**
  * Highest false-positive risk in the rule set by a wide margin.

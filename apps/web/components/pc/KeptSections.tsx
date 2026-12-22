@@ -21,6 +21,7 @@ import { CharacterBody, type CopiedFrom } from '../body/CharacterBody';
 import type { Session } from '../../lib/api';
 import { loadBodySizes } from '../../lib/body-sizes';
 import { numbersOf } from '../../lib/body-view';
+import { recordsMeasurement } from '../../lib/measured';
 import type { ExportScene } from '../../lib/breakdown-export';
 import { loadCharacterPage } from '../../lib/character-page';
 import { hrefFor, printsAnySceneNumber, sceneLabel } from '../../lib/entities';
@@ -105,12 +106,13 @@ export async function KeptMeasurements({ id }: { id: string }): Promise<React.Re
   return (
     <Kept title="The actor’s saved sizes, the body, the size charts, and charts the actor shared">
       {/* Who plays them, and the one-click copy of their saved sizes — the "copy their saved sizes here" his Overview names. */}
-      <CastingPanel characterId={character.id} characterName={character.canonicalName} measured={character.measurements !== null} />
+      <CastingPanel characterId={character.id} characterName={character.canonicalName} measured={recordsMeasurement(character.measurements)} />
       <MeasurementCategories />
       <SharedCharts characterId={character.id} />
-      {/* Keyed on the saved version: a save in the table above refreshes the page and the body starts from it. */}
+      {/* Keyed on the saved version: a save in the table above refreshes the page and the form starts from it. Its
+          panel is the readings only: the body is the card's at the top of the tab, once (figure={false}). */}
       <CharacterBody key={character.measurements?.updatedAt ?? 'unmeasured'} characterId={character.id} initial={character.measurements}
-        gender={profile?.gender ?? null} copiedFrom={copiedFrom} />
+        gender={profile?.gender ?? null} copiedFrom={copiedFrom} figure={false} />
       {sizes.state === 'ready'
         ? <BodySizes charts={sizes.charts} fits={sizes.fits} />
         : <p className="tsend__error" role="alert" data-testid="body-sizes-unreadable">The production’s size charts could not be read, so no size is shown.</p>}

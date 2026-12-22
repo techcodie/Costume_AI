@@ -628,23 +628,35 @@ export function BudgetPanel({
             {' '}
             {quote.estimate.isFake
               ? 'The FAKE provider would write empty outfits over them.'
-              : quote.estimate.costUsd === null
-                ? 'Cost UNKNOWN for this model.'
-                : (
-                  <>
-                    {/*
-                      THE DRAW COUNT IS PART OF THE PRICE. Each costume is asked
-                      N times, so a quote naming one call would be wrong by a
-                      factor of N in the direction that bills the user — and
-                      wrong silently, surfacing on the invoice. The projection
-                      already multiplies; this says so, because a figure that
-                      went up without explanation is a figure nobody trusts.
-                    */}
-                    Re-asking costs about <b>${quote.estimate.costUsd.toFixed(4)}</b> —{' '}
-                    {quote.estimate.draws} draws each, because one answer from this model is
-                    a sample rather than a measurement.
-                  </>
-                )}
+              : (
+                <>
+                  {/*
+                    THE REQUESTS FIRST: on a free AI plan (100 a day per model)
+                    they are the scarce thing, not the money. One a draw of each
+                    costume.
+                  */}
+                  <span data-testid="look-requests">
+                    That is <b>{quote.estimate.requests ?? quote.estimate.costumes * quote.estimate.draws}</b> AI
+                    request{(quote.estimate.requests ?? quote.estimate.costumes * quote.estimate.draws) === 1 ? '' : 's'}.
+                  </span>{' '}
+                  {quote.estimate.costUsd === null
+                    ? 'The cost is not known: no price is set for this model.'
+                    : quote.estimate.costUsd === 0
+                      ? 'It costs nothing (the prices are set to 0).'
+                      : <>Re-asking costs about <b>${quote.estimate.costUsd.toFixed(4)}</b>.</>}
+                  {/*
+                    THE DRAW COUNT IS PART OF THE PRICE. Each costume is asked
+                    N times, so a quote naming one call would be wrong by a
+                    factor of N in the direction that bills the user — and
+                    wrong silently, surfacing on the invoice. The projection
+                    already multiplies; this says so, because a figure that
+                    went up without explanation is a figure nobody trusts.
+                  */}
+                  {quote.estimate.draws > 1
+                    ? ` ${quote.estimate.draws} draws each, because one answer from this model is a sample rather than a measurement.`
+                    : null}
+                </>
+              )}
           </span>
           <button
             type="button" className="button button--sm" data-testid="look-run"

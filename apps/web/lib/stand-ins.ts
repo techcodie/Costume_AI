@@ -32,6 +32,7 @@
  * (`stand-in-geometry.ts`), and a test holds every one against its picture.
  */
 import type { SimulationBodyKind, SketchView } from './api';
+import type { BodyNumbers, FigureBuild } from './body-figure';
 import type { WarpRegion } from './body-warp';
 import { STAND_IN_GEOMETRY } from './stand-in-geometry';
 
@@ -162,4 +163,46 @@ export function standInWarpBands(bands: StandInBands): Partial<Record<WarpRegion
 /** What a stand-in is called on screen — always with the word that says it is not the actor. */
 export function standInName(standIn: StandIn): string {
   return `${KIND_LABEL[standIn.kind]} · ${BUILD_LABEL[standIn.build]} stand-in`;
+}
+
+/**
+ * The five girths a stand-in is matched on, off a person's own numbers — the
+ * same five the tapes on the photograph carry. A number that is missing, not
+ * finite or not positive is not a girth.
+ */
+export const STAND_IN_GIRTHS: readonly { region: WarpRegion; field: keyof BodyNumbers }[] = [
+  { region: 'shoulder', field: 'shoulderWidthCm' },
+  { region: 'chest', field: 'chestCm' },
+  { region: 'waist', field: 'waistCm' },
+  { region: 'hip', field: 'hipsCm' },
+  { region: 'thigh', field: 'thighCm' },
+];
+
+export function standInGirths(numbers: BodyNumbers): Partial<Record<WarpRegion, number>> {
+  const out: Partial<Record<WarpRegion, number>> = {};
+  for (const { region, field } of STAND_IN_GIRTHS) {
+    const v = numbers[field];
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) out[region] = v;
+  }
+  return out;
+}
+
+/**
+ * The stand-in for one person, and why that one: the figure closest to their
+ * girths, or the regular figure while none is measured. One answer for the
+ * Body view, the character's Body card and the roster's thumbnail, so the
+ * three cannot show different people for the same numbers.
+ */
+export function pickStandIn(kind: StandInKind, numbers: BodyNumbers): { figure: StandIn; basis: 'closest' | 'unmeasured' } {
+  const girths = standInGirths(numbers);
+  return { figure: closestStandIn(kind, girths), basis: standInMeasured(girths) ? 'closest' : 'unmeasured' };
+}
+
+/**
+ * The stand-in kind for a person's build: a woman's or a man's adult build has
+ * a photograph, a child's has none (on purpose) and no build has none (a sex
+ * we guessed is never shown).
+ */
+export function standInKindOfBuild(build: FigureBuild | null): StandInKind | null {
+  return build === 'woman' || build === 'man' ? build : null;
 }

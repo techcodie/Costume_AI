@@ -9,7 +9,10 @@
  * `lib/body-view.ts`. This file arranges them and owns three states that are
  * never a blank panel:
  *
- *   - nothing measured: a dashed outline and how to start — never a figure;
+ *   - nothing measured: a dashed outline and how to start — never a drawn
+ *     figure. Where a woman's or a man's build was chosen (or follows the
+ *     recorded gender), the regular stand-in photograph is shown instead,
+ *     labelled as the regular figure until something is measured;
  *   - no build: three buttons, and nothing drawn until one is chosen — a body
  *     we guessed is not drawn (D48);
  *   - the library refused a number: the numbers, listed, and why nothing was
@@ -17,100 +20,24 @@
  */
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import type { BodyNumbers as Numbers, DrawnView, FigureBuild } from '../../lib/body-figure';
 import {
   BUILD_BUTTON, bodyDrawing, buildLine, chosenBuild,
   type Provenance, type RecordedGender,
 } from '../../lib/body-view';
+import { standInKindOfBuild } from '../../lib/stand-ins';
 import type { MeasurementUnit } from '../../lib/units';
 import { BodyFigure, BodyOutlineEmpty } from './BodyFigure';
 import { BodyNumbers } from './BodyNumbers';
+import { ShowSwitch, ViewSwitch, useBodyShow } from './BodySwitches';
 import { StandInPhoto } from './StandInPhoto';
 
-type Show = 'photo' | 'drawing';
-const SHOWS: readonly Show[] = ['photo', 'drawing'];
-const SHOW_LABEL: Record<Show, string> = { photo: 'Photo', drawing: 'Drawing' };
-/** Where the Photo · Drawing choice is kept, per browser. */
-export const SHOW_KEY = 'costume.body.show';
+/** Where the Photo · Drawing choice is kept — re-exported from the switches, which own it. */
+export { SHOW_KEY } from './BodySwitches';
 
-/**
- * Photo · Drawing — the stand-in photograph with the tapes on it, or the
- * figure drawn from the numbers. One tab stop, like the view switch.
- */
-function ShowSwitch({ show, onShow }: { show: Show; onShow: (s: Show) => void }): React.ReactElement {
-  const refs = useRef<Partial<Record<Show, HTMLButtonElement | null>>>({});
-  const other = (s: Show): Show => (s === 'photo' ? 'drawing' : 'photo');
-  return (
-    <div className="bodyv__views bodyv__shows" role="radiogroup" aria-label="Show the body as" data-testid="body-shows">
-      {SHOWS.map((s) => (
-        <button
-          key={s}
-          ref={(el) => { refs.current[s] = el; }}
-          type="button"
-          role="radio"
-          aria-checked={show === s}
-          tabIndex={show === s ? 0 : -1}
-          className={`bodyv__view${show === s ? ' is-on' : ''}`}
-          data-testid={`body-show-${s}`}
-          onClick={() => onShow(s)}
-          onKeyDown={(e) => {
-            if (['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key)) {
-              e.preventDefault();
-              const next = other(show);
-              onShow(next);
-              refs.current[next]?.focus();
-            }
-          }}
-        >
-          {SHOW_LABEL[s]}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-const VIEWS: readonly DrawnView[] = ['front', 'side', 'back'];
-const VIEW_LABEL: Record<DrawnView, string> = { front: 'Front', side: 'Side', back: 'Back' };
 const BUILDS: readonly FigureBuild[] = ['man', 'woman', 'child'];
-
-/**
- * Front · Side · Back as ONE tab stop: the chosen view takes the focus, and
- * the arrow keys move the choice — the radio-group pattern, not three stops.
- */
-function ViewSwitch({ view, onView }: { view: DrawnView; onView: (v: DrawnView) => void }): React.ReactElement {
-  const refs = useRef<Partial<Record<DrawnView, HTMLButtonElement | null>>>({});
-  const move = (step: number): void => {
-    const next = VIEWS[(VIEWS.indexOf(view) + step + VIEWS.length) % VIEWS.length];
-    if (next === undefined) return;
-    onView(next);
-    refs.current[next]?.focus();
-  };
-  return (
-    <div className="bodyv__views" role="radiogroup" aria-label="View" data-testid="body-views">
-      {VIEWS.map((v) => (
-        <button
-          key={v}
-          ref={(el) => { refs.current[v] = el; }}
-          type="button"
-          role="radio"
-          aria-checked={view === v}
-          tabIndex={view === v ? 0 : -1}
-          className={`bodyv__view${view === v ? ' is-on' : ''}`}
-          data-testid={`body-view-${v}`}
-          onClick={() => onView(v)}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); move(1); }
-            if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
-          }}
-        >
-          {VIEW_LABEL[v]}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function BuildButtons({ onChoose }: { onChoose: (b: FigureBuild) => void }): React.ReactElement {
   return (
@@ -126,7 +53,7 @@ function BuildButtons({ onChoose }: { onChoose: (b: FigureBuild) => void }): Rea
 
 export function BodyView({
   whose, numbers, storedBuild, gender, unit, unsaved = false, provenance, sizes, onChooseBuild, actions,
-  readable = true, onRetry,
+  readable = true, onRetry, figure = true,
 }: {
   whose: 'character' | 'actor';
   numbers: Numbers;
@@ -144,40 +71,42 @@ export function BodyView({
   /** False when the measurements could not be read: the shared refusal, with Retry. */
   readable?: boolean;
   onRetry?: () => void;
+  /**
+   * False where the page shows the body somewhere else — a character's
+   * Measurements tab, whose card at the top is the one place the body is chosen
+   * and shown (CharacterBodyCard.tsx). Then this panel is the READINGS: the
+   * list, where the numbers came from, the sizes and the actions, and it says
+   * where the body is — never a second figure, photograph or switch.
+   */
+  figure?: boolean;
 }): React.ReactElement {
   const [view, setView] = useState<DrawnView>('front');
   /* A stand-in photograph first, where there is one: a costume department reads
      bodies, not diagrams. The drawing is one press away, and the choice is
-     remembered in this browser — a save remounts this view, and a choice that
-     reset on every save would be a choice nobody could keep. */
-  const [show, setShowState] = useState<Show>('photo');
-  useEffect(() => {
-    try {
-      const kept = window.localStorage.getItem(SHOW_KEY);
-      if (kept === 'photo' || kept === 'drawing') setShowState(kept);
-    } catch { /* storage refused: the default stands */ }
-  }, []);
-  const setShow = (s: Show): void => {
-    setShowState(s);
-    try { window.localStorage.setItem(SHOW_KEY, s); } catch { /* storage refused: this page only */ }
-  };
+     remembered in this browser (BodySwitches.tsx). */
+  const [show, setShow] = useBodyShow();
   const [changing, setChanging] = useState(false);
+  const chosen = useMemo(() => chosenBuild(storedBuild, gender), [storedBuild, gender]);
   const drawing = useMemo(
-    () => bodyDrawing(numbers, chosenBuild(storedBuild, gender), view),
-    [numbers, storedBuild, gender, view],
+    () => bodyDrawing(numbers, chosen, view),
+    [numbers, chosen, view],
   );
 
   /* A stand-in photograph exists for an adult woman's or man's build only — a
-     child's body is drawn, never photographed (lib/stand-ins.ts). */
-  const photoKind = drawing.state === 'drawn' && (drawing.chosen.build === 'woman' || drawing.chosen.build === 'man')
-    ? drawing.chosen.build : null;
+     child's body is drawn, never photographed, and a body nobody chose is not
+     shown at all (lib/stand-ins.ts). Before the first measurement the regular
+     figure stands in, and says why: there is nothing to draw yet, but there is
+     somebody to show the first tape on. */
+  const photoKind = (drawing.state === 'drawn' || drawing.state === 'unmeasured') && chosen !== null
+    ? standInKindOfBuild(chosen.build) : null;
   const photoShown = photoKind !== null && show === 'photo';
 
   /* A refused number goes to the console with what was asked, once per input. */
   const failedReason = drawing.state === 'failed' ? drawing.reason : null;
   useEffect(() => {
-    if (failedReason !== null) console.error('[body] the figure could not be drawn:', failedReason, numbers);
-  }, [failedReason, numbers]);
+    /* Readings only: the card that draws the body says so itself, once. */
+    if (figure && failedReason !== null) console.error('[body] the figure could not be drawn:', failedReason, numbers);
+  }, [figure, failedReason, numbers]);
 
   if (!readable) {
     return (
@@ -193,12 +122,37 @@ export function BodyView({
 
   const choose = (b: FigureBuild): void => { setChanging(false); onChooseBuild?.(b); };
 
+  if (!figure) {
+    return (
+      <section className="bodyv bodyv--readings" data-testid="body-view" data-state={drawing.state} data-whose={whose} data-figure="above">
+        <header className="bodyv__head">
+          <div>
+            <h3 className="bodyv__title">Readings</h3>
+            <p className="bodyv__kicker" data-testid="body-shown-above">The body is shown at the top of this tab.</p>
+          </div>
+          {unsaved ? <span className="bodyv__unsaved" data-testid="body-readings-unsaved">Unsaved</span> : null}
+        </header>
+        <BodyNumbers
+          numbers={numbers}
+          body={drawing.state === 'drawn' ? drawing.body : null}
+          unit={unit}
+          provenance={provenance}
+          {...(sizes === undefined ? {} : { sizes })}
+        />
+        {actions === undefined ? null : <div className="bodyv__actions">{actions}</div>}
+      </section>
+    );
+  }
+
   return (
     <section className="bodyv" data-testid="body-view" data-state={drawing.state} data-whose={whose}>
       <header className="bodyv__head">
         <div>
           <h3 className="bodyv__title">Body</h3>
-          <p className="bodyv__kicker">{photoShown ? 'These measurements on a stand-in' : 'Drawn from these measurements'}</p>
+          <p className="bodyv__kicker">
+            {!photoShown ? 'Drawn from these measurements'
+              : drawing.state === 'unmeasured' ? 'A stand-in, until the first measurement' : 'These measurements on a stand-in'}
+          </p>
         </div>
         {unsaved ? <span className="bodyv__unsaved" data-testid="body-unsaved">Unsaved</span> : null}
       </header>
@@ -208,9 +162,9 @@ export function BodyView({
         {photoKind !== null ? <ShowSwitch show={show} onShow={setShow} /> : null}
       </div>
 
-      {drawing.state === 'drawn' ? (
-        <p className="bodyv__build" data-testid="body-build-line" data-build={drawing.chosen.build} data-why={drawing.chosen.why}>
-          {buildLine(drawing.chosen, whose, photoShown ? 'Shown' : 'Drawn')}
+      {chosen !== null && (drawing.state === 'drawn' || photoShown) ? (
+        <p className="bodyv__build" data-testid="body-build-line" data-build={chosen.build} data-why={chosen.why}>
+          {buildLine(chosen, whose, photoShown ? 'Shown' : 'Drawn')}
           {onChooseBuild === undefined ? null : (
             <>
               {' · '}
@@ -222,16 +176,16 @@ export function BodyView({
           )}
         </p>
       ) : null}
-      {drawing.state === 'drawn' && changing && onChooseBuild !== undefined ? <BuildButtons onChoose={choose} /> : null}
+      {chosen !== null && (drawing.state === 'drawn' || photoShown) && changing && onChooseBuild !== undefined ? <BuildButtons onChoose={choose} /> : null}
 
       <div className="bodyv__stage">
-        {drawing.state === 'drawn' && photoKind !== null && photoShown
+        {photoKind !== null && photoShown
           ? <StandInPhoto kind={photoKind} numbers={numbers} unit={unit} view={view} />
           : null}
         {drawing.state === 'drawn' && (photoKind === null || show === 'drawing')
           ? <BodyFigure body={drawing.body} unit={unit} size="full" />
           : null}
-        {drawing.state === 'unmeasured' ? (
+        {drawing.state === 'unmeasured' && !photoShown ? (
           <div className="bodyv__empty-state" data-testid="body-unmeasured">
             <BodyOutlineEmpty size="full" label="Not measured yet" />
             <p>Not measured yet — type the first measurement and the body appears.</p>

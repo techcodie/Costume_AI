@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto';
 
 import { parseHeading } from '@costume/screenplay-parser';
 
-import { attachHeadingCorrections } from './heading-correction.js';
+import { attachHeadingCorrections, correctionsByKey, headingLabelOf } from './heading-correction.js';
 import type {
   AddOperation, ApproveOperation, BreakdownFields, BreakdownResult, BreakdownScene,
   Conflict, Constituent, MergeableScene, MergeOperation, Operation, SceneRef,
@@ -81,10 +81,42 @@ export function omittedMergeTargets<S extends MergeableScene>(
   return targets.filter((t) => resolve(parsed, t)?.omitted === true);
 }
 
-/** How a scene is named in a message a human reads. */
-function name(ref: SceneRef): string {
-  return ref.displayNumber === null ? ref.slug : `${ref.displayNumber} ${ref.slug}`;
+/** How a sentence a human reads names a parsed scene. */
+export type SceneRefNamer = (ref: SceneRef) => string;
+
+/**
+ * NAME A SCENE BY THE HEADING THE BREAKDOWN SHOWS FOR IT.
+ *
+ * A ref records the script's slug, and a refusal used to print it. Where a
+ * person has corrected that scene's heading (✎ Edit scene), every screen shows
+ * the corrected one with its mark, so a refusal quoting the script's heading
+ * named a scene the reader could not find. Found by IDENTITY: the ref resolves
+ * to a parsed scene as replay resolves it, and the correction is looked up by
+ * that scene's `p:` key in `correctionsByKey` — the same lookup the views that
+ * read scene rows use, which also finds a merged scene's correction from the
+ * constituent whose heading it is. Said as corrected (`headingLabelOf`), since a
+ * sentence carries no mark. A ref that no longer resolves keeps the script's
+ * heading: there is no scene on screen to correct.
+ */
+export function sceneRefNamer<S extends MergeableScene>(
+  parsed: readonly S[], scenes: readonly BreakdownScene<S>[],
+): SceneRefNamer {
+  const corrections = correctionsByKey(scenes);
+  return (ref) => {
+    const hit = resolve(parsed, ref);
+    const correction = hit === null ? null : corrections.get(`p:${hit.fingerprint}`) ?? null;
+    const heading = headingLabelOf({ slug: ref.slug, headingCorrection: correction });
+    return ref.displayNumber === null ? heading : `${ref.displayNumber} ${heading}`;
+  };
 }
+
+/**
+ * A conflict whose sentence names scenes. The sentence is written once the
+ * replay has finished, because a heading correction is attached to the FINAL
+ * breakdown (after every merge and add) and the name must be the one shown
+ * there.
+ */
+type PendingConflict = Omit<Conflict, 'message'> & { message: string | ((name: SceneRefNamer) => string) };
 
 /** Working entry: a scene plus the parsed scenes it is made of. */
 interface Entry<S extends MergeableScene> {
@@ -428,7 +460,8 @@ export function applyOperations<S extends MergeableScene>(
   parsed: readonly S[],
   log: readonly Operation[],
 ): BreakdownResult<S> {
-  const { live, conflicts } = liveOperations(log);
+  const { live, conflicts: unnamed } = liveOperations(log);
+  const conflicts: PendingConflict[] = unnamed;
   let entries: Entry<S>[] = parsed.map((s) => ({
     scene: { ...s, ...UNMERGED },
     parts: [s],
@@ -539,16 +572,18 @@ export function applyOperations<S extends MergeableScene>(
     entries.map((e, i) => ({ ...e.scene, index: i })),
     live,
   );
+  // A conflict names its scenes against the FINAL breakdown, where a heading correction is attached.
+  const name = sceneRefNamer(parsed, corrected.scenes);
   return {
     scenes: corrected.scenes,
-    conflicts,
+    conflicts: conflicts.map((c) => ({ ...c, message: typeof c.message === 'string' ? c.message : c.message(name) })),
     applied: applied + corrected.applied,
   };
 }
 
 function applyMerge<S extends MergeableScene>(
   entries: Entry<S>[], seq: number, op: MergeOperation,
-): { entries: Entry<S>[] } | { conflict: Conflict } {
+): { entries: Entry<S>[] } | { conflict: PendingConflict } {
   const parsed = entries.flatMap((e) => e.parts);
 
   // 1. Every target must still exist in this parse.
@@ -560,7 +595,7 @@ function applyMerge<S extends MergeableScene>(
         conflict: {
           seq,
           code: 'scene_not_found',
-          message: `Scene ${name(ref)} is not in this parse, so the merge cannot be applied.`,
+          message: (name) => `Scene ${name(ref)} is not in this parse, so the merge cannot be applied.`,
           targets: op.targets,
         },
       };
@@ -593,7 +628,7 @@ function applyMerge<S extends MergeableScene>(
         conflict: {
           seq,
           code: 'already_consumed',
-          message:
+          message: (name) =>
             `Scene ${name(op.targets[0] as SceneRef)} is already part of a merged scene `
             + 'that this merge would have to break apart. Undo that merge first.',
           targets: op.targets,
@@ -644,21 +679,22 @@ function applyMerge<S extends MergeableScene>(
  */
 function applyAdd<S extends MergeableScene>(
   entries: Entry<S>[], op: Operation, body: AddOperation,
-): { entries: Entry<S>[] } | { conflict: Conflict } {
+): { entries: Entry<S>[] } | { conflict: PendingConflict } {
   const parsed = entries.flatMap((e) => e.parts);
 
   let at = -1;
-  if (body.after !== null) {
-    const anchor = resolve(parsed, body.after);
+  const after = body.after;
+  if (after !== null) {
+    const anchor = resolve(parsed, after);
     if (anchor === null) {
       return {
         conflict: {
           seq: op.seq,
           code: 'anchor_not_found',
-          message:
-            `The scene this one was added after — ${name(body.after)} — is not in this parse, `
+          message: (name) =>
+            `The scene this one was added after — ${name(after)} — is not in this parse, `
             + 'so there is nowhere to put it.',
-          targets: [body.after],
+          targets: [after],
         },
       };
     }
@@ -823,7 +859,7 @@ function applyAdd<S extends MergeableScene>(
  */
 function applyApprove<S extends MergeableScene>(
   entries: Entry<S>[], op: Operation, body: ApproveOperation,
-): { entries: Entry<S>[] } | { conflict: Conflict } {
+): { entries: Entry<S>[] } | { conflict: PendingConflict } {
   const parsed = entries.flatMap((e) => e.parts);
   const wanted: string[] = [];
   for (const ref of body.targets) {
@@ -833,7 +869,7 @@ function applyApprove<S extends MergeableScene>(
         conflict: {
           seq: op.seq,
           code: 'scene_not_found',
-          message: `Scene ${name(ref)} is not in this parse, so it cannot be approved.`,
+          message: (name) => `Scene ${name(ref)} is not in this parse, so it cannot be approved.`,
           targets: body.targets,
         },
       };
@@ -850,7 +886,7 @@ function applyApprove<S extends MergeableScene>(
       conflict: {
         seq: op.seq,
         code: 'already_consumed',
-        message:
+        message: (name) =>
           `The approved scene no longer exists as approved: ${body.targets.map(name).join(', ')} `
           + 'is now part of a differently-composed scene. Approve the new one.',
         targets: body.targets,

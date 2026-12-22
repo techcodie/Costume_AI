@@ -64,34 +64,53 @@ export function StaleBanner({
         {/* WHICH WAY THE VERSIONS DIFFER decides what may be said about them.
             "May have improved" is true only when the running parser is the
             later one; after a rollback it is the earlier one, and the same
-            sentence would recommend a downgrade. lib/parser-version-order.ts. */}
+            sentence would recommend a downgrade. lib/parser-version-order.ts.
+            Each says, in plain words, WHAT HAPPENED and then WHAT YOU CAN DO:
+            the versions stay, but as the detail, not as the message. */}
         {order === 'newer' ? (
-          <p className="stale-banner__line">
-            This breakdown was made with parser <b data-testid="stale-from">{parserVersion}</b>,
-            a later version than the one this site runs now,{' '}
-            <b data-testid="stale-to">{currentParserVersion}</b>. Re-parsing would read the
-            file with the earlier parser and replace the breakdown, so it can undo fixes made
-            since. Nothing needs uploading again.
-          </p>
+          <>
+            <p className="stale-banner__line">
+              This breakdown was made by a newer version of our script reader
+              (<b data-testid="stale-from">{parserVersion}</b>) than the one this site runs now
+              (<b data-testid="stale-to">{currentParserVersion}</b>). Reading the script again now would
+              use the older reader, and it can undo fixes made since.
+            </p>
+            <p className="stale-banner__line stale-banner__next">
+              You can keep working with this breakdown as it is. To compare first, press
+              “What would change?”.
+            </p>
+          </>
         ) : order === 'older' ? (
-          <p className="stale-banner__line">
-            This breakdown was made with parser <b data-testid="stale-from">{parserVersion}</b>;
-            the current one is <b data-testid="stale-to">{currentParserVersion}</b>. Scene
-            boundaries may have improved since — re-parsing reads the file we already have and
-            replaces the breakdown. Nothing needs uploading again.
-          </p>
+          <>
+            <p className="stale-banner__line">
+              This breakdown was made by an older version of our script reader
+              (<b data-testid="stale-from">{parserVersion}</b>; this site now runs{' '}
+              <b data-testid="stale-to">{currentParserVersion}</b>). The way it finds scenes may have
+              improved since, so reading the script again could give a more accurate breakdown.
+            </p>
+            <p className="stale-banner__line stale-banner__next">
+              Press “What would change?” to see the difference first. “Read the script again” uses the
+              file you already uploaded and replaces this breakdown: there is nothing to upload.
+            </p>
+          </>
         ) : (
-          <p className="stale-banner__line">
-            This breakdown was made with parser <b data-testid="stale-from">{parserVersion}</b>;
-            the current one is <b data-testid="stale-to">{currentParserVersion}</b>. Re-parsing
-            reads the file we already have with the current parser and replaces the breakdown.
-            Nothing needs uploading again.
-          </p>
+          <>
+            <p className="stale-banner__line">
+              This breakdown was made by a different version of our script reader
+              (<b data-testid="stale-from">{parserVersion}</b>) from the one this site runs now
+              (<b data-testid="stale-to">{currentParserVersion}</b>).
+            </p>
+            <p className="stale-banner__line stale-banner__next">
+              Press “What would change?” to see the difference first. “Read the script again” uses the
+              file you already uploaded and replaces this breakdown with one from the current version:
+              there is nothing to upload.
+            </p>
+          </>
         )}
         {previewState === 'failed' ? (
           <p className="stale-banner__error" data-testid="preview-failed">
-            The preview could not be loaded. That is a failed request, not a statement that
-            nothing would change — do not read it as a green light.
+            We could not load what would change, so we cannot say yet whether anything would.
+            Nothing has been changed. Press “What would change?” to try again.
           </p>
         ) : null}
 
@@ -101,22 +120,22 @@ export function StaleBanner({
               <b data-testid="preview-scenes">
                 {preview.sceneCountNow} scenes → {preview.sceneCountAfter}
               </b>
-              {' · '}parser {preview.parserVersionNow} → {preview.parserVersionAfter}
+              {' · '}version {preview.parserVersionNow} → {preview.parserVersionAfter}
             </p>
             <ul>
               <li>
-                {preview.matched.byFingerprint} matched exactly,{' '}
-                {preview.matched.bySlug} by heading,{' '}
-                {preview.matched.byPosition} by position only,{' '}
+                {preview.matched.byFingerprint} found unchanged,{' '}
+                {preview.matched.bySlug} matched by their heading,{' '}
+                {preview.matched.byPosition} matched only by where they fall in the script,{' '}
                 {preview.matched.unmatched} new
               </li>
               <li data-testid="preview-dropped">
-                <b>{preview.dropped}</b> existing scene{preview.dropped === 1 ? '' : 's'} would
-                have no counterpart
+                <b>{preview.dropped}</b> scene{preview.dropped === 1 ? '' : 's'} in this breakdown would
+                have no match in the new one
               </li>
               <li>
                 {preview.approvalsCarried} approval
-                {preview.approvalsCarried === 1 ? '' : 's'} carried forward
+                {preview.approvalsCarried === 1 ? '' : 's'} kept
               </li>
               {/*
                 WHAT ELSE IS ATTACHED. The re-parse that lost 500 analyses
@@ -124,7 +143,7 @@ export function StaleBanner({
                 as covering everything.
               */}
               <li data-testid="preview-attached">
-                also attached: {preview.attached.operations} edits,{' '}
+                also linked to these scenes: {preview.attached.operations} edits,{' '}
                 {preview.attached.analyses} analyses, {preview.attached.tags} tags,{' '}
                 {preview.attached.looks} costume looks
               </li>
@@ -132,18 +151,18 @@ export function StaleBanner({
                 <li className="stale-banner__warn" data-testid="preview-orphaned">
                   ⚠ <b>{preview.analysesLosingTheirScene}</b> paid{' '}
                   analys{preview.analysesLosingTheirScene === 1 ? 'is' : 'es'} would lose the
-                  scene they describe. The rows survive — nothing deletes them — but they stop
-                  matching anything and become invisible.
+                  scene they describe. They are not deleted, but they would no longer show on any
+                  scene.
                 </li>
               ) : null}
             </ul>
-            <p className="stale-banner__note">Nothing has been written. This is a preview.</p>
+            <p className="stale-banner__note">This is only a preview: nothing has changed yet.</p>
           </div>
         ) : null}
 
         {state === 'failed' && detail !== null ? (
           <p className="stale-banner__error" data-testid="stale-error">
-            {detail} The existing breakdown is untouched.
+            {detail} Your breakdown has not changed.
           </p>
         ) : null}
       </div>
@@ -173,16 +192,16 @@ export function StaleBanner({
             .then(async (r) => {
               if (r.ok) { onReparsed(); setState('idle'); return; }
               const body = await r.json().catch(() => ({}));
-              setDetail(typeof body.message === 'string' ? body.message : 'The re-parse failed.');
+              setDetail(typeof body.message === 'string' ? body.message : 'Reading the script again did not work.');
               setState('failed');
             })
             .catch(() => {
-              setDetail('The re-parse could not be started.');
+              setDetail('Reading the script again could not be started.');
               setState('failed');
             });
         }}
       >
-        {state === 'running' ? 'Re-parsing…' : 'Re-parse with the current parser'}
+        {state === 'running' ? 'Reading the script…' : 'Read the script again'}
       </button>
     </div>
   );

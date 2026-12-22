@@ -131,6 +131,8 @@ import type { PresetWrite } from '../lib/body-types';
 import { bodyByRegion } from '../lib/fit';
 import type { BodyNumbers, FigureBuild } from '../lib/body-figure';
 import { BodyMini } from './body/BodyMini';
+import { StandInPhoto } from './body/StandInPhoto';
+import type { StandIn, StandInBasis, StandInKind } from '../lib/stand-ins';
 
 /** Every view a photograph is stored for. Back is the same actor from behind:
  * uploaded, marked and shown as the front is, and the photograph the body
@@ -348,6 +350,7 @@ export function ActorReferenceWorkspace({
   spec, unit, locked, selectedPomId, uploadBusy,
   onSpecChanged, onSelectPom, onUploadPhoto, onRemovePhoto, onUploadReference, simulation, bodySimulator,
   standInImageUrl, standIn, bodyPoms, onSetBodyValue, photoReference = null, onPhotoReference,
+  standInFigure = null, onChooseBodyKind,
 }: {
   spec: MeasurementSpecificationDetail;
   unit: MeasurementUnit;
@@ -409,6 +412,15 @@ export function ActorReferenceWorkspace({
   /** Offers regions the reference has not seen yet; the owner keeps the first
    * value for each and ignores the rest. */
   onPhotoReference?: (found: WarpReference) => void;
+  /**
+   * The stand-in photograph the fitting stands on while the actor has none —
+   * the same figure Live Body and Body show, and why it is that one — or null
+   * when no woman's or man's body is chosen. The empty Photo tab makes it the
+   * subject of the screen until a photograph is uploaded.
+   */
+  standInFigure?: { figure: StandIn; basis: StandInBasis } | null;
+  /** Chooses the specification's body — the same setting Live Body's "Show a woman" writes. Absent: read-only. */
+  onChooseBodyKind?: (kind: StandInKind) => void;
 }): React.ReactElement {
   /**
    * ── PHOTO OPENS, EVEN WITH NO PHOTOGRAPH IN IT ──
@@ -1857,7 +1869,9 @@ export function ActorReferenceWorkspace({
           </div>
         )}
 
-        {mode === 'photo' ? (
+        {/* Select · Measure · Calibrate, and the zoom, work on a photograph: with none uploaded they are not
+            shown at all, rather than shown and inert (22 Dec). They appear with the first upload. */}
+        {mode === 'photo' && imageUrl !== null ? (
           <div className="actorws__group" role="group" aria-label="Actor tool">
             {(['select', 'measure', 'calibrate'] as const).map((t) => (
               <button
@@ -1879,7 +1893,7 @@ export function ActorReferenceWorkspace({
             and the body are shown at one size so they can be compared — and a
             control that changes a percentage and nothing else is a control
             that lies about what it did. */}
-        {mode !== 'reference' ? (
+        {mode !== 'reference' && !(mode === 'photo' && imageUrl === null) ? (
           <div className="actorws__group actorws__group--end" role="group" aria-label="Zoom">
             <button
               type="button" className="actorws__seg" data-testid="actor-zoom-out"
@@ -3009,26 +3023,54 @@ export function ActorReferenceWorkspace({
             {simulation(fittingView)}
           </div>
         ) : imageUrl === null ? (
-          <div className="actorws__empty" data-testid="actor-empty">
-            {/* The upload stays the primary action: this is a screen for
-                measuring an actor, and opening it on the croquis made it read
-                as a drawing tool (the lesson §6 records). */}
-            <strong>No {VIEW_LABEL[view]?.toLowerCase()} photo yet — upload one to mark measurements on it.</strong>
-            <button
-              type="button" className="actorws__seg is-primary"
-              data-testid="actor-empty-upload"
-              disabled={locked || uploadBusy !== null || busy}
-              onClick={() => { replaceRef.current = 'keep'; fileRef.current?.click(); }}
-            >
-              Upload {VIEW_LABEL[view]?.toLowerCase()} photo
-            </button>
-            {/* AND THE BODY THESE NUMBERS DESCRIBE, small, beside it (Update 5,
-                Prompt 14d): drawn by lib/body-figure.ts from this
-                specification's own measurements on its chosen build — the
-                dashed outline while there are none, and no body guessed
-                while no build is chosen. */}
+          /*
+           * ── NO PHOTOGRAPH YET: THE STAND-IN IS THE SUBJECT (22 Dec) ──
+           *
+           * This used to be a sentence, a button and a 60px figure in a box
+           * built for a full-length photograph. Now the box holds a body: the
+           * stand-in photograph these measurements stand on — the same figure
+           * Live Body projects — with a tape at every measured girth, labelled
+           * a stand-in and not this person. The upload stays the primary
+           * action beside it: this is a screen for measuring an ACTOR, and the
+           * stand-in is what it shows until there is one. With no woman's or
+           * man's body chosen, nothing is guessed: the choice is the first
+           * action, and the upload the second.
+           */
+          <div className="actorws__empty actorws__empty--hero" data-testid="actor-empty"
+            data-body={standInFigure === null ? (specBuild === 'child' ? 'child' : 'none') : 'stand-in'}>
             <div className="actorws__empty-body" data-testid="actor-empty-body">
-              <BodyMini numbers={specBodyNumbers} storedBuild={specBuild} gender={null} unit={unit} />
+              {standInFigure !== null ? (
+                <StandInPhoto kind={standInFigure.figure.kind} numbers={specBodyNumbers} unit={unit}
+                  view={view as ActorView} pick={standInFigure} />
+              ) : (
+                <BodyMini numbers={specBodyNumbers} storedBuild={specBuild} gender={null} unit={unit} />
+              )}
+            </div>
+            <div className="actorws__empty-side">
+              <strong>No {VIEW_LABEL[view]?.toLowerCase()} photo yet — upload one to mark measurements on it.</strong>
+              {standInFigure !== null ? (
+                <p className="actorws__empty-say">Until then these measurements stand on a stand-in, who is not the actor.</p>
+              ) : specBuild === null && onChooseBodyKind !== undefined && !locked ? (
+                <>
+                  <p className="actorws__empty-say">Or see them on a stand-in first. No body is guessed — choose one:</p>
+                  <div className="actorws__empty-kinds" role="group" aria-label="Stand-in to show" data-testid="actor-empty-kinds">
+                    {(['woman', 'man'] as const).map((k) => (
+                      <button key={k} type="button" className="actorws__choice" data-testid={`actor-empty-kind-${k}`}
+                        onClick={() => onChooseBodyKind(k)}>
+                        Show a {k}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : null}
+              <button
+                type="button" className="actorws__seg is-primary actorws__empty-upload"
+                data-testid="actor-empty-upload"
+                disabled={locked || uploadBusy !== null || busy}
+                onClick={() => { replaceRef.current = 'keep'; fileRef.current?.click(); }}
+              >
+                {uploadBusy === view ? 'Uploading…' : `Upload ${VIEW_LABEL[view]?.toLowerCase()} photo`}
+              </button>
               <p className="actorws__empty-alt">
                 The body these measurements describe — open{' '}
                 <button type="button" className="actorws__link" data-testid="actor-empty-open-fitting" onClick={() => chooseMode('simulation')}>
@@ -3383,7 +3425,8 @@ export function ActorReferenceWorkspace({
                 if (file !== undefined) void handleFile(file);
               }}
             />
-            <button
+            {/* With no photograph the empty frame above holds the upload: a second one here said the same twice. */}
+            {imageUrl === null ? null : <button
               type="button" className="actorws__seg"
               data-testid="actor-upload"
               disabled={locked || uploadBusy !== null || busy}
@@ -3394,8 +3437,8 @@ export function ActorReferenceWorkspace({
             >
               {uploadBusy === view
                 ? 'Uploading…'
-                : imageUrl === null ? `Upload ${VIEW_LABEL[view]?.toLowerCase()} photo` : 'Replace photo'}
-            </button>
+                : 'Replace photo'}
+            </button>}
             {imageUrl !== null ? (
               <button
                 type="button" className="actorws__seg"
@@ -3414,11 +3457,12 @@ export function ActorReferenceWorkspace({
             but every value on it reads 0cm, and that needs saying rather than
             leaving a table of zeros to be discovered.
           */}
-          <p className="actorws__calibration" data-testid="actor-calibration-state">
+          {/* Only once there is a photograph to calibrate: before that it described marks nobody can make. */}
+          {imageUrl === null ? null : <p className="actorws__calibration" data-testid="actor-calibration-state">
             {calibration === null
               ? `${VIEW_LABEL[view]} is not calibrated — marks are stored, but measure 0cm until it is.`
               : `${VIEW_LABEL[view]} calibrated: ${calibration.knownCm}cm reference.`}
-          </p>
+          </p>}
         </div>
       ) : null}
 

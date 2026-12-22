@@ -270,9 +270,21 @@ export interface AnalysisEstimate {
   model: string;
   missingScenes: number;
   totalScenes: number;
+  /** The run's own size when one was asked for (the next 10, 25); null for the whole scope. */
+  limit?: number | null;
   scenes: number;
+  /** AI requests the run makes: one a scene, a floor (an answer that fails its checks is asked once more). */
+  requests?: number;
+  /** Scenes too long for one request to the AI service: not sent, and not counted in `requests`. */
+  tooLong?: number;
+  /** What the AI service last said is left today for this model, with when; null until it has answered once. */
+  allowance?: {
+    model: string; requestsLimit: number | null; requestsRemaining: number | null;
+    tokensLimit: number | null; tokensRemaining: number | null; readAt: string;
+  } | null;
   inputTokens: number;
   outputTokens: number;
+  /** 0 is a declared price of 0 (a free plan); null is no price set — "not known", never zero. */
   costUsd: number | null;
   isFake: boolean;
 }
@@ -522,8 +534,10 @@ export type BudgetResponse = {
 export interface LookEstimate {
   scriptId: string; provider: string; model: string;
   costumes: number;
-  /** Each costume is asked this many times. The projection already includes it. */
+  /** Each costume is asked this many times. The projection already includes it. One on the compatible service. */
   draws: number;
+  /** AI requests the run makes: one a draw of each costume asked. */
+  requests?: number;
   inputTokens: number; outputTokens: number;
   costUsd: number | null; isFake: boolean;
 }
@@ -651,6 +665,45 @@ export interface Character {
   costumeCount: number;
   /** A boolean, not the numbers: the roster only asks whether anyone was measured. */
   hasMeasurements: boolean;
+  /**
+   * The body a person chose for this character — man, woman or child — or
+   * null. Not a measurement: a character nobody has measured can have one, so
+   * the stand-in photograph shows before the first tape (0131 `build`).
+   * Optional because older API builds do not send it.
+   */
+  bodyBuild?: 'man' | 'woman' | 'child' | null;
+  /**
+   * The production's scripts that name this character as they read now, with how many of each one's scenes print
+   * the cue (apps/api/src/cast/in-script.ts). Empty for a name no script prints now.
+   */
+  inScripts: InScript[];
+  /**
+   * LEFT BEHIND: the production has a reading and no script of it names this row — a name only an earlier reading
+   * put in the cast. The row is kept, with whatever a person recorded on it, and is not counted among the people.
+   */
+  leftBehind: boolean;
+}
+
+/** One script that names a character as it reads now, and in how many of its scenes. */
+export interface InScript { scriptId: string; scenes: number }
+
+/**
+ * Where a roster row stands against the script as it reads now: NAMED by a script, LEFT BEHIND by a re-read, or
+ * UNREAD — the production has no reading to say either. One production's rows are all named-or-left-behind, or all
+ * unread, never a mix (apps/api/src/cast/in-script.ts).
+ */
+export type Standing = 'named' | 'left-behind' | 'unread';
+
+export function standingOf(c: Pick<Character, 'inScripts' | 'leftBehind'>): Standing {
+  return c.leftBehind ? 'left-behind' : c.inScripts.length > 0 ? 'named' : 'unread';
+}
+
+/** What every surface says, in place of a scene count, for a LEFT BEHIND row (components/EarlierReading.tsx). */
+export const EARLIER_ONLY = 'only in an earlier reading';
+
+/** Is this row one of the production's people — every row but a name only an earlier reading printed? */
+export function countedAsCast(c: Pick<Character, 'leftBehind'>): boolean {
+  return !c.leftBehind;
 }
 
 /** Where a character appears, with the presence flag from the join row. */

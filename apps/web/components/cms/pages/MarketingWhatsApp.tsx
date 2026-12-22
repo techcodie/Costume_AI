@@ -62,7 +62,7 @@ export function MarketingWhatsApp(): React.ReactElement {
       <CmsTable id="mkw" name="campaigns" rows={rows} search={['name', 'msg']} filters={[{ k: 'status', l: 'Status' }]}
         add="New campaign" onAdd={() => setEd({ id: null, name: '', msg: 'Hi {name}, ', picture: null, audience: specOf({ sub: 'any' }) })}
         cols={[
-          { k: 'name', l: 'Campaign', f: (r) => <><b>{r.name}</b><small style={{ display: 'block', color: '#999' }}>{r.msg ?? ''}</small></> },
+          { k: 'name', l: 'Campaign', f: (r) => <><b>{r.name}</b><small style={{ display: 'block', color: 'var(--cms-faint)' }}>{r.msg ?? ''}</small></> },
           { k: 'count', l: 'Sent to', a: 'right', f: () => '–' },
           { k: 'status', l: 'Status', f: (r) => <span className={cx('cmp h')}>{r.status}</span> },
           { k: 'at', l: 'Date', v: (r) => Date.parse(r.at), f: (r) => dS(r.at) },

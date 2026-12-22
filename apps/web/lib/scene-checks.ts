@@ -28,7 +28,7 @@ export const CHECK_RULES: Record<CheckRule, { name: string; rule: string }> = {
   },
   'no-garments': {
     name: 'A costume has no garments yet',
-    rule: 'A character on camera here wears a costume with no garments named for it yet.',
+    rule: 'A character in this scene, on camera or heard off-screen, wears a costume with no garments named for it yet.',
   },
   'not-priced': {
     name: 'A costume is not priced',

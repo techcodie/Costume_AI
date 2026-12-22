@@ -123,9 +123,12 @@ test('J.1 script to screen: from a new production to the actual cost, by clickin
   await page.getByTestId('field-chestCm').pressSequentially('96');
   await page.getByTestId('field-waistCm').pressSequentially('78');
   await page.getByTestId('field-hipsCm').pressSequentially('100');
-  // A parsed character has no recorded gender, so nothing is drawn until a build is chosen (D48).
+  // A parsed character has no recorded gender, so nothing is drawn until a build is chosen (D48) —
+  // in the Body card at the top of the tab, the one place the body is shown. The typing above is
+  // unsaved, so the choice joins it and the form's Save keeps both.
   await expect(page.getByTestId('body-view')).toHaveAttribute('data-state', 'no-build');
-  await page.getByTestId('body-build-woman').click();
+  await page.getByTestId('pc-body').getByTestId('pc-body-show-woman').click();
+  await expect(page.getByTestId('field-chestCm')).toHaveValue('96');
   await page.getByTestId('save-measurements').click();
   await expect(page.getByTestId('saved')).toBeVisible();
   await expect(page.getByTestId('body-view')).toHaveAttribute('data-state', 'drawn');

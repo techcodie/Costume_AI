@@ -273,7 +273,7 @@ function ByLine({ by, api, testid }: { by: RunBy; api: VaApi; testid: string }):
   const stale = staleOf(by, api);
   return (
     <p className="va-small" data-testid={testid} data-provider={by.provider} data-stale={stale ? 'true' : 'false'}>
-      {writtenBy(by)}.{by.trimmed ? ` ${VA_COPY.trimmed}` : ''}
+      {writtenBy(by)}.{by.trimmed ? ` ${VA_COPY.trimmed(by.readChars ?? null)}` : ''}
       {stale ? <span className="va-bad" data-testid={`${testid}-stale`}> {VA_COPY.stale}</span> : null}
     </p>
   );

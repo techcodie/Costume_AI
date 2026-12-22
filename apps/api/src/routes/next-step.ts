@@ -28,6 +28,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
+import { recordedSql } from '../body/measurement-columns.js';
 import { UUID } from '../entities.js';
 
 export interface NextStep {
@@ -46,7 +47,7 @@ export interface NextStep {
 async function forCharacter(tx: OrgTx, id: string): Promise<NextStep | null | undefined> {
   const [c] = await tx<{ id: string; name: string; measured: boolean; costumes: number }[]>`
     select c.id, c.canonical_name as name,
-      exists (select 1 from character_measurements m where m.character_id = c.id) as measured,
+      exists (select 1 from character_measurements m where m.character_id = c.id and ${tx.unsafe(recordedSql('m'))}) as measured,
       (select count(*)::int from costumes co where co.character_id = c.id) as costumes
     from characters c where c.id = ${id}::uuid`;
   if (c === undefined) return undefined;
@@ -106,7 +107,7 @@ async function forProduction(tx: OrgTx, id: string): Promise<NextStep | null | u
   // The character to measure first is chosen by name, never by a list position.
   const [c] = await tx<{ id: string; name: string }[]>`
     select c.id, c.canonical_name as name from characters c
-    where c.project_id = ${id}::uuid and not exists (select 1 from character_measurements m where m.character_id = c.id)
+    where c.project_id = ${id}::uuid and not exists (select 1 from character_measurements m where m.character_id = c.id and ${tx.unsafe(recordedSql('m'))})
     order by lower(c.canonical_name), c.id limit 1`;
   if (c !== undefined) {
     return { key: 'measure', label: `Measure ${c.name}`, kind: 'character', id: c.id, parent: null, view: 'measurements', query: null, href: null };

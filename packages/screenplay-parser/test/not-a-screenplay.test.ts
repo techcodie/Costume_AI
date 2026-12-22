@@ -181,7 +181,12 @@ describe('the refusal is what empties the result (each source shows the failure 
     const [name, format] = key.split('/') as ['av' | 'play', 'text' | 'pdf'];
     const source = name === 'av' ? AV_AD : STAGE_PLAY;
     const input = format === 'text' ? source : new Uint8Array(await readFile(path.join(dir, `${name}.pdf`)));
-    const r = await withDisabled(name === 'av' ? 'refuse:av-script' : 'refuse:stage-play', () => parseScreenplay(input));
+    // A play also has no screenplay heading and mostly inline speech, so the
+    // inline-speech recogniser (which runs after the play's) is switched off
+    // with it: the premise is the play read as a screenplay.
+    const r = name === 'av'
+      ? await withDisabled('refuse:av-script', () => parseScreenplay(input))
+      : await withDisabled('refuse:stage-play', () => withDisabled('refuse:inline-speech', () => parseScreenplay(input)));
     expect(r.scenes.length + r.characters.length).toBeGreaterThan(0);
   });
 });
@@ -343,5 +348,46 @@ describe('the recognisers test the format itself', () => {
     const r = await parseScreenplay(STAGE_PLAY, { forceHeaderStyle: 'custom' });
     expect(r.warnings.map((x) => x.code)).not.toContain('stage_play_script');
     expect(r.warnings.map((x) => x.code)).toContain('style_forced_by_user');
+  });
+});
+
+describe('a declared format with no scene in it says so', () => {
+  /*
+   * sniffFormat calls a text file Fountain when a line starts with one of
+   * Fountain's marks, and a handle or a hashtag is one. With no scene heading
+   * in it the read makes no scene, which is right; it used to say nothing,
+   * which read as a confident empty breakdown (v-reel-and-youtube).
+   */
+  const PLAN = [
+    '@vesna.ferry — PLAN, WEEK 3',
+    '#ferry #coat',
+    '',
+    'Three looks, one ferry, the same coat in each.',
+    '',
+  ].join('\n');
+
+  it('a file sniffed as Fountain makes no scene, and the warning says why it was read as Fountain', async () => {
+    const r = await parseScreenplay(PLAN);
+    expect(r.sourceFormat).toBe('fountain');
+    expect(r.scenes).toEqual([]);
+    const said = r.warnings.filter((x) => x.code === 'declared_format_no_scene_heading');
+    expect(said).toHaveLength(1);
+    expect(said[0]?.message).toContain("because a line begins with one of Fountain's marks");
+    expect(said[0]?.severity).toBe('warn');
+  });
+
+  it('a file the caller declared as Fountain says it found no heading, without the sniffing reason', async () => {
+    const r = await parseScreenplay(PLAN, { format: 'fountain' });
+    expect(r.scenes).toEqual([]);
+    const said = r.warnings.filter((x) => x.code === 'declared_format_no_scene_heading');
+    expect(said).toHaveLength(1);
+    expect(said[0]?.message).not.toContain('because');
+  });
+
+  it('a Fountain file with a scene heading raises nothing new', async () => {
+    const r = await parseScreenplay(['Title: The Ferry', '', 'INT. FERRY - NIGHT', '', 'VESNA waits.', ''].join('\n'));
+    expect(r.sourceFormat).toBe('fountain');
+    expect(r.scenes).toHaveLength(1);
+    expect(r.warnings.map((x) => x.code)).not.toContain('declared_format_no_scene_heading');
   });
 });

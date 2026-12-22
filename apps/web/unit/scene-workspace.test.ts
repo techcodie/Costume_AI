@@ -12,19 +12,19 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import type { CostumeView, Scene, SceneCharacter } from '../lib/api';
+import type { BodyElement, CostumeView, Scene, SceneCharacter } from '../lib/api';
 import type { ExportCostume, ExportScene } from '../lib/breakdown-export';
 import type { PlanCostume, PlanView } from '../lib/budget-plan';
 import {
-  SLICES_SHOWN, budgetBreakdown, continuityRisk, costumeMoney, sceneCast, sceneMoney, shareOf,
+  SLICES_SHOWN, budgetBreakdown, castCountText, continuityRisk, costumeMoney, sceneCast, sceneMoney, shareOf,
 } from '../lib/scene-workspace';
 
 function person(cue: string, physicallyPresent = true): SceneCharacter {
   return { cue, speaking: true, physicallyPresent, extensions: physicallyPresent ? [] : ['V.O.'], jointCues: [] };
 }
 
-function scene(characters: SceneCharacter[]): Pick<Scene, 'characters'> {
-  return { characters };
+function scene(characters: SceneCharacter[], bodyElements: BodyElement[] = []): Pick<Scene, 'characters' | 'bodyElements'> {
+  return { characters, bodyElements };
 }
 
 function costume(over: Partial<ExportCostume> & { key: string; character: string }): ExportCostume {
@@ -146,10 +146,50 @@ describe('the slides of one scene', () => {
   });
 });
 
+describe('how each person in a scene is shown: on camera, heard off-screen, or a voice', () => {
+  /*
+   * (O.S.) is in the scene and wears a costume, so it is a slide — but it is not on camera, and the counts said it
+   * was. Each person is framed from the scene's own cues, and matched by roster key.
+   */
+  const cue = (text: string): BodyElement => ({ type: 'character', text });
+  const line = (text: string): BodyElement => ({ type: 'dialogue', text });
+  const offScreen: SceneCharacter = { cue: 'DRAGUTIN MILOSAVLJEVIC', speaking: true, physicallyPresent: true, extensions: ['O.S.'], jointCues: [] };
+  const cast = sceneCast(
+    scene(
+      [person('VESNA'), offScreen, person('ALEXEI', false)],
+      [cue('VESNA'), line('Not yet.'), cue('DRAGUTIN MILOSAVLJEVIC (O.S.)'), line('Then when.'), cue('ALEXEI (V.O.)'), line('Now.')],
+    ),
+    undefined,
+    new Map<string, CostumeView>(),
+    null,
+  );
+
+  it('makes a slide of the off-screen speaker, framed off-screen, and of the seen one, framed on camera', () => {
+    expect(Object.fromEntries(cast.slides.map((s) => [s.rosterKey, s.framing]))).toEqual({
+      VESNA: 'on-camera',
+      'DRAGUTIN MILOSAVLJEVIC': 'off-screen',
+    });
+    expect(cast.voiceOnly).toEqual(['ALEXEI']);
+  });
+
+  it('counts them apart, and never calls the off-screen speaker on camera', () => {
+    expect(castCountText(cast)).toBe('1 on camera · 1 heard off-screen · 1 voice only');
+  });
+
+  it('is on camera once one of its cues here is seen, whatever the other says', () => {
+    const both = sceneCast(
+      scene([offScreen], [cue('DRAGUTIN MILOSAVLJEVIC (O.S.)'), line('Then when.'), cue('DRAGUTIN MILOSAVLJEVIC'), line('Now.')]),
+      undefined, new Map<string, CostumeView>(), null,
+    );
+    expect(both.slides.map((s) => s.framing)).toEqual(['on-camera']);
+    expect(castCountText(both)).toBe('1 on camera');
+  });
+});
+
 describe('continuity risk, by named rules', () => {
   const day1 = costume({ key: 'span-v', character: 'VESNA', isFirstScene: true, sceneCount: 2 });
   const day2 = costume({ key: 'span-v', character: 'VESNA', isFirstScene: false, sceneCount: 2 });
-  const castOf = (c: ExportCostume) => ({ slides: [{ rosterKey: 'VESNA', name: 'VESNA', costume: c, garments: [], money: { kind: 'unpriced' as const }, shareMinor: null }], voiceOnly: [] });
+  const castOf = (c: ExportCostume) => ({ slides: [{ rosterKey: 'VESNA', name: 'VESNA', framing: 'on-camera' as const, costume: c, garments: [], money: { kind: 'unpriced' as const }, shareMinor: null }], voiceOnly: [] });
 
   it('fires "crosses a day" only when the previous scene in the same costume is on another day', () => {
     const scenes = [exported('s1', [day1], 1), exported('s2', [day2], 2)];

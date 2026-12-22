@@ -24,6 +24,7 @@ import { ORDER_KEY_SPACING } from '../src/persist.js';
 import { ensureBucket, storageKeyFor, type StorageConfig } from '../src/storage.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import { TEST_STORAGE } from './s3-url.js';
+import { answer, PER_DAY, SAID, startFakeCompat, useCompat } from './fake-compat.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CORPUS = path.join(HERE, '..', '..', '..', 'packages', 'screenplay-parser', 'test', 'corpus');
@@ -1289,5 +1290,82 @@ describe('project isolation across scripts.ts (Phase 22)', () => {
       headers: auth(ids.alice, ORG_A), payload: { costumeKey: 'c:X:p:deadbeef', item: 'coat' },
     });
     expect(wrongProject.json()).toEqual(unknown.json());
+  });
+});
+
+/**
+ * MOODS AND BRIEFS ON A FREE PLAN (LLM_PROVIDER=compat, both prices 0, as live).
+ *
+ * One request a scene, 100 requests a day per model. So the estimate says how
+ * many requests a run makes and that it costs nothing; a run may be limited to
+ * the next N scenes; and a run that meets the day's allowance stops there,
+ * keeps every scene's earlier mood and brief, and counts what it left.
+ */
+describe('moods and briefs on a free plan', () => {
+  const VALID = {
+    present_characters: [], background_count: 0, setting_type: 'Indoor Briefing Room', weather: '', continuity_notes: [],
+    costume_brief: 'VESNA in a pressed field uniform, sleeves rolled.', mood_tag: 'tense', mood_label: 'Tense', mood_confidence: 0.7, garments: [],
+  };
+
+  it('says the requests and "nothing" before the run, takes the next N, and stops at the day keeping what was there', async () => {
+    const bytes = await fixture('pdf-left-margin-numbered.pdf');
+    const { digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const created = await createScript(ids.alice, ORG_A, ids.projectA, { sha256: digest }, 'free-plan-1');
+    expect(created.statusCode, created.body).toBe(202);
+    const scriptId = created.json().scriptId as string;
+    const url = (path: string) => `/v1/scripts/${scriptId}/${path}${path.includes('?') ? '&' : '?'}projectId=${ids.projectA}`;
+
+    // A first, earlier generation of every scene (the fake), to be kept.
+    const first = await app.inject({ method: 'POST', url: url('analyse?scope=all'), headers: auth(ids.alice, ORG_A), payload: {} });
+    expect(first.statusCode, first.body).toBe(202);
+    const total = first.json().job.scenesTotal as number;
+    expect(total).toBeGreaterThanOrEqual(3);
+
+    const compat = await startFakeCompat();
+    const undo = useCompat(compat);
+    try {
+      const est = (await app.inject({ method: 'GET', url: url('analyse/estimate?scope=all'), headers: auth(ids.alice, ORG_A) })).json();
+      expect(est).toMatchObject({ provider: 'compat', model: 'openai/gpt-oss-120b', scenes: total, requests: total, tooLong: 0, costUsd: 0, limit: null, allowance: null });
+      const two = (await app.inject({ method: 'GET', url: url('analyse/estimate?scope=all&limit=2'), headers: auth(ids.alice, ORG_A) })).json();
+      expect(two).toMatchObject({ scenes: 2, requests: 2, limit: 2, totalScenes: total });
+      const bad = await app.inject({ method: 'GET', url: url('analyse/estimate?scope=all&limit=0'), headers: auth(ids.alice, ORG_A) });
+      expect(bad.statusCode).toBe(400);
+
+      // The next one only.
+      compat.replies.push(answer(VALID));
+      const one = await app.inject({ method: 'POST', url: url('analyse?scope=all&limit=1'), headers: auth(ids.alice, ORG_A), payload: {} });
+      expect(one.statusCode, one.body).toBe(202);
+      expect(one.json().job).toMatchObject({ scenesTotal: 1, limited: 0, limitMessage: null, status: 'done' });
+      expect(compat.seen).toHaveLength(1);
+
+      // The whole script: the second request meets the day's allowance.
+      compat.seen = [];
+      compat.replies.push(answer(VALID), PER_DAY(), answer(VALID), answer(VALID));
+      const run = await app.inject({ method: 'POST', url: url('analyse?scope=all'), headers: auth(ids.alice, ORG_A), payload: {} });
+      expect(run.statusCode, run.body).toBe(202);
+      expect(run.json().job).toMatchObject({
+        status: 'done', scenesTotal: total, limited: total - 1, tooLong: 0, providerFailures: 0, limitMessage: SAID.perDay, costUsd: 0,
+      });
+      expect(compat.seen).toHaveLength(2);
+      // The service's remaining figures are not invented: this stand-in sent none.
+      expect((await app.inject({ method: 'GET', url: url('analyse/estimate?scope=all'), headers: auth(ids.alice, ORG_A) })).json().allowance).toBeNull();
+    } finally {
+      undo();
+      await compat.close();
+    }
+
+    // Every scene still has exactly one current mood and brief: one new, the rest the earlier ones, none blanked.
+    const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try {
+      const rows = await owner<{ provider: string; status: string; n: number }[]>`
+        select provider, status, count(*)::int as n from scene_analyses
+        where script_id = ${scriptId}::uuid and is_current group by provider, status order by provider`;
+      expect(rows).toEqual([
+        { provider: 'compat', status: 'ok', n: 1 },
+        { provider: 'fake', status: 'ok', n: total - 1 },
+      ]);
+    } finally {
+      await owner.end({ timeout: 5 });
+    }
   });
 });

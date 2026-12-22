@@ -23,6 +23,7 @@
     "seed:demo": "tsx scripts/seed-demo.mts",
     "demo:login": "tsx scripts/demo-login.mts",
     "demo:roles": "tsx scripts/demo-roles.mts",
+    "demo:sample-fitting": "tsx scripts/seed-sample-fitting.mts",
     "demo:catalogue": "tsx scripts/sample-catalogue.mts",
     "seed": "tsx -e \"import('./scripts/seed.mts').then(m=>m.seed(process.env.DATABASE_URL??'postgres://costume:costume@localhost:'+(process.env.POSTGRES_PORT??'5432')+'/costume')).then(r=>console.log(r))\"",
     "moods": "tsx scripts/moods.mts",
@@ -48,7 +49,8 @@
   "pnpm": {
     "patchedDependencies": {
       "postgres@3.4.9": "patches/postgres@3.4.9.patch",
-      "fontkit@2.0.4": "patches/fontkit@2.0.4.patch"
+      "fontkit@2.0.4": "patches/fontkit@2.0.4.patch",
+      "pdfjs-dist@6.2.108": "patches/pdfjs-dist@6.2.108.patch"
     }
   }
 }

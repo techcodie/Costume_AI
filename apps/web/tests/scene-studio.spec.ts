@@ -299,6 +299,9 @@ test.describe('warnings reach the screen', () => {
 
     const strip = page.getByTestId('warning-strip');
     await expect(strip).toBeVisible();
+    // One line first; the warning itself one click away (the next test asserts the fold).
+    await page.getByTestId('warning-toggle').click();
+    await expect(page.getByTestId('warning-list')).toBeVisible();
 
     // Plain English, never the code. A costume director is not debugging a parser.
     await expect(strip).not.toContainText('low_margin_confidence');
@@ -379,6 +382,8 @@ test.describe('warnings reach the screen', () => {
 
     const strip = page.getByTestId('warning-strip');
     await expect(strip).toBeVisible();
+    await page.getByTestId('warning-toggle').click();
+    await expect(page.getByTestId('warning-list')).toBeVisible();
 
     // ONE entry for the code, not ten.
     const group = strip.locator('[data-warning-code="unresolved_relative_time"]');
@@ -403,6 +408,49 @@ test.describe('warnings reach the screen', () => {
     // ...and a code with ONE occurrence gets no count badge and no disclosure.
     await expect(page.getByTestId('warning-count-low_margin_confidence')).toHaveCount(0);
     await expect(page.getByTestId('warning-expand-low_margin_confidence')).toHaveCount(0);
+  });
+
+  test('the warnings open on ONE line with their count, and every one is a click away', async ({ page, context }) => {
+    // The block used to open with every warning's paragraph in the warning ink, above the work. It is now one line —
+    // how many things to check — with the warning mark and edge kept, and a real button that opens the rest.
+    const org = await seedOrg('warn-summary');
+    const LATER = ['INT. WAR ROOM - LATER', 'EXT. QUAY - LATER', 'INT. TRAM - LATER'];
+    await seedWarnedScript(org, LATER.map((slug, i) => ({
+      code: 'unresolved_relative_time', severity: 'warn', message: `Scene "${slug}" is marked LATER.`, page: i + 1,
+    })));
+    await useSession(context, org);
+    await page.goto('/scene?view=script');
+
+    const strip = page.getByTestId('warning-strip');
+    await expect(strip).toBeVisible();
+    // Two codes were seeded (low margin confidence, and three LATERs): the line counts them, by code.
+    await expect(page.getByTestId('warning-things')).toHaveText('2');
+    await expect(page.getByTestId('warning-summary')).toBeVisible();
+    // Folded: the list is in the page, hidden, and the button says so to a screen reader.
+    const toggle = page.getByTestId('warning-toggle');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    const list = page.getByTestId('warning-list');
+    await expect(list).toBeHidden();
+    await expect(toggle).toHaveAttribute('aria-controls', (await list.getAttribute('id')) ?? 'no list id');
+    // Every warning is still there, by code, none dropped by the fold.
+    await expect(strip.locator('[data-warning-code]')).toHaveCount(2);
+
+    // The fold is short: one line of a page, not a block of paragraphs. 120px holds the line and the button even
+    // where they wrap onto two rows on a phone; the open strip is several times that.
+    const folded = await strip.boundingBox();
+    expect(folded?.height ?? 999).toBeLessThan(120);
+
+    // Opened by keyboard as by pointer: a real button.
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(list).toBeVisible();
+    await expect(page.getByTestId('warning-count-unresolved_relative_time')).toHaveText('3');
+    await expect(strip.locator('[data-warning-code="low_margin_confidence"]')).toBeVisible();
+    // And closed again.
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(list).toBeHidden();
   });
 
   test('an INFO-severity note does not raise a warning banner', async ({ page, context }) => {
@@ -927,9 +975,6 @@ test.describe('the scene detail panel', () => {
     // The extension, exactly as printed.
     await expect(voice.locator('.cast__ext')).toContainText(/V\.O\./);
 
-    // And (O.S.) is NOT voice-only: off-screen means out of frame, not absent.
-    // Getting that backwards costumes people who are not there and misses
-    // people who are.
       /*
      * ASSERTED, NOT CONDITIONAL. This was `if (count > 0) { ... }`, which is
      * the skip that reports success having checked nothing: a count read before
@@ -939,11 +984,74 @@ test.describe('the scene detail panel', () => {
      * The fixture settles it — `text-vo-os.txt` parses to 11 scene-character
      * rows, 2 V.O., 1 O.S. and 7 physically present — so a zero here is a race,
      * never a legitimate absence. `toBeVisible` waits; the count cannot.
+     *
+     * WORDING CHANGED ON PURPOSE (December 2026). This asserted only that SOME
+     * present row said "on camera", which every present row did — including an
+     * (O.S.) speaker nobody sees. A present row now says how it is shown, read
+     * from its own cues, so each one is checked by its framing attribute and its
+     * words together. The off-screen case has its own test below.
      */
     const present = page.getByTestId('cast-present');
-    await expect(present.first(), 'text-vo-os has on-camera characters').toBeVisible();
-    const states = await present.allInnerTexts();
-    expect(states.some((t) => t.includes('on camera'))).toBe(true);
+    await expect(present.first(), 'text-vo-os has present characters').toBeVisible();
+    const onCamera = page.locator('[data-testid="cast-present"][data-framing="on-camera"]');
+    await expect(onCamera.first(), 'the scene with a voice has somebody seen speaking').toBeVisible();
+    const rows = await present.count();
+    expect(rows).toBeGreaterThan(0);
+    await expect(onCamera, 'every present row here is seen: no cue in this scene is (O.S.)').toHaveCount(rows);
+    await expect(present.locator('.cast__state')).toHaveText(Array.from({ length: rows }, () => 'on camera'));
+  });
+
+  test('an (O.S.)-only character is heard off-screen: in the scene and dressed, never "on camera"', async ({ page, context }) => {
+    // (O.S.) is out of frame, not absent: the parser counts the speaker as
+    // present, so they need a costume. Every screen printed that as "on
+    // camera", which told a reader a voice from down the corridor was in shot.
+    // text-vo-os has exactly such a speaker, cued (O.S.) on every line of one
+    // scene, beside a seen speaker and a filtered voice. Matched by cue and by
+    // framing attribute, never by the scene's position or its heading.
+    const org = await seedOrg('offscreen');
+    await useSession(context, org);
+    await page.goto('/scene');
+    await upload(page, 'text-vo-os.txt');
+    await expectBreakdown(page);
+
+    const card = page.locator('[data-testid="scene-card"]:has([data-cue="DUBROV"])');
+    const strip = page.getByTestId('scene-strip');
+    const width = await strip.evaluate((el) => el.scrollWidth);
+    for (let x = 0; x <= width; x += 400) {
+      await strip.evaluate((el, left) => { el.scrollLeft = left; }, x);
+      if ((await card.count()) > 0) break;
+    }
+    await expect(card, 'DUBROV speaks in exactly one scene of text-vo-os').toHaveCount(1);
+    // Present, so the card lists DUBROV with the people who need a costume, not with the voices.
+    await expect(card.locator('[data-testid="voice-only"][data-cue="DUBROV"]')).toHaveCount(0);
+    await card.click();
+
+    // THE WORKSPACE (the default view): the chip says it, and so does its accessible name.
+    const chip = page.locator('[data-testid="ws-who"][data-character="DUBROV"]');
+    await expect(chip).toHaveAttribute('data-framing', 'off-screen');
+    await expect(chip).toHaveAccessibleName('DUBROV · heard off-screen');
+    await expect(page.locator('[data-testid="ws-who"][data-character="ALEXEI"]')).toHaveAttribute('data-framing', 'on-camera');
+    await expect(page.locator('[data-testid="ws-who"][data-character="ALEXEI"]')).toHaveAccessibleName('ALEXEI');
+    await expect(page.getByRole('group', { name: 'Characters in this scene, on camera or heard off-screen' })).toBeVisible();
+    await expect(page.getByTestId('ws-tile-characters')).toContainText('In the scene, speaking');
+    await page.locator('[data-testid="ws-tab"][data-tab="intel"]').click();
+    await expect(page.getByTestId('ws-intel-cast')).toContainText('1 on camera · 1 heard off-screen · 1 voice only');
+
+    // THE READING PANEL: the same fact, in the same words.
+    await page.getByTestId('ws-open-script').click();
+    const panel = page.getByTestId('scene-panel');
+    const dubrov = panel.locator('[data-testid="cast-present"][data-cue="DUBROV"]');
+    await expect(dubrov).toHaveAttribute('data-framing', 'off-screen');
+    await expect(dubrov.locator('.cast__state')).toHaveText('heard off-screen');
+    await expect(dubrov).not.toContainText('on camera');
+    const alexei = panel.locator('[data-testid="cast-present"][data-cue="ALEXEI"]');
+    await expect(alexei).toHaveAttribute('data-framing', 'on-camera');
+    await expect(alexei.locator('.cast__state')).toHaveText('on camera');
+    const viktoria = panel.locator('[data-testid="cast-voice"][data-cue="VIKTORIA"]');
+    await expect(viktoria).toHaveAttribute('data-framing', 'voice');
+    await expect(viktoria.locator('.cast__state')).toHaveText('heard, not seen');
+    await expect(panel.getByTestId('panel-offscreen-note')).toContainText('One character is heard off-screen');
+    await expect(panel.getByTestId('panel-offscreen-note')).toContainText('still need a costume');
   });
 
   test('both page spaces render, and disagreement is called normal', async ({ page }) => {

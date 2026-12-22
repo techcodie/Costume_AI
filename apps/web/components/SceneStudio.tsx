@@ -80,6 +80,28 @@ type Phase = 'empty' | 'uploading' | 'parsing' | 'ready' | 'error';
 /** One change this page wrote: the server's seq for it, the request, and what it did in words. */
 interface Written { seq: number; body: Record<string, unknown>; what: string }
 
+/** A moods-and-briefs run as the server holds it (GET .../analyse/job), the fields this page reads. */
+interface JobView {
+  status: 'running' | 'done' | 'failed';
+  scenesDone: number;
+  scenesTotal: number;
+  providerFailures: number;
+  /** Scenes the AI service's own limits left unasked — written nowhere, their earlier moods and briefs kept. */
+  limited?: number;
+  /** Of those, scenes too long for one request. */
+  tooLong?: number;
+  /** Why, in the words the server built from the service's answer. */
+  limitMessage?: string | null;
+  startedAt: string;
+  error: string | null;
+}
+
+/** What the last finished run did, in its own numbers. */
+export interface RunOutcome {
+  done: number; total: number; providerFailures: number;
+  limited: number; tooLong: number; limitMessage: string | null;
+}
+
 /**
  * A load that failed. THROWN, so a caller cannot carry on by doing nothing.
  *
@@ -205,6 +227,13 @@ export function SceneStudio({
   /** What Analyze would do, fetched before it can be pressed. */
   const [estimate, setEstimate] = useState<AnalysisEstimate | null>(null);
   const [analyseScope, setAnalyseScope] = useState<'missing' | 'all'>('missing');
+  /*
+   * HOW MANY OF THE SCOPE'S SCENES THIS RUN ASKS: all, or the next 10 or 25.
+   * On a free AI plan (one request a scene, 100 a day per model) a whole
+   * script is most of a day and many minutes; the next ten is a run a person
+   * can wait for, and "not written yet" picks up after it.
+   */
+  const [analyseLimit, setAnalyseLimit] = useState<number | null>(null);
   const [analysing, setAnalysing] = useState(false);
   /*
    * LIVE PROGRESS, POLLED. A minute of "Analysing…" is indistinguishable from
@@ -223,9 +252,7 @@ export function SceneStudio({
    * This is the confirmation, and it is the run's own numbers rather than a
    * recount of the table afterwards.
    */
-  const [lastRun, setLastRun] = useState<
-    { done: number; total: number; providerFailures: number } | null
-  >(null);
+  const [lastRun, setLastRun] = useState<RunOutcome | null>(null);
 
   /* ── breakdown element tagging ────────────────────────────────────────
    *
@@ -488,7 +515,7 @@ export function SceneStudio({
   );
   const planView = ws.plan.state === 'loaded' ? ws.plan.body : null;
   const scenesById = useMemo(() => new Map(scenes.map((s) => [s.id, s] as const)), [scenes]);
-  /** Who is on camera in a scene and the costume each wears there. Null until the export is read. */
+  /** Who is in a scene, on camera or heard off-screen, and the costume each wears there. Null until the export is read. */
   const castOf = useCallback((sceneId: string): SceneCast | null => {
     const scene = scenesById.get(sceneId);
     if (exportedScenes === null || scene === undefined) return null;
@@ -1088,12 +1115,12 @@ export function SceneStudio({
   useEffect(() => {
     if (script === null) { setEstimate(null); return; }
     let live = true;
-    void fetch(`/api/scripts/${script.id}/analyse?scope=${analyseScope}`)
+    void fetch(`/api/scripts/${script.id}/analyse?scope=${analyseScope}${analyseLimit === null ? '' : `&limit=${analyseLimit}`}`)
       .then((r) => r.json())
       .then((body) => { if (live && typeof body?.scenes === 'number') setEstimate(body); })
       .catch(() => { if (live) setEstimate(null); });
     return () => { live = false; };
-  }, [script, scenes, analyseScope]);
+  }, [script, scenes, analyseScope, analyseLimit]);
 
   /**
    * Emit a costume boundary operation, then quote what re-asking would cost.
@@ -1104,7 +1131,7 @@ export function SceneStudio({
    * exactly when somebody is experimenting.
    */
   const analyse = useCallback(async (
-    scope: 'missing' | 'all' | 'scene', sceneKey?: string,
+    scope: 'missing' | 'all' | 'scene', sceneKey?: string, limit?: number | null,
   ): Promise<boolean> => {
     /*
      * Returns whether it landed. This used to exist so the caller could
@@ -1121,55 +1148,97 @@ export function SceneStudio({
     setAnalysing(true);
     setProgress(null);
     setLastRun(null);
+    const readJob = async (): Promise<JobView | null> => {
+      // `/analyse` (no suffix) proxies to the ESTIMATE, not the job — polling it
+      // returns a 200 forever and the count never moves. See analyse/job/route.ts.
+      const r = await fetch(`/api/scripts/${script.id}/analyse/job`);
+      if (!r.ok) return null;
+      const body = await r.json() as { job?: JobView };
+      return body.job ?? null;
+    };
+    // The run before this one, if the server still holds it: a later wait must not mistake it for this one.
+    const before = await readJob().catch(() => null);
     /*
      * COUNT, NOT PERCENTAGE, NOT ESTIMATE. A percentage rounds to 100 while
      * work is outstanding; a time estimate this cannot support is worse than
      * no estimate at all. "N of M scenes" can only be read one way.
      */
     const poll = setInterval(() => {
-      // `/analyse` (no suffix) proxies to the ESTIMATE, not the job — polling it
-      // returns a 200 forever and the count never moves. See analyse/job/route.ts.
-      void fetch(`/api/scripts/${script.id}/analyse/job`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((body: { job?: { scenesDone: number; scenesTotal: number; providerFailures: number } } | null) => {
-          if (body?.job === undefined) return;
-          setProgress({
-            done: body.job.scenesDone,
-            total: body.job.scenesTotal,
-            providerFailures: body.job.providerFailures,
-          });
+      void readJob()
+        .then((job) => {
+          if (job === null || job.startedAt === before?.startedAt) return;
+          setProgress({ done: job.scenesDone, total: job.scenesTotal, providerFailures: job.providerFailures });
         })
         .catch(() => { /* a missed poll is not a failure; the next one covers it */ });
     }, 1_000);
     setAnalyseError(null);
+    /*
+     * THE RUN OUTLIVES THE PAGE'S REQUEST. On a free AI plan a run waits out
+     * the service's minute between scenes, so a whole script takes longer than
+     * a proxy holds a request open — the request fails while the server keeps
+     * writing. So when it fails that way (no answer, or a gateway's), this
+     * waits on the job itself and reports what it did, rather than an error
+     * over a run that is still going.
+     */
+    const waitForRun = async (): Promise<JobView | null> => {
+      for (let i = 0; i < 1_800; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
+        const job = await readJob().catch(() => null);
+        if (job === null || job.startedAt === before?.startedAt) continue;
+        if (job.status !== 'running') return job;
+      }
+      return null;
+    };
     try {
       const url = `/api/scripts/${script.id}/analyse?scope=${scope}`
-        + (sceneKey === undefined ? '' : `&scene=${encodeURIComponent(sceneKey)}`);
-      const response = await fetch(url, { method: 'POST' });
-      const out = await response.json().catch(() => ({}));
-      if (!response.ok) {
+        + (sceneKey === undefined ? '' : `&scene=${encodeURIComponent(sceneKey)}`)
+        + (limit === undefined || limit === null ? '' : `&limit=${limit}`);
+      let job: JobView | null = null;
+      let response: Response | null = null;
+      let out: Record<string, unknown> = {};
+      try {
+        response = await fetch(url, { method: 'POST' });
+        out = await response.json().catch(() => ({})) as Record<string, unknown>;
+      } catch {
+        response = null;
+      }
+      const lostOnTheWay = response === null || (response.status >= 500 && typeof out['error'] !== 'string');
+      if (lostOnTheWay) {
+        job = await waitForRun();
+        if (job === null) {
+          setAnalyseError('The run did not report back. Reload the page to see what was written.');
+          return false;
+        }
+        if (job.status === 'failed') {
+          setAnalyseError(job.error ?? 'The run stopped with an error. Whatever was written before it is kept.');
+          await loadScript(script.id);
+          return false;
+        }
+      } else if (response !== null && !response.ok) {
         setAnalyseError(
-          typeof out.detail === 'string' ? out.detail
-            : typeof out.error === 'string' ? out.error
+          typeof out['detail'] === 'string' ? out['detail']
+            : typeof out['error'] === 'string' ? out['error']
               : `analysis refused (${response.status})`,
         );
         return false;
+      } else {
+        job = (out as { job?: JobView }).job ?? null;
       }
       /*
        * THE RUN'S OWN NUMBERS, not a recomputed guess. The route answers 202
        * with the finished job, so `scenesDone` and `providerFailures` are what
        * actually happened. A run that completed 112 of 112 with 3 provider
        * failures did not analyse 112 scenes, and the confirmation must not say
-       * it did.
+       * it did — nor one that stopped at the AI service's allowance.
        */
-      const job = (out as {
-        job?: { scenesDone?: number; scenesTotal?: number; providerFailures?: number };
-      }).job;
       if (typeof job?.scenesDone === 'number' && typeof job.scenesTotal === 'number') {
         setLastRun({
           done: job.scenesDone,
           total: job.scenesTotal,
           providerFailures: typeof job.providerFailures === 'number' ? job.providerFailures : 0,
+          limited: typeof job.limited === 'number' ? job.limited : 0,
+          tooLong: typeof job.tooLong === 'number' ? job.tooLong : 0,
+          limitMessage: typeof job.limitMessage === 'string' ? job.limitMessage : null,
         });
       }
       await loadScript(script.id);
@@ -1535,14 +1604,16 @@ export function SceneStudio({
     <ModelStep
       estimate={estimate}
       scope={analyseScope}
-      onScope={setAnalyseScope}
+      onScope={(next) => { setAnalyseScope(next); setAnalyseLimit(null); }}
+      limit={analyseLimit}
+      onLimit={setAnalyseLimit}
       busy={analysing}
       progress={progress}
       error={analyseError}
       approved={approvedCount}
       total={scenes.length}
       outcome={lastRun}
-      onRun={() => { void analyse(analyseScope); }}
+      onRun={() => { void analyse(analyseScope, undefined, analyseLimit); }}
     />
   );
 
@@ -1690,8 +1761,9 @@ export function SceneStudio({
           {/* WHAT QUALIFIES THE BOUNDARIES STAYS ABOVE THEM: the warnings, and —
               when any of them is more than a note — how the file was read. When
               nothing is wrong, "how it was read" is one quiet line and sits in
-              About this breakdown, so the frames come straight after the tabs. */}
-          <WarningStrip warnings={script.warnings} />
+              About this breakdown, so the frames come straight after the tabs.
+              A reading with no scenes opens the list: there it is the page. */}
+          <WarningStrip warnings={script.warnings} startOpen={scenes.length === 0} />
 
           {readClear ? null : profileStrip}
 
@@ -2296,8 +2368,15 @@ function MetadataStrip({ scenes }: { scenes: Scene[] }): React.ReactElement | nu
  * A figure that appears only above some threshold teaches a reader that no
  * figure means free. It does not: it means nobody looked. So the projection is
  * rendered whenever there is one, at four decimal places, and `null` is
- * rendered as UNKNOWN rather than as zero — the same rule the spend ledger and
- * `--max-cost` follow.
+ * rendered as "not known" rather than as zero — the same rule the spend ledger
+ * and `--max-cost` follow. A price declared 0 (a free AI plan) is said as
+ * costing nothing, because it is.
+ *
+ * ── AND THE REQUESTS, BECAUSE ON A FREE PLAN THEY ARE THE SCARCE THING ──
+ *
+ * One request a scene, and a free plan allows 100 a day per model: the count
+ * is shown before the run, with what the service last said is left today, and
+ * a run may be cut to the next 10 or 25 scenes.
  *
  * ── AND WHY `missing` IS THE DEFAULT ──
  *
@@ -2305,12 +2384,15 @@ function MetadataStrip({ scenes }: { scenes: Scene[] }): React.ReactElement | nu
  * all 112 briefs to pick up two is money nobody agreed to spend, so the narrow
  * scope is the default and the wide one has to be chosen.
  */
-function ModelStep({
-  estimate, scope, onScope, busy, error, approved, total, onRun, progress, outcome,
+export function ModelStep({
+  estimate, scope, onScope, limit, onLimit, busy, error, approved, total, onRun, progress, outcome,
 }: {
   estimate: AnalysisEstimate | null;
   scope: 'missing' | 'all';
   onScope: (s: 'missing' | 'all') => void;
+  /** At most this many of the scope's scenes this run; null for all of them. */
+  limit: number | null;
+  onLimit: (n: number | null) => void;
   busy: boolean;
   error: string | null;
   approved: number;
@@ -2319,11 +2401,17 @@ function ModelStep({
   /** Live count while the run is in flight. Null when nothing is running. */
   progress: { done: number; total: number; providerFailures: number } | null;
   /** What the last completed run did. Null before the first run of this draft. */
-  outcome: { done: number; total: number; providerFailures: number } | null;
+  outcome: RunOutcome | null;
 }): React.ReactElement | null {
   if (estimate === null) return null;
   const generated = estimate.totalScenes - estimate.missingScenes;
   const nothingToDo = estimate.scenes === 0;
+  const inScope = scope === 'all' ? estimate.totalScenes : estimate.missingScenes;
+  const requests = estimate.requests ?? estimate.scenes;
+  const tooLong = estimate.tooLong ?? 0;
+  const left = estimate.allowance?.requestsRemaining ?? null;
+  const asOf = estimate.allowance === null || estimate.allowance === undefined ? null
+    : new Date(estimate.allowance.readAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
   return (
     <div className="sstudio-ms" data-testid="analyze-bar">
@@ -2349,13 +2437,35 @@ function ModelStep({
             <span className="sstudio-ms__fake" data-testid="analyze-fake">
               FAKE provider — no spend, and nothing written by a model
             </span>
-          ) : estimate.costUsd === null ? (
-            <span title="No price on file for this model">cost UNKNOWN</span>
           ) : (
-            <>est. <b>${estimate.costUsd.toFixed(4)}</b></>
+            <>
+              <span data-testid="analyze-requests" title="One request a scene. A scene whose answer fails its checks is asked once more.">
+                <b>{requests}</b> AI request{requests === 1 ? '' : 's'} (one more for any answer that fails its checks)
+              </span>
+              {' · '}
+              {estimate.costUsd === null ? (
+                <span data-testid="analyze-price">cost not known: no price is set for this model</span>
+              ) : estimate.costUsd === 0 ? (
+                <span data-testid="analyze-price">costs nothing (its prices are set to 0)</span>
+              ) : (
+                <span data-testid="analyze-price">est. <b>${estimate.costUsd.toFixed(4)}</b></span>
+              )}
+            </>
           )}
           <span className="sstudio-ms__model"> · {estimate.provider}/{estimate.model}</span>
+          {tooLong > 0 ? (
+            <span className="analyse-progress__failed" data-testid="analyze-too-long">
+              {' · '}{tooLong} scene{tooLong === 1 ? ' is' : 's are'} too long for one request and will not be sent
+            </span>
+          ) : null}
         </span>
+        {left === null || estimate.isFake ? null : (
+          /* The service's own figure from its last answer, with when — never a forecast. */
+          <span className="sstudio-ms__state" data-testid="analyze-allowance">
+            {left} of {estimate.allowance?.requestsLimit ?? '?'} requests left today on this model{asOf === null ? '' : ` (as of ${asOf})`}
+            {requests > left ? ' — this run needs more, so it will stop when they run out and keep what it wrote' : ''}
+          </span>
+        )}
         <label className="sstudio-ms__scope">
           <span className="sstudio-ms__visually-hidden">Which scenes</span>
           <select
@@ -2367,6 +2477,20 @@ function ModelStep({
             <option value="all">every scene again ({estimate.totalScenes})</option>
           </select>
         </label>
+        {inScope > 10 ? (
+          <label className="sstudio-ms__scope">
+            <span className="sstudio-ms__visually-hidden">How many this run</span>
+            <select
+              value={limit !== null && limit < inScope ? String(limit) : 'all'}
+              data-testid="analyze-limit"
+              onChange={(e) => onLimit(e.target.value === 'all' ? null : Number(e.target.value))}
+            >
+              <option value="all">all {inScope} this run</option>
+              <option value="10">the first 10 this run</option>
+              {inScope > 25 ? <option value="25">the first 25 this run</option> : null}
+            </select>
+          </label>
+        ) : null}
         <span className="sstudio-ms__state" data-testid="analyze-generated">{generated} of {estimate.totalScenes} written</span>
         {/* A director working 112 scenes needs to see what is left at a glance. */}
         <span className="sstudio-ms__state" data-testid="analyze-approved">{approved} of {total} approved</span>
@@ -2407,11 +2531,22 @@ function ModelStep({
       {outcome !== null && progress === null && !busy ? (
         <span className="analyse-outcome" data-testid="analyse-outcome" role="status">
           {formatRate(
-            { numerator: outcome.done, denominator: outcome.total }, 'scenes',
+            /* A scene the service's limits left unasked was not analysed, though its call "returned". */
+            { numerator: Math.max(0, outcome.done - outcome.limited), denominator: outcome.total }, 'scenes',
           )} analysed
           {outcome.providerFailures > 0 ? (
             <span className="analyse-progress__failed" data-testid="analyse-outcome-failed">
               {' · '}{outcome.providerFailures} the provider refused
+            </span>
+          ) : null}
+          {outcome.limited > 0 ? (
+            /*
+             * THE RUN STOPPED SHORT, AND SAYS WHY AND HOW MANY. Those scenes
+             * keep whatever they had; "not written yet" picks up the ones that
+             * had nothing.
+             */
+            <span className="analyse-progress__failed" data-testid="analyse-outcome-limited">
+              {' · '}{outcome.limited} not asked{outcome.limitMessage === null ? '' : `: ${outcome.limitMessage}`}
             </span>
           ) : null}
           {' · the moods and briefs are on the scenes below'}

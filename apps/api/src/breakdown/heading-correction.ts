@@ -312,13 +312,29 @@ export function headingLabelOf(scene: { slug: string; headingCorrection: Heading
  * key each row derives, never by position or row uuid, so a correction is on
  * the scene it names or on none. A key that names no scene of this breakdown
  * finds nothing — the replay already listed that correction as unresolved.
+ *
+ * ── A MERGED SCENE'S CORRECTION IS ALSO FOUND BY THE ROW WHOSE HEADING IT IS ──
+ *
+ * A row is always a PARSED scene (`p:`), and a correction made on a merged
+ * scene names it `m:`, so an exact-key lookup found nothing for any row of a
+ * merged scene: a character's appearances and search showed the script's
+ * heading unmarked while every breakdown view showed the correction. A merged
+ * scene's heading IS its first constituent's (`mergeScenes` keeps `first`'s
+ * slug, place and time), so that constituent's `p:` key maps to the correction
+ * too — and its `scriptHeading` is that row's own slug, so the mark tells the
+ * truth there. A later constituent's slug is text inside the merged scene, not
+ * its heading, and a person correcting the heading did not correct it: its key
+ * finds nothing, and its row shows the script's heading unmarked, which is true.
  */
 export function correctionsByKey<S extends MergeableScene>(
   scenes: readonly BreakdownScene<S>[],
 ): Map<string, HeadingCorrection> {
   const out = new Map<string, HeadingCorrection>();
   for (const s of scenes) {
-    if (s.headingCorrection !== null) out.set(breakdownKeyOf(s), s.headingCorrection);
+    if (s.headingCorrection === null) continue;
+    out.set(breakdownKeyOf(s), s.headingCorrection);
+    const bearer = s.isMerged ? s.mergedFrom?.[0] : undefined;
+    if (bearer !== undefined) out.set(`p:${bearer.fingerprint}`, s.headingCorrection);
   }
   return out;
 }

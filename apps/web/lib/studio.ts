@@ -232,7 +232,8 @@ export const STUDIO_SIDE: readonly StudioGroup[] = [
       item('Designer House', 'home', 'Team, projects and alerts', '/designer', 'designer'),
       item('Scene Studio', 'film', 'Break down scenes', '/scene', 'scene'),
       item('Discussion room', 'chat', 'Team threads', '/discussion', 'discussion'),
-      item('Characters', 'user', 'Cast and looks', '/characters', 'characters', 'characters'),
+      // The production's people, as the Characters list counts them apart from a name only an earlier reading printed.
+      item('Characters', 'user', 'Cast and looks', '/characters', 'characters', 'charactersCurrent'),
       item('Tailor Requests', 'send', 'Inbox and quotes', '/tailor-requests', 'tailor-requests', 'tailorRequestsOpen'),
       // His 10 December file opens Video analysis from here; the transcription desk stays at /transcription, reached from
       // Video analysis's step 1 and from the Library's Transcripts folder.

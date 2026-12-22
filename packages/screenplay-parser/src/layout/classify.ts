@@ -17,8 +17,8 @@ import { bucketOf, BUCKET_TOLERANCE } from './margins.js';
  */
 
 const RE_PAREN = /^\(.*\)$/;
-/** slug.scenekeyword.v1's number: `SCENE 12`, `SC. 12`, `Sc 4`. */
-const RE_SCENE_KEYWORD_LINE = /^(?:SCENE|SC\.?)\s*\d{1,3}[A-Z]?\b/i;
+/** slug.scenekeyword.v1's number: `SCENE 12`, `SC. 12`, `Sc 4`, `SCENE NO. 12`. */
+const RE_SCENE_KEYWORD_LINE = /^(?:SCENE|SC\.?)\s*(?:NO\.?\s*)?\d{1,3}[A-Z]?\b/i;
 /** A heading by its INT/EXT token, optionally numbered. */
 const RE_INTEXT_TOKEN_FIRST =
   /^(?:\d{1,3}[A-Z]?[.)]?\s+)?(?:INT\.?\s*\/\s*EXT|EXT\.?\s*\/\s*INT|I\.?\s*\/\s*E|INT|EXT|EST)(?=[\s.]|$)/i;

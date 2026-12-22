@@ -215,6 +215,13 @@ Two lists in `no-break-verdict.ts`, and both are data with a reason:
   crosses it is reported by `cutOffAtRight`). The run prints how many elements each rule excused, so an excuse that
   starts hiding real breaks shows up as a number. The unit test holds this list equal to the rules `clippedText`
   actually applies.
+- **One console line is decided by reading the page, not by a list.** "Blocked script execution in 'about:srcdoc'…"
+  is what Chrome logs when Playwright's trace recorder tries its own script in a frame sandboxed without
+  `allow-scripts` (22 December: a bare sandboxed frame holding no script logs nothing untraced and this line traced).
+  It was `/admin/mktpl`'s red on every sweep. The same words also mean a stored email carried a script into a
+  preview, so it is not in `CONSOLE_ALLOWED`: the sweep reads every sandboxed frame's `srcdoc` and counts the line
+  as the recorder's (`console excused by trace-recorder: <n>`) only when none holds script-like markup and one is
+  there to read. Otherwise it is a console finding.
 
 ## What to expect on the first run
 

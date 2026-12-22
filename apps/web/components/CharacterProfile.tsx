@@ -26,6 +26,7 @@ import { ConfirmAction } from './ConfirmAction';
 import { Monogram } from './Monogram';
 import { TOAST_EVENT } from './Toast';
 import { hrefFor } from '../lib/entities';
+import { recordsMeasurement } from '../lib/measured';
 
 const toast = (detail: string): void => { window.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail })); };
 const errorOf = async (r: Response, fallback: string): Promise<string> =>
@@ -567,7 +568,7 @@ export function CoStarCards({ coStars }: { coStars: CoStar[] }): React.ReactElem
         <aside className="tprof__panel" data-testid="costar-panel">
           <h3 className="tprof__panel-title">{open.name}</h3>
           <p className="dhome__label">Quick measurements</p>
-          {sheet === undefined ? <p className="tprof__muted">Loading…</p> : sheet?.measurements == null ? <p className="tprof__muted">Never measured.</p> : (
+          {sheet === undefined ? <p className="tprof__muted">Loading…</p> : sheet === null || !recordsMeasurement(sheet.measurements) ? <p className="tprof__muted">Never measured.</p> : (
             <dl className="dcreate__grid">
               {MEASUREMENT_FIELDS.filter((f) => ['heightCm', 'chestCm', 'waistCm', 'hipsCm'].includes(f.key)).map((f) => {
                 const v = sheet.measurements?.[f.key] as number | null;

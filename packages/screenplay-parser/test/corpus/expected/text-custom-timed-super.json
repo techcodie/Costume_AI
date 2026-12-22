@@ -1,0 +1,14 @@
+{
+  "notes": "The 'custom' header style with LOCATION - TIME headings and no INT./EXT., and an on-screen card inside a scene. Written 2026-12-21 for custom:timed-label. One heading recurs (VESNA'S APARTMENT - KITCHEN - NIGHT), which is what makes the document custom-style; HARBOUR WALL - NIGHT is visited once and is read by form (custom:timed-peer). THE TRAP: inside the harbour scene a standalone card `SUPER: QUAY - NIGHT` ends in a time of day after a spaced dash, at the same column as the headings and with a blank line after it. Read by form it was a heading: it invented a scene and split the harbour scene in two. A colon marks a label (SUPER:, TITLE:, INSERT:), and a screenplay heading prints none, so the card stays inside its scene. The card is 19 characters, outside the recurring heading's length band (21-40), so the older shape path cannot reach it and only the timed form is tested. By hand: 3 scenes, no numbers, intExt null throughout; each time of day the one printed, none inherited. Speakers in order of speaking. Invented, in the corpus vocabulary. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "custom",
+  "pageCount": 1,
+  "mustNotSplitOn": [
+    "SUPER: QUAY - NIGHT"
+  ],
+  "scenes": [
+    { "displayNumber": null, "slug": "VESNA'S APARTMENT - KITCHEN - NIGHT", "intExt": null, "location": "VESNA'S APARTMENT", "subLocation": "KITCHEN", "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["VESNA", "ALEXEI"] },
+    { "displayNumber": null, "slug": "HARBOUR WALL - NIGHT", "intExt": null, "location": "HARBOUR WALL", "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["DRAGUTIN MILOSAVLJEVIC", "VESNA"] },
+    { "displayNumber": null, "slug": "VESNA'S APARTMENT - KITCHEN - NIGHT", "intExt": null, "location": "VESNA'S APARTMENT", "subLocation": "KITCHEN", "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["ALEXEI", "VESNA"] }
+  ]
+}

@@ -2,6 +2,8 @@
  * Formatting for values the parser produces. Every one of these exists because
  * the raw number is wrong to show a costume director.
  */
+import type { Framing } from '@costume/screenplay-parser/speech';
+
 import type { Scene } from './api';
 
 /**
@@ -89,6 +91,23 @@ export function splitCast(scene: Scene): { present: string[]; voiceOnly: string[
   }
   return { present, voiceOnly };
 }
+
+/**
+ * How a cast member is shown in a scene, in the words every screen prints
+ * (`characterFraming` decides it, from the scene's cues).
+ *
+ * `physicallyPresent` is "needs a costume here", and (O.S.) rightly says yes —
+ * but it is not "seen". Printing "on camera" for every present character put
+ * a voice from down the corridor in shot. `unread` is the true, partial answer
+ * when the lines that would decide it are not there: in the scene, framing not
+ * read — never a guess at which.
+ */
+export const FRAMING_LABEL: Record<Framing, string> = {
+  'on-camera': 'on camera',
+  'off-screen': 'heard off-screen',
+  voice: 'heard, not seen',
+  unread: 'in the scene, framing not read',
+};
 
 /*
  * ── ONE DATE FORMAT FOR THE WHOLE PRODUCT ──

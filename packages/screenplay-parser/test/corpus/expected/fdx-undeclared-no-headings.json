@@ -1,0 +1,8 @@
+{
+  "notes": "A Final Draft file that declares no Scene Heading paragraph and has no heading of any kind: a short first paragraph (ACT ONE) typed as Action, two paragraphs of action, and cues and dialogue declared. Written 2026-12-21 for custom:needs-separation, after review of fdx:undeclared-headings. THE TRAP: a file that declares no heading falls through to the boundary rules, and slug.custom.v1 ran there for the first time. A Final Draft file records no blank lines, so only the document's first line passed the custom rule's separation test, and its shape matched the recurring cue lines: ACT ONE became the one heading of a one-scene document, at full confidence, with no warning. The same words as a text file come back with no scenes and a warning. The custom style does not vote where no separation is recorded. By hand: no line is a scene heading, so no scenes; style none; and no_header_style_detected says so. Invented, in the corpus vocabulary. EIGHTHS: not covered - there are no scenes.",
+  "sourceFormat": "fdx",
+  "expectedStyle": "none",
+  "pageCount": 1,
+  "mustWarn": ["no_header_style_detected"],
+  "scenes": []
+}

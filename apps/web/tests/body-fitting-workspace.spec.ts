@@ -112,9 +112,18 @@ test.describe('the fitting workspace, from the Body view', () => {
     await expect(page.getByTestId('actor-workspace')).toHaveAttribute('data-mode', 'photo');
     await expect(page.getByTestId('actor-empty')).toContainText('No front photo yet — upload one to mark measurements on it.');
     await expect(page.getByTestId('actor-empty-upload')).toBeEnabled();
-    await expect(page.getByTestId('actor-empty-body').getByTestId('body-mini')).toHaveAttribute('data-state', 'drawn');
-    await expect(page.getByTestId('actor-empty-body').getByTestId('body-mini-figure')).toHaveAttribute('data-build', 'woman');
-    await expect(page.getByTestId('actor-empty-body')).toContainText('The body these measurements describe — open Fitting to work on it.');
+    /* A woman's build, so until a photograph is uploaded the empty box holds her stand-in photograph, large,
+       labelled as one, with a tape at each measured girth (22 Dec) — it used to be a 60px drawn figure. */
+    await expect(page.getByTestId('actor-empty')).toHaveAttribute('data-body', 'stand-in');
+    const hero = page.getByTestId('actor-empty-body').getByTestId('body-standin-photo');
+    await expect(hero).toHaveAttribute('data-stand-in', /^woman-/);
+    await expect(hero.locator('img')).toHaveAttribute('alt', /stand-in, front view — not this person$/);
+    await expect(page.getByTestId('actor-empty')).toContainText('Until then these measurements stand on a stand-in, who is not the actor.');
+    /* Nothing to select, measure or calibrate on, and nothing to zoom: not shown until there is a photograph. */
+    await expect(page.getByTestId('actor-tool-measure')).toHaveCount(0);
+    await expect(page.getByTestId('actor-zoom-in')).toHaveCount(0);
+    /* The way to Fitting now sits beside the picture, under the upload, not inside the picture's column. */
+    await expect(page.getByTestId('actor-empty')).toContainText('The body these measurements describe — open Fitting to work on it.');
 
     const line = page.getByTestId('actor-tab-line');
     await expect(line).toHaveText('Mark measurements on the actor’s photograph.');

@@ -38,6 +38,7 @@ import type { FastifyInstance } from 'fastify';
 import type { OrgRouteWrapper } from '../app.js';
 import type { Membership, OrgTx } from '../org-context.js';
 import type { Storage } from '../storage.js';
+import { leftBehind } from '../cast/in-script.js';
 import { sketchOf } from '../look-sketch.js';
 import { awaitingNotes, reviewsFor, scenesOf } from './portals.js';
 
@@ -72,13 +73,17 @@ async function looksOf(tx: OrgTx, projectId: string): Promise<Look[]> {
 
 interface Character { id: string; name: string; normalized: string; actor: string | null }
 
-/** The production's characters, by name, with the actor linked to each (a name only). */
+/**
+ * The production's characters, by name, with the actor linked to each (a name only) — as its script reads now: a name
+ * only an earlier reading printed is not one of them (cast/in-script.ts).
+ */
 async function charactersOf(tx: OrgTx, projectId: string): Promise<Character[]> {
   return tx<Character[]>`
     select c.id, c.canonical_name as name, upper(c.normalized) as normalized,
       (select string_agg(pf.name, ', ' order by lower(pf.name)) from character_performers cp join performers pf on pf.id = cp.performer_id
        where cp.character_id = c.id) as actor
-    from characters c where c.project_id = ${projectId}::uuid order by lower(c.canonical_name), c.id`;
+    from characters c where c.project_id = ${projectId}::uuid and not ${leftBehind(tx)}
+    order by lower(c.canonical_name), c.id`;
 }
 
 const lookOut = (l: Look) => ({ costumeId: l.costumeId, name: l.name, garments: l.garments });

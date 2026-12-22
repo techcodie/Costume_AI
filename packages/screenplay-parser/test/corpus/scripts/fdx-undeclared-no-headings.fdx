@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<FinalDraft DocumentType="Script" Template="No" Version="5">
+
+  <Content>
+
+    <Paragraph Type="Action">
+      <Text>ACT ONE</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A drawing room in the evening. VESNA at the window, ALEXEI by the stove.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VESNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>You are late.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ALEXEI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>The trams were stopped at the bridge.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The same room, later. The lamp is lit and the stove is out.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VESNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Still late.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>DRAGUTIN MILOSAVLJEVIC</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Everybody is late tonight.</Text>
+    </Paragraph>
+  </Content>
+
+</FinalDraft>

@@ -23,9 +23,10 @@
 import { defaultProviderName, type ProviderName } from './provider.js';
 import type { Capability } from './capabilities.js';
 import { completeJsonAnthropic } from './providers/anthropic.js';
-import { COMPAT_ENV, completeJsonCompat } from './providers/compat.js';
+import { COMPAT_ENV, completeJsonCompat, type Patience } from './providers/compat.js';
 import { fakeCompleteJson } from './providers/fake-json.js';
 import type { InputImage, StructuredCallResult, StructuredProvider } from './structured-types.js';
+import { imagesPerRequestFor, requestTokenBudgetFor } from './service-limits.js';
 
 export type { InputImage, StructuredCallResult, StructuredProvider };
 
@@ -61,14 +62,30 @@ export function structuredModelFor(capability: Pick<Capability, 'model'>, env: N
   }
 }
 
+/**
+ * The most one structured call may ask for under the active provider, in
+ * tokens (input estimated high plus the output it reserves), or null for no
+ * limit. Each capability sizes what it sends to this; see service-limits.ts.
+ */
+export function requestTokenBudget(env: NodeJS.ProcessEnv = process.env): number | null {
+  return requestTokenBudgetFor(structuredProviderFor(defaultProviderName(env)), env);
+}
+
+/** The most pictures one structured call may carry under the active provider, or null for no limit; see service-limits.ts. */
+export function imagesPerRequest(env: NodeJS.ProcessEnv = process.env): number | null {
+  return imagesPerRequestFor(structuredProviderFor(defaultProviderName(env)), env);
+}
+
 export async function completeStructured(input: {
-  capability: Pick<Capability, 'model' | 'effort' | 'maxOutputTokens' | 'schemaName'>;
+  capability: Pick<Capability, 'model' | 'effort' | 'maxOutputTokens' | 'schemaName' | 'patience'>;
   system: string;
   user: string;
   schema: Record<string, unknown>;
   /** Pictures, each after its label. A service with no model that reads them throws VisionUnavailableError. */
   images?: readonly InputImage[];
   signal?: AbortSignal;
+  /** How long the compatible service's per-minute limit may be waited out (compat.ts). Default: one short wait. */
+  patience?: Patience;
 }): Promise<StructuredCallResult> {
   const { capability } = input;
   const images = input.images ?? [];
@@ -85,6 +102,8 @@ export async function completeStructured(input: {
       return completeJsonCompat({
         system: input.system, user: input.user, schemaName: capability.schemaName, schema: input.schema,
         maxOutputTokens: capability.maxOutputTokens, ...extra,
+        // The call's own patience, else the capability's (Ask: ten seconds), else one short wait.
+        ...((input.patience ?? capability.patience) === undefined ? {} : { patience: input.patience ?? capability.patience }),
       });
     case 'anthropic':
       return completeJsonAnthropic({

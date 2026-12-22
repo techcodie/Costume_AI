@@ -314,7 +314,10 @@ export function ResearchPanel({ mode, persona, onClose, initialQuestion, request
         setSaveId(newId()); setSaved(null);
         return;
       }
-      const testid = r.status === 429 ? 'research-budget-used' : r.status === 503 ? 'research-unavailable' : 'research-answer-refused';
+      // The AI service's own limit (a free plan's minute or day, or too long a request) is not the studio's budget.
+      const serviceLimit = (body as { error?: unknown } | null)?.error === 'ai_service_limit';
+      const testid = serviceLimit ? 'research-service-limit'
+        : r.status === 429 ? 'research-budget-used' : r.status === 503 ? 'research-unavailable' : 'research-answer-refused';
       setWriting({ status: 'stopped', message: errorOf(body, 'The answer could not be written. Try again.'), testid });
     } catch {
       setWriting({ status: 'stopped', message: 'The answer could not be written. Try again.', testid: 'research-answer-refused' });

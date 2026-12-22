@@ -10,7 +10,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   return (
     <CharacterPage id={id} tab="measurements" render={(page) => (
       <>
-        <MeasurementsTab characterId={page.card.id} name={page.card.name} actor={page.actors[0]?.name ?? ''} measurements={page.detail.measurements} archived={page.card.archived} />
+        <MeasurementsTab characterId={page.card.id} name={page.card.name} actor={page.actors[0]?.name ?? ''} measurements={page.detail.measurements} archived={page.card.archived}
+          gender={page.profile?.gender ?? null} />
         <KeptMeasurements id={page.card.id} />
       </>
     )} />

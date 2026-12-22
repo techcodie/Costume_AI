@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 
 import { ParseError, type ParseErrorCode } from '../../src/errors.js';
 import { explainLine } from '../../src/explain.js';
-import { parseScreenplay } from '../../src/parse.js';
+import { declaresSceneHeadings, parseScreenplay } from '../../src/parse.js';
 import type { ParseResult, Scene } from '../../src/types.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -300,7 +300,9 @@ const clip = (s: string, n = PRINTABLE): string => (s.length <= n ? s : `${s.sli
 
 /** Why a line did not start a scene, in the parser's own words. */
 function whyNot(r: ParseResult, index: number): string {
-  if (r.sourceFormat === 'fdx' || r.sourceFormat === 'fountain') {
+  // An fdx that declares no Scene Heading is read by the boundary rules like a
+  // text file (declaresSceneHeadings), so the rules' own reasons apply to it.
+  if (r.sourceFormat === 'fountain' || (r.sourceFormat === 'fdx' && declaresSceneHeadings(r.lines))) {
     // Declared formats run no boundary rules: the file names its own headings,
     // so a rule "firing" in explainLine here would be hypothetical.
     return `the ${r.sourceFormat} file declares this line as ${r.lines[index]?.type ?? '?'}; declared elements are trusted, no boundary rule runs`;

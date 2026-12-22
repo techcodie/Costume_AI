@@ -14,6 +14,343 @@ Fixture *additions* are not listed — only changes to an existing expectation.
 
 ---
 
+## 2026-12-21 — text-sparse-intext-excerpt and text-custom-sparse-intext ADDED
+
+NEW FIXTURES, not edits to an existing expectation. **No existing file under
+`expected/` changed.** Each expectation was written by hand from the fixture's
+construction before the parser was run on it.
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `text-sparse-intext-excerpt` | `gate:density-sparse-intext` | 8 measured pages, 2 scenes: `INT. CUSTOMS HOUSE - LONG CORRIDOR - NIGHT` on page 1 and `EXT. TRAM DEPOT - DAWN` on page 5. VESNA then ALEXEI speak in both. Nothing recurs. mustWarn `sparse_intext_reading` |
+| `text-custom-sparse-intext` | `gate:relative-timed-custom` | 8 measured pages, 8 scenes, custom style: `INT. CUSTOMS HOUSE - NIGHT` and `VESNA'S APARTMENT - KITCHEN - NIGHT` printed twice each, four places visited once as bare `LOCATION - TIME`. Casts in the expectation |
+
+The first fixture was written on 2026-12-19 with the sparse reading and never
+merged; review found that reading's guard tested "every style was rejected"
+where its premise is "no other reading could take the document", and that a
+seven-scene custom script with two INT./EXT. headings came back as two scenes
+at full confidence with no warning. It now also requires the new
+`sparse_intext_reading` warning, which says the count was not confirmed.
+
+The second pins the other half of that review: once custom:timed-peer read a
+custom-style script's once-visited `PLACE - TIME` headings, the relative gate
+compared that reading with the script's two INT. lines and rejected it as a
+rule over-matching (8 >= 2 x 3). The script came back as one scene. A custom
+candidate in the timed form is a heading by the format's own definition, and
+is no longer counted against intext.
+
+`gate:density` is GUARDED by both, so its allowlist entry is removed (the
+mutation run reported it stale). In `text-custom-sparse-intext` the gate
+rejects intext's two lines over eight measured pages and the custom style
+reads all eight headings; with the gate disabled, intext takes the document
+as 2 scenes at confidence 1.00. In `text-sparse-intext-excerpt`, disabled, the
+reading stands at full confidence with no `sparse_intext_reading`.
+
+**The pin.** `RECORDED` moved from `13f9823f…` to `5ef787b1…` with NO version
+bump; the set without the two new fixtures still hashes to `13f9823f…` with
+both gate changes in the tree.
+
+---
+
+## 2026-12-21 — fdx-undeclared-no-headings ADDED, for the review of fdx:undeclared-headings
+
+NEW FIXTURE, not an edit to an existing expectation. **No existing file under
+`expected/` changed.** The expectation was written by hand from the fixture's
+construction before the parser was run on it, and passed as written.
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `fdx-undeclared-no-headings` | `custom:needs-separation` | A Final Draft file with no Scene Heading paragraph and no heading of any kind: `ACT ONE` typed as Action, two action paragraphs, cues and dialogue declared (VESNA, ALEXEI, DRAGUTIN MILOSAVLJEVIC). No scenes, style none, mustWarn `no_header_style_detected` |
+
+Found by review: once a file that declares no heading fell through to the
+boundary rules, slug.custom.v1 ran on Final Draft files for the first time.
+They record no blank lines, so only the first paragraph passed its separation
+test, and `ACT ONE` became the one heading of a one-scene document with no
+warning, where the same words as text return no scenes and a warning. The
+custom style no longer votes where the input records no blank line.
+
+**The pin.** `RECORDED` moved from `994f6b20…` to `13f9823f…` with NO version
+bump; the set without the new fixture still hashes to `994f6b20…` with the
+change in the tree.
+
+---
+
+## 2026-12-21 — text-custom-timed-super ADDED, for the review of custom:timed-peer
+
+NEW FIXTURE, not an edit to an existing expectation. **No existing file under
+`expected/` changed.** The expectation was written by hand from the fixture's
+construction before the parser was run on it, and passed as written.
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `text-custom-timed-super` | `custom:timed-label` | 3 scenes, headings `LOCATION - TIME` with no INT/EXT; `VESNA'S APARTMENT - KITCHEN - NIGHT` printed twice, `HARBOUR WALL - NIGHT` once. Inside the harbour scene a standalone card `SUPER: QUAY - NIGHT`, which is mustNotSplitOn. Casts VESNA, ALEXEI / DRAGUTIN MILOSAVLJEVIC, VESNA / ALEXEI, VESNA |
+
+Found by review: the timed form read any all-caps `X - TIME` line as a
+heading's peer, so an on-screen card ending in a time of day became a scene
+boundary inside a custom-style scene. A line carrying a colon (a label:
+`SUPER:`, `TITLE:`, `INSERT:`) is now not of that form. The card is 19
+characters, outside the recurring heading's length band, so the older shape
+path cannot reach it and the fixture tests the timed form alone.
+
+**The pin.** `RECORDED` moved from `05e56d98…` to `994f6b20…` with NO version
+bump; the set without the new fixture still hashes to `05e56d98…` with the
+label refusal in the tree.
+
+---
+
+## 2026-12-19 — one text fixture ADDED for the custom style's timed headings
+
+Added under the same decision as the entries below: every fixture added
+tonight gets an entry. The expectation was written by hand from the fixture's
+construction before the parser was run on it. **No existing file under
+`expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `text-custom-timed-headings` | `custom:timed-peer` | 5 scenes, every heading `LOCATION - TIME` with no INT/EXT; one heading printed twice, three places visited once at 16, 54 and 19 characters. Casts VESNA, ALEXEI / ALEXEI, DRAGUTIN MILOSAVLJEVIC / DRAGUTIN MILOSAVLJEVIC, VESNA / VESNA, ALEXEI / ALEXEI, VESNA. Three action lines are mustNotSplitOn |
+
+**The trap lines were changed once, before this landed, and why.** The first
+draft's traps were 26 and 38 characters long, inside the recurring heading's
+length band, and the corpus read both as headings — through slug.custom.v1's
+older shape path, not the new one (the new one refuses a line with no
+`- TIME` ending or with a lowercase letter). They were moved outside the band
+so this fixture guards what it was written for. The older path's reach is a
+known gap, recorded in the fixture's notes; it is not fixed here.
+
+**The pin.** `RECORDED` moved from `437f7253…` to `05e56d98…` with NO version
+bump; the set without the new fixture still hashes to `437f7253…` in the same
+tree, custom-style change included.
+
+---
+
+## 2026-12-19 — fdx-headings-as-action ADDED
+
+NEW FIXTURE, not an edit to an existing expectation. **No existing file under
+`expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `fdx-headings-as-action` | `fdx:undeclared-headings` | 3 scenes whose headings are Action paragraphs (`INT. VESNA'S FLAT - NIGHT`, `EXT. TRUCK DEPOT - DAY`, `INT. TRAM DEPOT OFFICE - NIGHT`), no scene numbers; cues and dialogue declared. Casts VESNA, ALEXEI / DRAGUTIN, ALEXEI / VESNA, ALEXEI |
+
+Found by the synthetic script s13-fdx-headings-as-action, which came back with
+no scenes and no warning. The expectation was written by hand from the
+fixture's construction before the parser was run on it, and passed as written.
+
+**The pin.** `RECORDED` moved from `9b8db855…` to `437f7253…` with NO version
+bump; the set without the fixture still hashes to `9b8db855…` with the change
+in the tree.
+
+## 2026-12-19 — text-scene-keyword-dotted-number ADDED
+
+NEW FIXTURE, not an edit to an existing expectation. **No existing file under
+`expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `text-scene-keyword-dotted-number` | `scenekeyword:dotted-number` | 3 scenes, headings `SCENE 5.1 - INT. VESNA'S FLAT - NIGHT`, `SCENE 5.2 - EXT. TRUCK DEPOT - DAY`, `SCENE 5.3 - INT. TRAM DEPOT OFFICE - NIGHT`, numbered 5.1, 5.2, 5.3 as printed. Casts VESNA, ALEXEI / DRAGUTIN, ALEXEI / VESNA, ALEXEI |
+
+Found by the synthetic script x11-episode-dot-scene-numbers, whose eight
+scenes all came back numbered 5 with headings starting `1 - `, `2 - `. The
+expectation was written by hand from the fixture's construction before the
+parser was run on it, and passed as written.
+
+**The pin.** `RECORDED` moved from `18a25860…` to `9b8db855…` with NO version
+bump; the set without the fixture still hashes to `18a25860…` with the change
+in the tree.
+
+## 2026-12-19 — text-scene-keyword-number-word ADDED
+
+NEW FIXTURE, not an edit to an existing expectation. **No existing file under
+`expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `text-scene-keyword-number-word` | `scenekeyword:number-word` | 3 scenes, headings `SCENE NO. 1 - INT. VESNA'S FLAT - NIGHT`, `SCENE NO. 2 - EXT. TRUCK DEPOT - DAY`, `SCENE NO.3 - INT. TRAM DEPOT OFFICE - NIGHT`. Casts VESNA, ALEXEI / DRAGUTIN, ALEXEI / VESNA, ALEXEI |
+
+Found by the synthetic script x8-scene-no-scene-numbers, which came back with
+no scenes at all. The expectation was written by hand from the fixture's
+construction before the parser was run on it, and passed as written.
+
+**The pin.** `RECORDED` moved from `bd19ed6d…` to `18a25860…` with NO version
+bump; the set without the fixture still hashes to `bd19ed6d…` with the change
+in the tree.
+## 2026-12-21 — `text-joiner-names` ADDED: a joiner does not make a second person
+
+Review of the entry below: ZWNJ and ZWJ (U+200C, U+200D) are format characters
+(category Cf), not marks, so the roster key still turned them into a space
+inside the word. With marks kept, a name typed with a joiner in one cue and
+without it in the next keyed two ways, where the old key had folded them. The
+key now deletes both before the character class (switch `roster:drop-joiners`),
+and the harness's `normalizeCharacter` deletes them too. The expectation was
+written by hand from the fixture's construction. **No existing file under
+`expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `text-joiner-names` | `roster:drop-joiners` | 2 scenes. One invented foreman whose Devanagari name has a conjunct, typed with ZWNJ after the virama in his first cue and without it in his other two, and VESNA. Casts: the foreman, VESNA / VESNA, the foreman. With the switch off, scene 1 fails on a split |
+
+A name with a joiner is counted by the query in the entry below: its stored key
+moves too.
+
+**The pin.** `RECORDED` moved from `6aa70738…` to `e75c27b9…` with NO version
+bump; the set without the fixture still hashes to `6aa70738…` with the change
+in the tree (no baseline fixture holds a joiner).
+
+## 2026-12-21 — `text-combining-mark-names` ADDED, the harness counts a split, and THE STORED ROSTER KEY MOVES
+
+Ported from `parser/r3-indic-cues` (b8a83f44, 8c69af00) with its review fixes.
+The expectation was written by hand from the fixture's construction before the
+parser was run on it, and passed as written. Its notes were corrected before
+landing here: they said the corpus could not see one person split in two
+inside a scene, which the harness change below made false. **No existing file
+under `expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `text-combining-mark-names` | `roster:keep-marks` | 2 scenes. Scene 1: two invented sisters whose Devanagari names differ only in one dependent vowel sign (U+0940 / U+093E), both speaking. Scene 2: DRAGUTIN MILOSAVLJEVIĆ with the last letter precomposed (U+0106) in one cue and decomposed (C + U+0301) in another, and the first sister. Casts: the two sisters / DRAGUTIN MILOSAVLJEVIĆ and the first sister |
+
+**The harness.** `normalizeCharacter` keeps combining marks and is NFC, as the
+parser's roster key now is; without that it folded the two sisters into one
+name and could not see the merge it exists to catch. `scoreResult` now counts
+a scene cast entry whose name folds onto one already counted as a false
+positive, so a split inside one scene fails the scene
+(`test/corpus-split-in-scene.test.ts`). No fixture had a fold: the corpus
+stays at `fp 0`.
+
+**THE STORED ROSTER KEY MOVES. No migration ships with this.** The roster key
+(`CharacterRosterEntry.normalized`, `SceneCharacter.normalized`) is now
+`normalizeCharacterName`. The API stores it as `characters.normalized`, the
+`ON CONFLICT (project_id, normalized)` target in `apps/api/src/persist.ts`, and
+copies of it live in `costume_looks.character` and in
+`garment_choices.change_key` (`c:<key>:<scene key>`). For a name with a
+combining mark, a joiner, or a spelling that is not NFC, the new key differs
+from the one stored by every earlier parse, 0.6.x and main's 0.7.0 alike. A
+re-parse or a new draft of such a project then inserts a NEW `characters` row
+instead of refreshing the old one, and the costumes, aliases and photos stay
+on the old row, whose counts are never refreshed again. Spellings the old key
+folded together can now key apart (a nukta, candrabindu against anusvara, a
+vowel sign: see `normalizeCharacterName`), so one old row may become two.
+
+In the corpus baseline, `text-scene-keyword.txt` has 2 of its 3 roster keys
+move. Before deploying this over stored projects, count what it touches. The
+query is read-only; the mark class is every Unicode category-M code point
+(Node 22, Unicode 17, `\p{M}`) in the Latin, Arabic and Indic combining
+blocks, plus ZWNJ and ZWJ (U+200C, U+200D); a mark of any other script is
+not counted. The `\u` escapes reach the regex because
+`standard_conforming_strings` is on, the default; checked on PostgreSQL 16
+against stand-in rows (a vowel sign, a decomposed accent and a joiner counted;
+a plain Latin name, a precomposed accent and a Devanagari name with no vowel
+sign not).
+
+```sql
+-- Read-only. Counts roster rows whose stored key (characters.normalized) moves
+-- under normalizeCharacterName: a row moves when one of the spellings the
+-- parser recorded for it carries a combining mark or a joiner, or is not NFC.
+WITH moved AS (
+  SELECT c.id, c.project_id, count(DISTINCT a.alias) AS spellings
+  FROM characters c
+  JOIN character_aliases a ON a.character_id = c.id AND a.source = 'parser'
+  GROUP BY c.id, c.project_id
+  HAVING bool_or(
+    a.alias ~ ('[' || '\u0300-\u036f\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06dc'
+    || '\u06df-\u06e4\u06e7-\u06e8\u06ea-\u06ed\u0900-\u0903\u093a-\u093c'
+    || '\u093e-\u094f\u0951-\u0957\u0962-\u0963\u0981-\u0983\u09bc'
+    || '\u09be-\u09c4\u09c7-\u09c8\u09cb-\u09cd\u09d7\u09e2-\u09e3\u09fe'
+    || '\u0a01-\u0a03\u0a3c\u0a3e-\u0a42\u0a47-\u0a48\u0a4b-\u0a4d\u0a51'
+    || '\u0a70-\u0a71\u0a75\u0a81-\u0a83\u0abc\u0abe-\u0ac5\u0ac7-\u0ac9'
+    || '\u0acb-\u0acd\u0ae2-\u0ae3\u0afa-\u0aff\u0b01-\u0b03\u0b3c'
+    || '\u0b3e-\u0b44\u0b47-\u0b48\u0b4b-\u0b4d\u0b55-\u0b57\u0b62-\u0b63'
+    || '\u0b82\u0bbe-\u0bc2\u0bc6-\u0bc8\u0bca-\u0bcd\u0bd7\u0c00-\u0c04'
+    || '\u0c3c\u0c3e-\u0c44\u0c46-\u0c48\u0c4a-\u0c4d\u0c55-\u0c56'
+    || '\u0c62-\u0c63\u0c81-\u0c83\u0cbc\u0cbe-\u0cc4\u0cc6-\u0cc8'
+    || '\u0cca-\u0ccd\u0cd5-\u0cd6\u0ce2-\u0ce3\u0cf3\u0d00-\u0d03'
+    || '\u0d3b-\u0d3c\u0d3e-\u0d44\u0d46-\u0d48\u0d4a-\u0d4d\u0d57'
+    || '\u0d62-\u0d63\u0d81-\u0d83\u0dca\u0dcf-\u0dd4\u0dd6\u0dd8-\u0ddf'
+    || '\u0df2-\u0df3\u1ab0-\u1add\u1ae0-\u1aeb\u1cd0-\u1cd2\u1cd4-\u1ce8'
+    || '\u1ced\u1cf4\u1cf7-\u1cf9\u1dc0-\u1dff\u20d0-\u20f0\ua8e0-\ua8f1'
+    || '\ua8ff\ufe20-\ufe2f\u200c-\u200d' || ']')
+    OR NOT (a.alias IS NFC NORMALIZED)
+  )
+)
+SELECT count(*)                              AS characters_whose_key_moves,
+       count(*) FILTER (WHERE spellings > 1) AS of_them_with_two_or_more_spellings,
+       count(DISTINCT project_id)            AS projects
+FROM moved;
+```
+
+`characters_whose_key_moves` 0 means nothing stored moves. Otherwise re-key
+those rows (`normalizeCharacterName` over the row's parser aliases) before the
+deploy; `of_them_with_two_or_more_spellings` is the upper bound on rows whose
+spellings may now key apart, and each of those is counted and decided, never
+merged or split silently.
+
+**The pin.** The shape in `parser-version.test.ts` now hashes every roster key
+(the commit before this one). `RECORDED` moved from `ddca90e3…` to `6aa70738…`
+with NO version bump, for two reasons measured apart: the fixture joined the
+baseline, and with it out of the set the hash is `8733d819…`, not `ddca90e3…`,
+because `text-scene-keyword.txt`'s keys moved. No scene, cue or page moved.
+0.7.0 has not been released to the live site and carries this change.
+
+## 2026-12-19 — `fountain-notes` ADDED (invented scenes)
+
+Same decision, same method: the expectation was written by hand from the
+fixture's construction before the corpus was run on it, and passed as written
+once its notes stated eighths coverage (`corpus:lint`, notes-eighths). **No
+## 2026-12-21 — one PDF fixture ADDED for Indic text in drawn order
+
+Listed by the same decision as the entries below: every fixture added gets an
+entry. The expectation was written by hand from the generator's rows
+(`test/tools/make-pdf-fixtures-dec21.ts`) before the parser was run on it, and
+it passed as written. **No existing file under `expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `pdf-devanagari-drawn-order` | `pdf:indic-drawn-order` | 3 English `INT./EXT.` scenes with Devanagari cues and speech, one page, set in an embedded Devanagari face. Casts सर्गेई, रुक्मिणी / हवलदार सिंह, द्रागुतिन, रुक्मिणी / द्रागुतिन, सर्गेई. Unreordered, the text layer holds each pre-base sign before its consonant and the reph after its syllable, and three of the four cues are different names under the corpus's own comparison |
+
+**The pin.** `RECORDED` moved from `58270803…` to `e7882717…` with NO version
+bump; the set without the fixture still hashes to `58270803…` in the same tree,
+the reordering and the pdfjs patch included.
+
+---
+
+## 2026-12-21 — one text fixture ADDED for a new recogniser
+
+Listed by the same decision as the 2026-12-19 entries: every fixture added
+gets an entry. The expectation was written by hand from the fixture's
+construction — a document the rule exists to refuse, so zero scenes and the
+warning — before the parser was run on it, and it passed as written. **No
+existing file under `expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `fountain-notes` | `fountain:notes` | 2 scenes: INT. SIGNAL HUT - NIGHT (VESNA, ALEXEI) and EXT. SIGNAL HUT - RAIL YARD - NIGHT (DRAGUTIN MILOSAVLJEVIC). Four notes: one on its own line in the action, one between two lines of VESNA's speech, one inline in an action line, and one over five lines holding `EXT. RAIL YARD - DAY` and a DRAGUTIN cue, its empty line kept by two spaces as the spec requires. That heading is mustNotSplitOn; no note's words may reach a scene body |
+
+**The pin.** `RECORDED` moved from `c35d1f8d…` to `cf350777…` with NO version
+bump; the set without the fixture still hashes to `c35d1f8d…` with note
+stripping in the tree.
+
+## 2026-12-19 — `text-continued-numbered` ADDED (invented scenes)
+
+Added under the same decision as the entries below: every fixture added
+tonight gets an entry. The expectation was written by hand from the fixture's
+construction before the corpus was run on it, and passed as written. **No
+existing file under `expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `text-continued-numbered` | `cleanup:numbered-continued` | 4 form-feed pages, numbers in both margins, 3 scenes: 47 (VESNA, ALEXEI), the inserted 47A over pages 1-3 (ALEXEI, DRAGUTIN MILOSAVLJEVIC) and 48 over pages 3-4 (DRAGUTIN MILOSAVLJEVIC, VESNA). Pages 2-4 open with `47A CONTINUED: 47A`, `47A CONTINUED: (2) 47A` and `48 CONTINUED: 48`; each was a scene of its own before the fix (6 scenes). `CONTINUED` must not reach a scene body |
+
+**The pin.** `RECORDED` moved from `bd19ed6d…` to `c35d1f8d…` with NO version
+bump; the set without the fixture still hashes to `bd19ed6d…` with the rule in
+the tree.
+| `text-content-plan` | `refuse:inline-speech` | a creator's content plan: 4 `SHOT n (a-bs) — LABEL` shots and 3 `[mm:ss] LABEL` sections, no screenplay heading, no ACT/SCENE division; 13 speeches typed after the name on the same line by 4 speakers (VESNA, ALEXEI, SERGEI, `VO (VESNA)`). 0 scenes, warning `inline_speech_no_headings`. Unrefused it reads as 4 scenes with `00 00 INTRO`, `01 40 GUEST THE TAILOR` and `05 20 OUTRO` for a cast — the synthetic v-reel-and-youtube PDF's failure |
+
+**The pin.** `RECORDED` moved from `bd19ed6d…` to `58270803…` with NO version
+bump; the set without the fixture still hashes to `bd19ed6d…` in the same tree,
+rule included.
+
+---
+
 ## 2026-12-19 — four text fixtures ADDED after review, and a correction
 
 Added by the same decision as the entries below: every fixture added tonight

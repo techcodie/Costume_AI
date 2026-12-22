@@ -39,10 +39,10 @@ import { isStale, reparseScript, PARSER_VERSION } from '../reparse.js';
 import { storageKeyFor, type Storage } from '../storage.js';
 import { decodeCursor, encodeCursor } from './projects.js';
 import {
-  AlreadyAnalysed, analyseScript, jobFor, projectCost, PROMPT_VERSION, ScriptCostCeiling,
+  AlreadyAnalysed, analyseScript, firstScenes, jobFor, projectCost, PROMPT_VERSION, readLimit, ScriptCostCeiling,
   targetsFrom, type AnalysisScope,
 } from '../analyse.js';
-import { applyOperations, omittedMergeTargets } from '../breakdown/apply.js';
+import { applyOperations, omittedMergeTargets, sceneRefNamer } from '../breakdown/apply.js';
 import { appendOperation, readLog } from '../breakdown/store.js';
 import { breakdownKeyOf, loadBreakdown, sceneColumns, toScene, type SceneRow } from '../scene-dto.js';
 import { breakdownExport } from '../breakdown/export-view.js';
@@ -2986,7 +2986,8 @@ export function registerScripts(
         return reply.code(409).send({
           error: 'scene_omitted',
           message: 'An omitted scene keeps its number for the schedule and is never merged.',
-          detail: omitted.map((r) => (r.displayNumber === null ? r.slug : `${r.displayNumber} ${r.slug}`)).join(', '),
+          // Named as the breakdown on screen names them: a corrected heading as corrected (`sceneRefNamer`).
+          detail: omitted.map(sceneRefNamer(parsedScenes, current.scenes)).join(', '),
         });
       }
       body = { kind: 'merge', targets };
@@ -4299,9 +4300,11 @@ export function registerScripts(
       return reply.code(404).send({ error: 'script not found' });
     }
 
-    const q = request.query as { scope?: string; scene?: string };
+    const q = request.query as { scope?: string; scene?: string; limit?: string };
     const scope: AnalysisScope =
       q.scope === 'all' ? 'all' : q.scope === 'scene' ? 'scene' : 'missing';
+    const limit = readLimit(q.limit);
+    if (limit === null) return reply.code(400).send({ error: 'limit must be a whole number from 1 to 1000' });
     const providerName = defaultProviderName();
     const model = getProvider(providerName).modelFor({ promptVersion: PROMPT_VERSION });
 
@@ -4315,18 +4318,20 @@ export function registerScripts(
     const { scenes: breakdownScenes } = await loadBreakdown(tx, scriptId);
     const all = targetsFrom(breakdownScenes, 'all');
     const missing = targetsFrom(breakdownScenes, 'missing');
-    const targets = scope === 'all' ? all
+    const targets = firstScenes(scope === 'all' ? all
       : scope === 'scene' ? targetsFrom(breakdownScenes, 'scene', q.scene)
-        : missing;
+        : missing, limit);
     return {
       scriptId,
       scope,
+      /** The run's own size when a limit was asked for: `scenes` below is at most this. Null for the whole scope. */
+      limit: limit ?? null,
       provider: providerName,
       model,
       /** Both counts, so the UI can offer the choice without a second call. */
       missingScenes: missing.length,
       totalScenes: all.length,
-      ...projectCost(targets, model),
+      ...projectCost(targets, model, providerName),
       /**
        * A FAKE provider spends nothing and produces nothing worth reading. Said
        * here so the button can say it too, rather than showing $0.0000 and
@@ -4342,6 +4347,12 @@ export function registerScripts(
    * Synchronous today: a 112-scene script is ~14 calls and under a minute, and
    * the response returns when the work is done. GET polls for a client that
    * disconnects. BullMQ when concurrency is real, not before.
+   *
+   * ON A FREE AI PLAN IT IS NOT A MINUTE: one request a scene, one at a time,
+   * and about three scenes a minute at 8,000 tokens a minute (measured 22 Dec)
+   * — a 55-scene script is near twenty minutes. A proxy gives up on the
+   * request long before; the run carries on, and Scene Studio waits on GET
+   * for its end. `limit` lets a person write the next N scenes instead.
    */
   app.post('/v1/scripts/:id/analyse', orgRoute(async ({ tx, request, reply, recordUsage }) => {
     const scriptId = (request.params as { id: string }).id;
@@ -4362,10 +4373,12 @@ export function registerScripts(
      * nobody agreed to spend, so the default is the narrow one and the wide
      * one has to be typed.
      */
-    const q = request.query as { scope?: string; scene?: string };
+    const q = request.query as { scope?: string; scene?: string; limit?: string };
     if (q.scope !== undefined && !['all', 'missing', 'scene'].includes(q.scope)) {
       return reply.code(400).send({ error: 'scope must be "all", "missing" or "scene"' });
     }
+    const limit = readLimit(q.limit);
+    if (limit === null) return reply.code(400).send({ error: 'limit must be a whole number from 1 to 1000' });
     const scope: AnalysisScope =
       q.scope === 'all' ? 'all' : q.scope === 'scene' ? 'scene' : 'missing';
     if (scope === 'scene' && (q.scene === undefined || q.scene === '')) {
@@ -4377,6 +4390,7 @@ export function registerScripts(
       const job = await analyseScript(tx, {
         orgId: (request.headers['x-org-id'] as string), scriptId, providerName, scope,
         ...(q.scene === undefined ? {} : { sceneKey: q.scene }),
+        ...(limit === undefined ? {} : { limit }),
         // The receipt, on its own connection. See spend/usage.ts.
         onSpend: (usage) => recordUsage({ kind: 'analysis', ...usage }),
       });

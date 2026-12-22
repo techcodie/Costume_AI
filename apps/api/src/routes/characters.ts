@@ -20,10 +20,12 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
 import {
-  SHARED_COLUMNS, profileColumns, readFacts, readNumbers, readText, sharedFieldsOf, type SharedRow,
+  BUILDS, MEASUREMENT_NUMERIC_FIELDS, SHARED_COLUMNS, profileColumns, readFacts, readNumbers, readText, recordedSql,
+  sharedFieldsOf, type Build, type SharedRow,
 } from '../body/measurement-columns.js';
 import { recordActivity } from '../activity.js';
 import { breakdownKeyOf } from '../breakdown/keys.js';
+import { inScriptsColumns, inScriptsOf } from '../cast/in-script.js';
 import type { HeadingCorrection } from '../breakdown/types.js';
 import { headingCorrectionsOf } from '../scene-dto.js';
 
@@ -69,7 +71,9 @@ function rosterColumns(tx: OrgTx) {
      from character_aliases ca where ca.character_id = c.id) as aliases,
     (select count(*)::int from costumes co where co.character_id = c.id) as costume_count,
     (select count(*)::int from character_measurements m
-     where m.character_id = c.id) as has_measurements`;
+     where m.character_id = c.id and ${tx.unsafe(recordedSql('m'))}) as has_measurements,
+    (select m.build from character_measurements m where m.character_id = c.id) as body_build,
+    ${inScriptsColumns(tx)}`;
 }
 
 interface RosterRow {
@@ -81,6 +85,9 @@ interface RosterRow {
   aliases: string[];
   costume_count: number;
   has_measurements: number;
+  body_build: string | null;
+  in_scripts: unknown;
+  left_behind: unknown;
 }
 
 function toRosterEntry(row: RosterRow) {
@@ -98,6 +105,19 @@ function toRosterEntry(row: RosterRow) {
      * character to answer a yes/no would be most of the payload.
      */
     hasMeasurements: row.has_measurements > 0,
+    /**
+     * The body this character is shown on — man, woman or child — when a
+     * person chose one (0131 `build`), else null. Sent apart from
+     * `hasMeasurements` because it is not a measurement: a character nobody
+     * has measured can still have been given a stand-in.
+     */
+    bodyBuild: (BUILDS as readonly string[]).includes(row.body_build ?? '') ? row.body_build as Build : null,
+    /**
+     * Where the script, as it reads now, names this character, and whether it is LEFT BEHIND — a name only an
+     * earlier reading put in the cast (cast/in-script.ts). Such a row is kept, with whatever a person recorded
+     * on it, and the count of people leaves it out.
+     */
+    ...inScriptsOf(row.in_scripts, row.left_behind),
   };
 }
 
@@ -345,13 +365,73 @@ export function registerCharacters(app: FastifyInstance, orgRoute: OrgRouteWrapp
     const [named] = await tx<{ canonical_name: string }[]>`select canonical_name from characters where id = ${characterId}::uuid`;
     const shown = ([['chest', 'chestCm'], ['waist', 'waistCm'], ['hips', 'hipsCm']] as const)
       .flatMap(([label, key]) => (typeof saved[key] === 'number' ? [`${label} ${String(saved[key])} cm`] : []));
+    /* "Measured" only when a number was saved: a profile of notes, sizes or a
+       chosen build alone is an update, and the feed says so. */
+    const anyNumber = MEASUREMENT_NUMERIC_FIELDS.some((f) => typeof saved[f] === 'number');
     await recordActivity(tx, {
-      orgId: membership.orgId, projectId: found.project_id, actorUserId: membership.userId, verb: 'measured',
+      orgId: membership.orgId, projectId: found.project_id, actorUserId: membership.userId, verb: anyNumber ? 'measured' : 'updated',
       entityKind: 'character', entityIdentity: characterId,
-      summary: `Measured ${named?.canonical_name ?? 'a character'}${shown.length === 0 ? '' : `: ${shown.join(', ')}`}`,
+      summary: anyNumber
+        ? `Measured ${named?.canonical_name ?? 'a character'}${shown.length === 0 ? '' : `: ${shown.join(', ')}`}`
+        : `Updated ${named?.canonical_name ?? 'a character'}’s measurement profile`,
     }, request);
 
     return reply.code(200).send({ characterId, measurements: saved });
+  }));
+
+  /**
+   * PUT /v1/characters/:id/build — the body this character is shown on, and
+   * nothing else: `{ build: 'woman' | 'man' | 'child' | null }`.
+   *
+   * The stand-in photograph needs a woman or a man chosen by a person (a sex
+   * we guessed is never shown), and the choice has to outlive the visit and
+   * reach a teammate. It is the same fact as the Body view's build (0131), so
+   * it is stored in the same column — one body per character, never two
+   * fields that could disagree. It has its own route because the profile PUT
+   * replaces the eleven base numbers on every call: a client that knew only
+   * the build would erase them.
+   *
+   * Choosing a body is not measuring, so a row created here records nothing
+   * else and is not counted as measured (`recordedSql`).
+   */
+  app.put('/v1/characters/:id/build', orgRoute(async ({ tx, membership, request, reply }) => {
+    const characterId = (request.params as { id: string }).id;
+    if (!UUID.test(characterId)) {
+      return reply.code(400).send({ error: 'character id must be a uuid' });
+    }
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    const found = await resolveCharacterInProject(tx, characterId, projectId);
+    if (found === null) return reply.code(404).send({ error: 'character not found' });
+
+    const raw = ((request.body ?? {}) as Record<string, unknown>)['build'];
+    if (raw !== null && !(typeof raw === 'string' && (BUILDS as readonly string[]).includes(raw))) {
+      return reply.code(400).send({ error: 'build must be man, woman, child or null' });
+    }
+    const build = raw as Build | null;
+
+    const [row] = await tx.unsafe<MeasurementRow[]>(
+      `insert into character_measurements (org_id, project_id, character_id, build, updated_by)
+       values ($1, $2, $3, $4, $5)
+       on conflict (character_id) do update set build = excluded.build, updated_by = excluded.updated_by, updated_at = now()
+       returning ${MEASUREMENT_SELECT}`,
+      [membership.orgId, found.project_id, characterId, build, membership.userId] as never[],
+    );
+    if (row === undefined) throw new Error('build upsert returned no row');
+
+    const [named] = await tx<{ canonical_name: string }[]>`select canonical_name from characters where id = ${characterId}::uuid`;
+    const said: Record<Build, string> = { woman: 'a woman’s build', man: 'a man’s build', child: 'a child’s build' };
+    await recordActivity(tx, {
+      orgId: membership.orgId, projectId: found.project_id, actorUserId: membership.userId, verb: 'updated',
+      entityKind: 'character', entityIdentity: characterId,
+      summary: build === null
+        ? `Cleared the body chosen for ${named?.canonical_name ?? 'a character'}`
+        : `Showed ${named?.canonical_name ?? 'a character'} on ${said[build]}`,
+    }, request);
+
+    return reply.code(200).send({ characterId, measurements: toMeasurements(row) });
   }));
 }
 

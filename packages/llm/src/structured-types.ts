@@ -3,6 +3,7 @@
  * answers it. Here rather than in an adapter so that no adapter imports
  * another's file to describe its own result.
  */
+import type { ServiceLimit } from './service-limits.js';
 
 /** The services a structured call can be answered by. `fake` is the test double. */
 export type StructuredProvider = 'anthropic' | 'compat' | 'fake';
@@ -19,6 +20,15 @@ export interface StructuredCallResult {
   provider: StructuredProvider;
   /** Set when there is no usable answer. `refusal` and `max_tokens` were billed. */
   providerError?: string;
+  /**
+   * Set when the SERVICE refused for one of its limits (too large, the minute's
+   * or the day's allowance used up) before any model read the request. Then
+   * nothing was produced or billed, `providerError` is the sentence a person
+   * reads, and a route answers it as a limit. Kept apart from an unusable
+   * answer because the remedy is different: waiting, or asking less — not
+   * asking again at once. See service-limits.ts.
+   */
+  limit?: ServiceLimit;
 }
 
 /**

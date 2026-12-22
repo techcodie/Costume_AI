@@ -114,8 +114,8 @@ function Weeks({ members, purchases, now }: { members: Member[]; purchases: Purc
           <text x={i * w + w / 2} y={118 - (v / mx) * 108} fontSize="10" textAnchor="middle" fill="#555">{v > 0 ? v : ''}</text>
         </g>
       ))}
-      <text x="0" y="145" fontSize="10" fill="#999">12 weeks ago</text>
-      <text x="640" y="145" fontSize="10" fill="#999" textAnchor="end">This week</text>
+      <text x="0" y="145" fontSize="10" style={{ fill: 'var(--cms-faint)' }}>12 weeks ago</text>
+      <text x="640" y="145" fontSize="10" style={{ fill: 'var(--cms-faint)' }} textAnchor="end">This week</text>
     </svg>
   );
 }
@@ -176,7 +176,7 @@ function Overview({ d }: { d: SubsData }): React.ReactElement {
             <div className={cx('lst')}>
               {d.purchases.slice(0, 7).map((p) => (
                 <div key={p.id} className={cx('li')} style={{ padding: '7px 12px', gap: 8 }}>
-                  <span style={{ minWidth: 0 }}><b>{p.org}</b><small style={{ display: 'block', color: '#999' }}>{what(p)} · {p.kind} · {dS(p.at)}</small></span>
+                  <span style={{ minWidth: 0 }}><b>{p.org}</b><small style={{ display: 'block', color: 'var(--cms-faint)' }}>{what(p)} · {p.kind} · {dS(p.at)}</small></span>
                   <span className={cx('sp')} /><b className={cx('mono')}>{rs(p.totalMinor)}</b><Stat s="Paid" />
                 </div>
               ))}
@@ -215,7 +215,7 @@ function MemberView({ m, paid }: { m: Member; paid: Purchase[] }): React.ReactEl
       <div className={cx('lst')} style={{ maxHeight: 170, overflow: 'auto' }} data-testid="subs-team">
         {m.team.map((t) => (
           <div key={t.id} className={cx('li')} style={{ padding: '6px 12px', gap: 8 }} data-member={t.id}>
-            <b>{t.name}</b><small style={{ color: '#999' }}>{t.email}</small><span className={cx('sp')} /><span className={cx('rolep')}>{t.role}</span>
+            <b>{t.name}</b><small style={{ color: 'var(--cms-faint)' }}>{t.email}</small><span className={cx('sp')} /><span className={cx('rolep')}>{t.role}</span>
           </div>
         ))}
       </div>
@@ -224,7 +224,7 @@ function MemberView({ m, paid }: { m: Member; paid: Purchase[] }): React.ReactEl
       <div className={cx('lst')} style={{ maxHeight: 150, overflow: 'auto' }} data-testid="subs-paid">
         {paid.length > 0 ? paid.map((p) => (
           <div key={p.id} className={cx('li')} style={{ padding: '6px 12px', gap: 8 }} data-invoice={p.number}>
-            <b>{p.kind}</b><small style={{ color: '#999' }}>{dS(p.at)} · {p.number} · {what(p)}</small><span className={cx('sp')} /><b className={cx('mono')}>{rs(p.totalMinor)}</b><Stat s="Paid" />
+            <b>{p.kind}</b><small style={{ color: 'var(--cms-faint)' }}>{dS(p.at)} · {p.number} · {what(p)}</small><span className={cx('sp')} /><b className={cx('mono')}>{rs(p.totalMinor)}</b><Stat s="Paid" />
           </div>
         )) : <div className={cx('empty')} style={{ padding: 12 }}>{m.status === 'Trial' ? 'No payment yet (trial).' : 'No payment recorded.'}</div>}
       </div>
@@ -234,13 +234,13 @@ function MemberView({ m, paid }: { m: Member; paid: Purchase[] }): React.ReactEl
 
 function Members({ d, view }: { d: SubsData; view: (m: Member) => void }): React.ReactElement {
   const cols: Col<Member>[] = [
-    { k: 'name', l: 'Member', f: (r) => <><b>{r.name}</b><small style={{ display: 'block', color: '#999' }}>{r.owner?.email ?? 'No owner'}</small></>, v: (r) => `${r.name} ${r.owner?.email ?? ''}` },
+    { k: 'name', l: 'Member', f: (r) => <><b>{r.name}</b><small style={{ display: 'block', color: 'var(--cms-faint)' }}>{r.owner?.email ?? 'No owner'}</small></>, v: (r) => `${r.name} ${r.owner?.email ?? ''}` },
     { k: 'planName', l: 'Plan', f: (r) => <span className={cx('rolep')}>{r.planName}</span> },
     { k: 'billing', l: 'Billing', v: billing },
-    { k: 'amountMinor', l: 'Amount', a: 'right', f: (r) => (r.amountMinor === null ? <span className={cx('sub')}>No invoice</span> : <>{rs(r.amountMinor)}<small style={{ color: '#999' }}>{per(r)}</small></>) },
+    { k: 'amountMinor', l: 'Amount', a: 'right', f: (r) => (r.amountMinor === null ? <span className={cx('sub')}>No invoice</span> : <>{rs(r.amountMinor)}<small style={{ color: 'var(--cms-faint)' }}>{per(r)}</small></>) },
     { k: 'status', l: 'Status', f: (r) => <Stat s={r.status} /> },
     { k: 'paidBy', l: 'Paid by' },
-    { k: 'used', l: 'Team', a: 'right', f: (r) => <><b>{r.used}</b><small style={{ color: '#999' }}>{r.seats === null ? ' seats, no limit' : ` of ${r.seats} seats`}</small></> },
+    { k: 'used', l: 'Team', a: 'right', f: (r) => <><b>{r.used}</b><small style={{ color: 'var(--cms-faint)' }}>{r.seats === null ? ' seats, no limit' : ` of ${r.seats} seats`}</small></> },
     { k: 'since', l: 'Since', f: (r) => dS(r.paidSince ?? r.since), v: (r) => r.paidSince ?? r.since },
     { k: 'next', l: 'Next bill', f: nextBill, v: nextBill },
   ];
@@ -340,7 +340,7 @@ function Plans({ d }: { d: SubsData }): React.ReactElement {
       <div className={cx('mkcards t')}>
         <div className={cx('mkcard')} data-plan="starter">
           <div className={cx('row')}><b style={{ font: '800 18px var(--cms-fh)' }}>Starter</b><span className={cx('sp')} /><span className={cx('chip')}>{fmt(d.free)} studios</span></div>
-          <div className={cx('mkn')}>₹0<small style={{ fontSize: 12, color: '#999' }}> /month</small></div>
+          <div className={cx('mkn')}>₹0<small style={{ fontSize: 12, color: 'var(--cms-faint)' }}> /month</small></div>
           <small>Always free</small>
           <div className={cx('row')} style={{ fontSize: 12.5, marginTop: 8 }}><span>{d.starterSeats ?? 'No'} seat{d.starterSeats === 1 ? '' : 's'} included</span><span className={cx('sp')} /><span>{seat === undefined ? 'no extra seats' : `${rs(seat.priceMinor)} per extra seat`}</span></div>
         </div>
@@ -351,7 +351,7 @@ function Plans({ d }: { d: SubsData }): React.ReactElement {
               {p.offered ? null : <span className={cx('chip ch-a')}>Not offered</span>}
               <span className={cx('chip')}>{fmt(act.filter((m) => m.plan === p.key).length)} members</span>
             </div>
-            <div className={cx('mkn')}>{rs(p.monthlyMinor)}<small style={{ fontSize: 12, color: '#999' }}> /month</small></div>
+            <div className={cx('mkn')}>{rs(p.monthlyMinor)}<small style={{ fontSize: 12, color: 'var(--cms-faint)' }}> /month</small></div>
             <small>{rs(p.yearlyMinor)} a year{p.badge === null ? '' : ` · ${p.badge}`}</small>
             <div className={cx('row')} style={{ fontSize: 12.5, marginTop: 8 }}>
               <span>{p.seats === null ? 'No seat limit' : `${p.seats} seat${p.seats === 1 ? '' : 's'} included`}</span><span className={cx('sp')} />

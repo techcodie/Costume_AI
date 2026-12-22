@@ -33,6 +33,13 @@ export type ProfileTab = (typeof PROFILE_TABS)[number][0];
 
 /** His palette (`PAL`), in his order. */
 export const PAL = ['#4a3a8a', '#b9822a', '#2a8f8a', '#c2557a', '#5f7fb0', '#6a9a4f', '#8a4f9e', '#d1773b', '#9a96ab'] as const;
+/**
+ * His palette for the initials squares, which print white letters on it. Seven of his nine are under the 4.5:1 that
+ * text needs under white (his ochre 3.3:1, his grey 2.9:1), so each is his own hue, darkened only as far as white
+ * initials pass (the picture tour, 21 December). Same order as PAL, so a house keeps its colour; his bars, lines and
+ * dots, which carry no text, keep PAL.
+ */
+export const AV_PAL = ['#4a3a8a', '#9a6c23', '#26827d', '#bf4d74', '#5476aa', '#588042', '#8a4f9e', '#b15f29', '#77718d'] as const;
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 /** His house categories (`CATS`). */
 export const HOUSE_CATEGORIES = ['Feature Film', 'Series / OTT', 'Ad Film', 'Documentary', 'Music Video', 'Live & Events', 'Wedding'] as const;
@@ -70,8 +77,8 @@ export const pc = (a: number, b: number): number => (b > 0 ? Math.round((a / b) 
 export const initials = (name: string): string =>
   name.replace(/[^A-Za-z& ]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
 
-/** His `hcol`: a house's colour, from its name. */
-export const houseColour = (name: string): string => PAL[(name.charCodeAt(0) + name.length) % 7] ?? PAL[0];
+/** His `hcol`: a house's colour, from its name, in the shade its white initials can be read on. */
+export const houseColour = (name: string): string => AV_PAL[(name.charCodeAt(0) + name.length) % 7] ?? AV_PAL[0];
 
 /** Minor units summed per currency, in a stable order. Never one total across currencies. */
 export function byCurrency(rows: readonly { currency: string | null; minor: number }[]): { currency: string; minor: number }[] {

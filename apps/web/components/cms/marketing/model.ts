@@ -77,7 +77,8 @@ export const sample = (h: string): string => h.replace(/\{name\}/g, 'Aanya').rep
  */
 export const previewHtml = (h: string): string => sample(h)
   .replace(/<script\b[\s\S]*?<\/script\s*>/gi, '')
-  .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  /* Inside a tag only, so a sentence such as "an onion = a vegetable" is left whole; after a space or a slash. */
+  .replace(/<[a-z][^>]*>/gi, (tag) => tag.replace(/[\s/]on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, ''));
 
 /** His CSV reader (`mkxCsv`): quotes, commas, tabs or semicolons, one row a line. */
 export function readCsv(t: string): string[][] {

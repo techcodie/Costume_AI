@@ -18,8 +18,8 @@ const RE_TOKEN_FIRST =
 /** A scene number printed at either end of the line: `12 INT. …`, `… NIGHT 12`. */
 const RE_NUMBER_FIRST = /^\d{1,3}[A-Z]?[.)]?\s/i;
 const RE_NUMBER_LAST = /\s\d{1,3}[A-Z]?$/i;
-/** slug.scenekeyword.v1's number: `SCENE 12`, `SC. 12`. */
-const RE_KEYWORD_NUMBER = /^(?:SCENE|SC\.?)\s+\d{1,3}[A-Z]?\b/i;
+/** slug.scenekeyword.v1's number: `SCENE 12`, `SC. 12`, `SCENE NO. 12`. */
+const RE_KEYWORD_NUMBER = /^(?:SCENE|SC\.?)\s+(?:NO\.?\s*)?\d{1,3}[A-Z]?\b/i;
 /** slug.numbered.v1's shape: a number, then an all-caps heading of 3+ characters. */
 const RE_NUMBERED = /^\d{1,3}[A-Z]?[.)]?\s+(.*?)(?:\s+\d{1,3}[A-Z]?)?$/i;
 /** slug.montage.v1's titled montage header. */

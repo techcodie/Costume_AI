@@ -13,6 +13,7 @@ import type { ExtractionOutcome, ExtractOptions, ProviderName, ProviderResult } 
 import { normaliseExtraction, parseBatch, parseExtraction, type WireBatchItem } from '../schema.js';
 import { checkContent } from '../content-validity.js';
 import type { CostumeExtraction } from '../eval-types.js';
+import type { ServiceLimit } from '../service-limits.js';
 
 /**
  * Cue normalisation, matching how the parser normalises its own cues.
@@ -133,6 +134,8 @@ export interface RawCall {
   model: string;
   /** Set when the CALL failed rather than the model — 429, 5xx, no JSON. */
   providerError?: string;
+  /** Set when the SERVICE refused for one of its own limits; nothing was billed. */
+  limit?: ServiceLimit;
 }
 
 /**
@@ -204,6 +207,13 @@ export interface BatchRunResult extends ProviderResult {
   contentRepairs: number;
   /** Scene index -> why the PROVIDER failed. Never merged with model quality. */
   providerErrors: Map<number, string>;
+  /**
+   * Scene index -> the service limit that left it unanswered (too large, or the
+   * minute's or the day's allowance used up). A subset of `providerErrors`'
+   * keys: those scenes have NO answer and, for the refused call, nothing
+   * billed, so a caller can keep what it had for them rather than overwrite it.
+   */
+  serviceLimits: Map<number, ServiceLimit>;
   /** Refs that came back missing or duplicated. A provider failure. */
   refFailures: string[];
   batchSize: number;
@@ -280,6 +290,7 @@ export async function runBatched(
   const data: (ExtractionOutcome | null)[] = new Array(scenes.length).fill(null);
   const raw: unknown[] = new Array(scenes.length).fill(null);
   const providerErrors = new Map<number, string>();
+  const serviceLimits = new Map<number, ServiceLimit>();
   const refFailures: string[] = [];
   const cleanup: CleanupCounts = { rosterRepeats: 0, duplicates: 0 };
   let degenerateBatches = 0;
@@ -422,6 +433,7 @@ export async function runBatched(
     if (result.providerError !== undefined) {
       for (let i = 0; i < slice.length; i += 1) {
         providerErrors.set(start + i, result.providerError);
+        if (result.limit !== undefined) serviceLimits.set(start + i, result.limit);
         data[start + i] = {
           ok: false, errors: [result.providerError], attempts: 1, text: '',
           model: result.model, escalated: false,
@@ -594,6 +606,7 @@ export async function runBatched(
     latencyMs: Date.now() - started,
     raw,
     providerErrors,
+    serviceLimits,
     refFailures,
     cleanup,
     degenerateBatches,
@@ -665,6 +678,7 @@ export async function runBatched(
 
     if (retry.providerError !== undefined) {
       providerErrors.set(index, retry.providerError);
+      if (retry.limit !== undefined) serviceLimits.set(index, retry.limit);
       return { ok: false, errors: [retry.providerError], attempts: 2, text: '', ...provenance };
     }
     const parsed = parseExtraction(retry.json);

@@ -26,9 +26,10 @@ import type { DeferredReply, OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
 import {
   NUMERIC_COLUMN, SHARED_COLUMNS, SHARED_COLUMN_LIST, profileColumns,
-  readFacts, readNumbers, readText, sharedFieldsOf, toNumber, type MeasurementNumericField, type SharedRow,
+  readFacts, readNumbers, readText, recordedSql, sharedFieldsOf, toNumber, type MeasurementNumericField, type SharedRow,
 } from '../body/measurement-columns.js';
 import { recordActivity } from '../activity.js';
+import { leftBehind } from '../cast/in-script.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -827,8 +828,10 @@ export function registerPerformers(app: FastifyInstance, orgRoute: OrgRouteWrapp
   /**
    * GET /v1/projects/:id/measurement-analytics?scope=production|saved&unit=cm|in
    *
-   * `production`: this production's characters. `saved`: every actor with saved
-   * sizes in the org. The counting happens here; a page only draws it.
+   * `production`: this production's characters, less a name only an earlier
+   * reading printed (LEFT BEHIND, cast/in-script.ts), so this total is the
+   * Characters tab's. `saved`: every actor with saved sizes in the org.
+   * The counting happens here; a page only draws it.
    */
   app.get('/v1/projects/:id/measurement-analytics', orgRoute(async ({ tx, request, reply }) => {
     const projectId = (request.params as { id: string }).id;
@@ -845,12 +848,12 @@ export function registerPerformers(app: FastifyInstance, orgRoute: OrgRouteWrapp
       const rows = await tx<(SizeRow & {
         id: string; canonical_name: string; scene_count: number; measured: boolean;
       })[]>`
-        select c.id, c.canonical_name, c.scene_count, (m.character_id is not null) as measured,
+        select c.id, c.canonical_name, c.scene_count, (${tx.unsafe(recordedSql('m'))}) as measured,
                ${tx.unsafe(readCopied('m.'))},
                m.notes, m.updated_at
         from characters c
         left join character_measurements m on m.character_id = c.id
-        where c.project_id = ${projectId}::uuid
+        where c.project_id = ${projectId}::uuid and not ${leftBehind(tx)}
         order by c.scene_count desc, c.canonical_name asc`;
       const people: AnalyticsPerson[] = rows.map((r) => ({
         id: r.id, name: r.canonical_name, sceneCount: r.scene_count, sizes: r.measured ? r : null,

@@ -1,5 +1,5 @@
 import type { ClassifiedLine, Scene, SceneCharacter } from './types.js';
-import { normalizeName } from './text-utils.js';
+import { normalizeCharacterName } from './text-utils.js';
 import { isDisabled } from './mutation.js';
 
 /**
@@ -9,7 +9,7 @@ import { isDisabled } from './mutation.js';
  * frame, not absent. Those characters are in the location and need a costume.
  * `(INTO PHONE)` is a direction to someone we can see, not an extension at all.
  */
-const ABSENT_EXTENSIONS = new Set(['V.O.', 'VO', 'VOICE OVER', 'FILTERED', 'FILTER']);
+export const ABSENT_EXTENSIONS: ReadonlySet<string> = new Set(['V.O.', 'VO', 'VOICE OVER', 'FILTERED', 'FILTER']);
 
 /** Marks a speech resuming, not a new appearance. */
 const CONTINUATION_EXTENSIONS = new Set(["CONT'D", 'CONTD', 'CONTINUED']);
@@ -58,7 +58,7 @@ export function extractCharacters(sceneLines: ClassifiedLine[]): SceneCharacter[
 
     const { cue, extensions } = parseCue(line.text);
     if (!cue) continue;
-    const normalized = normalizeName(cue);
+    const normalized = normalizeCharacterName(cue);
     if (!normalized) continue;
 
     const isContinuation =
@@ -189,7 +189,7 @@ export function creditJointCues(scenes: Scene[]): void {
     let split = false;
     for (const c of scene.characters) {
       const names = jointNames(c.cue);
-      const parts = names?.map((name) => ({ name, normalized: normalizeName(name) }));
+      const parts = names?.map((name) => ({ name, normalized: normalizeCharacterName(name) }));
       if (parts === undefined || !parts.every((p) => p.normalized !== '' && speakers.has(p.normalized))) {
         add(c);
         continue;

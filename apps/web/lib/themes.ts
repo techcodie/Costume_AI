@@ -68,6 +68,13 @@ export const NAV_RAIL_STORAGE_KEY = 'costume-nav-rail';
 /** Sidebar groups the viewer folded, by slug, space-separated. */
 export const NAV_FOLDS_STORAGE_KEY = 'costume-nav-folds';
 /**
+ * His frame's side menu (components/studio/StudioShell.tsx), as the viewer last left it: 'off' when they closed it,
+ * 'on' when they opened it. The boot script copies 'off' to <html data-studio-side="off"> before the first paint, and
+ * app/studio-app.css folds the menu on it until React draws the frame's own class, so a menu left closed is already
+ * closed when the page first shows instead of being drawn open and sliding shut once the page's code has run.
+ */
+export const STUDIO_SIDE_STORAGE_KEY = 'studio.side';
+/**
  * Pages whose guide the viewer opened, by page key, space-separated. A guide is CLOSED unless opened (8 December
  * 2026): sir's 7 December pages carry only his head line, and the band stacked under it, with the crumbs and the
  * head, pushed a page's own work below the middle of the screen. The head line's Guide button opens it.
@@ -109,7 +116,8 @@ export function themeByKey(key: string | null | undefined): Theme | undefined {
 
 /**
  * Runs in <head> before the first paint: the theme, the folded rail, the
- * folded groups and the hidden page guides, read from this browser's storage.
+ * folded groups, the closed side menu of his frame and the hidden page guides,
+ * read from this browser's storage.
  * Every read is guarded — storage can be blocked, and then the page simply
  * shows the default — and a stored value is applied only if it has the shape
  * this file writes.
@@ -122,12 +130,14 @@ if(t&&Object.prototype.hasOwnProperty.call(fonts,t)){d.setAttribute('data-theme'
 var l=document.createElement('link');l.rel='stylesheet';l.id=${JSON.stringify(THEME_FONT_LINK_ID)};l.href=fonts[t];document.head.appendChild(l);}
 if(ls.getItem(${JSON.stringify(NAV_RAIL_STORAGE_KEY)})==='1')d.setAttribute('data-nav','rail');
 var f=ls.getItem(${JSON.stringify(NAV_FOLDS_STORAGE_KEY)});if(f&&/^[a-z -]+$/.test(f))d.setAttribute('data-nav-folds',f);
+if(ls.getItem(${JSON.stringify(STUDIO_SIDE_STORAGE_KEY)})==='off')d.setAttribute('data-studio-side','off');
 var g=ls.getItem(${JSON.stringify(GUIDES_SHOWN_STORAGE_KEY)});if(g&&/^[a-z0-9 -]+$/.test(g))d.setAttribute('data-guides-shown',g);
 }catch(e){}})();`;
 
 /**
  * Puts back what THEME_BOOT set on <html>, wherever it is missing — the theme
- * (with its faces), the folded rail, the folded groups, the hidden guides.
+ * (with its faces), the folded rail, the folded groups, the closed side menu,
+ * the hidden guides.
  *
  * WHY THIS EXISTS (24 November 2026): when hydration fails, React rebuilds the
  * whole document on the client, and the rebuilt <html> carries none of the
@@ -157,6 +167,7 @@ export function restoreBootAttributes(): void {
     if (ls.getItem(NAV_RAIL_STORAGE_KEY) === '1' && d.getAttribute('data-nav') === null) d.setAttribute('data-nav', 'rail');
     const folds = ls.getItem(NAV_FOLDS_STORAGE_KEY);
     if (folds !== null && /^[a-z -]+$/.test(folds) && d.getAttribute('data-nav-folds') === null) d.setAttribute('data-nav-folds', folds);
+    if (ls.getItem(STUDIO_SIDE_STORAGE_KEY) === 'off' && d.getAttribute('data-studio-side') === null) d.setAttribute('data-studio-side', 'off');
     const guides = ls.getItem(GUIDES_SHOWN_STORAGE_KEY);
     if (guides !== null && /^[a-z0-9 -]+$/.test(guides) && d.getAttribute('data-guides-shown') === null) d.setAttribute('data-guides-shown', guides);
   } catch {

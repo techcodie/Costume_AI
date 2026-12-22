@@ -73,6 +73,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { panelHelpFor } from '../lib/help';
 import { MENU_RESEARCH, type MenuDropdown, type MenuItem, type MenuLink } from '../lib/nav';
 import { currentMenuKey, menuFor } from '../lib/role-nav';
 import { NotificationBell } from './NotificationBell';
@@ -405,7 +406,7 @@ export function MenuTools({ active }: { active: string }): React.ReactElement {
         <kbd className="menubar__kbd" aria-hidden="true">⌘K</kbd>
       </button>
       <NotificationBell />
-      <HelpButton page={active} compact />
+      <HelpButton page={active} help={panelHelpFor(active)} compact />
     </div>
   );
 }

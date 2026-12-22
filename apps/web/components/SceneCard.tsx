@@ -14,8 +14,9 @@
  *   prints none gets a plain band, never a guessed one;
  * - the number is the printed one, or `#N` — our count, marked as ours — on a
  *   script that prints none. Never renumbered after an add or a merge;
- * - the circles are the people on screen who speak. A voice is counted, not
- *   drawn: it needs no costume and has no face in the scene.
+ * - the circles are the people in the scene who speak, seen or heard
+ *   off-screen. A voice is counted, not drawn: it needs no costume and has no
+ *   face in the scene.
  *
  * ── THIS FRAME SHOWS PARSER OUTPUT ONLY. NO MOOD, NO SETTING. ──
  *

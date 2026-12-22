@@ -1,0 +1,8 @@
+{
+  "notes": "A creator's content plan typed in a notes app: a 30-second reel in four `SHOT n (a-bs) — LABEL` shots, then a video in three `[mm:ss] LABEL` sections, `On screen:` and `Outfit:` lines, and every speech written after the speaker's name on the same line (`VESNA (to camera): ...`, `ALEXEI: ...`, `VO (VESNA): ...`). No screenplay heading of any style, no ACT or SCENE division, no line a cue with speech under it. Written 2026-12-21 for refuse:inline-speech, after the synthetic v-reel-and-youtube PDF was read as five SHOT scenes with its timestamps as cast. Refused by name: zero scenes, style none, and the inline_speech_no_headings warning. No line starts with a Fountain mark, so it is read as plain text. Invented, in the corpus vocabulary. EIGHTHS: not covered — the document is refused, so there are no scenes to measure.",
+  "sourceFormat": "text",
+  "expectedStyle": "none",
+  "pageCount": 1,
+  "mustWarn": ["inline_speech_no_headings"],
+  "scenes": []
+}

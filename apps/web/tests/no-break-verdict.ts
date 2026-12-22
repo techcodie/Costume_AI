@@ -54,6 +54,30 @@ export interface Allowed { pattern: RegExp; why: string }
  */
 export const CONSOLE_ALLOWED: readonly Allowed[] = [];
 
+/**
+ * ── THE TRACE RECORDER'S OWN BLOCKED SCRIPT, TOLD APART FROM THE PAGE'S ──
+ *
+ * Playwright's trace recorder puts its snapshot script into every frame. A frame sandboxed without allow-scripts
+ * refuses it, and Chrome logs SANDBOX_BLOCK from about:srcdoc although the page ran nothing. Shown on 22 December
+ * 2026 with a bare page holding one `<iframe sandbox srcdoc>` and no script in it: nothing logged with tracing off,
+ * this line with it on. It is how /admin/mktpl's template previews (plain HTML) went red on every sweep.
+ *
+ * Not an allowlist entry, because the same words also mean a stored email really carried a script into a preview.
+ * So the sweep tests that premise: the line is the page's own when any sandboxed frame on the page holds
+ * script-like markup, or when no such frame is left to read; only otherwise is it the recorder's, and counted.
+ */
+export const SANDBOX_BLOCK = /^Blocked script execution in 'about:srcdoc' because the document's frame is sandboxed and the 'allow-scripts' permission is not set\.?$/;
+/* Wider than previewHtml's strip on purpose (a handler after a slash, `<svg/onload=…>`), so the check does not share its gap. */
+const SCRIPT_LIKE = /<script\b|[\s/"']on[a-z]+\s*=|javascript:/i;
+/** Whether the blocked script can have been the page's: given the srcdoc of every frame sandboxed without scripts. */
+export function sandboxBlockIsPagesOwn(srcdocs: readonly string[]): boolean {
+  return srcdocs.length === 0 || srcdocs.some((h) => SCRIPT_LIKE.test(h));
+}
+export const RECORDER_EXCUSE = {
+  rule: 'trace-recorder',
+  why: "the trace recorder's own script, refused by a sandboxed frame that holds no script (not the page's)",
+} as const;
+
 export type ConsoleVerdict =
   | { kind: 'hydration' | 'console'; detail: string }
   | { kind: 'allowed'; why: string };

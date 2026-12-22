@@ -18,7 +18,7 @@ import { useMemo } from 'react';
 import type { BodyNumbers, DrawnView } from '../../lib/body-figure';
 import type { WarpRegion } from '../../lib/body-warp';
 import {
-  closestStandIn, standInBands, standInMeasured, standInName, standInSrc, STAND_IN_WHY, type StandInBasis, type StandInKind,
+  pickStandIn, standInBands, standInName, standInSrc, STAND_IN_WHY, type StandIn, type StandInBasis, type StandInKind,
 } from '../../lib/stand-ins';
 import { lengthText } from '../../lib/body-view';
 import type { MeasurementUnit } from '../../lib/units';
@@ -48,21 +48,16 @@ function usable(v: number | null | undefined): v is number {
   return v !== null && v !== undefined && Number.isFinite(v) && v > 0;
 }
 
-export function StandInPhoto({ kind, numbers, unit, view }: {
+export function StandInPhoto({ kind, numbers, unit, view, pick }: {
   kind: StandInKind;
   numbers: BodyNumbers;
   unit: MeasurementUnit;
   view: DrawnView;
+  /** The figure a surface has already settled on (a fitting's own pick), and why; else the closest to `numbers`. */
+  pick?: { figure: StandIn; basis: StandInBasis };
 }): React.ReactElement {
-  const { figure, basis } = useMemo(() => {
-    const body: Partial<Record<WarpRegion, number>> = {};
-    for (const t of TAPES) {
-      const v = t.of(numbers);
-      if (usable(v)) body[t.region] = v;
-    }
-    const why: StandInBasis = standInMeasured(body) ? 'closest' : 'unmeasured';
-    return { figure: closestStandIn(kind, body), basis: why };
-  }, [kind, numbers]);
+  const own = useMemo(() => pickStandIn(kind, numbers), [kind, numbers]);
+  const { figure, basis } = pick !== undefined && pick.figure.kind === kind ? pick : own;
   const bands = standInBands(figure, view);
   const name = standInName(figure);
   const measured = TAPES.flatMap((t) => {
@@ -74,7 +69,8 @@ export function StandInPhoto({ kind, numbers, unit, view }: {
 
   return (
     <figure className="bodyv__photo" data-testid="body-standin-photo" data-stand-in={figure.id} data-view={view}>
-      <div className="bodyv__photo-frame">
+      {/* With no tape there is no reading to stand beside the picture: the picture stands alone, centred. */}
+      <div className={`bodyv__photo-frame${measured.length === 0 ? ' is-bare' : ''}`}>
         <div className="bodyv__photo-pic">
           <img
             src={standInSrc(figure, view)}
@@ -84,6 +80,8 @@ export function StandInPhoto({ kind, numbers, unit, view }: {
             className="bodyv__photo-img"
             draggable={false}
           />
+          {/* On the picture itself, so a screenshot of it carries the word too. The alt says it to a screen reader. */}
+          <span className="bodyv__photo-chip" aria-hidden="true">Stand-in · not this person</span>
           <svg viewBox={`${CROP_X} 0 ${CROP_W} ${H}`} className="bodyv__photo-tapes" aria-hidden="true">
             {measured.map((t) => (
               <g key={t.region} className="bodyv__tape" data-region={t.region} data-cm={String(t.cm)}>
@@ -97,7 +95,7 @@ export function StandInPhoto({ kind, numbers, unit, view }: {
           </svg>
         </div>
         {/* The readings, in HTML beside the picture so they stay sharp at any size and cover no body. */}
-        <div className="bodyv__photo-reads">
+        {measured.length === 0 ? null : <div className="bodyv__photo-reads">
           {measured.map((t) => (
             <span
               key={t.region}
@@ -108,7 +106,7 @@ export function StandInPhoto({ kind, numbers, unit, view }: {
               {t.label} {lengthText(t.cm, unit)}
             </span>
           ))}
-        </div>
+        </div>}
       </div>
       <figcaption className="bodyv__photo-cap" data-testid="body-standin-caption">
         {name} — {STAND_IN_WHY[basis]}, not this person.

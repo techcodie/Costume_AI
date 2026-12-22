@@ -13,6 +13,7 @@ import type {
   SourceFormat,
 } from './types.js';
 import { ParseError } from './errors.js';
+import { isDisabled } from './mutation.js';
 import { CASELESS_SCRIPTS, detectLanguageHints } from './text-utils.js';
 import { extractFdx } from './extract/fdx.js';
 import { extractFountain } from './extract/fountain.js';
@@ -28,6 +29,10 @@ import { assembleScenes, wholeDocumentScene } from './scenes.js';
 import { recogniseNonScreenplay } from './not-a-screenplay.js';
 import { creditJointCues } from './characters.js';
 import { buildShapeCounts, buildTextCounts, computeBodyRightEdge, profileDocument } from './profile.js';
+import { matchNonSplitter } from './rules/nonSplitters.js';
+import { slugIntextV1 } from './rules/slugIntext.js';
+import { slugSceneKeywordV1 } from './rules/slugSceneKeyword.js';
+import type { RuleContext } from './rules/types.js';
 
 /** US Letter is 8.5in wide; at 72pt per inch that is 612pt. */
 const LETTER_WIDTH_PT = 8.5 * 72;
@@ -147,6 +152,18 @@ const LETTER_WIDTH_PT = 8.5 * 72;
  *     his scene, as printed); every other change moves scripts outside the
  *     corpus: bump.
  *
+ *     Folded in on 2026-12-21, before 0.7.0 reached the live site, so no
+ *     second bump. `SCENE NO. 12` and a dotted `SCENE 5.1` keep their numbers.
+ *     A Final Draft file that declares no Scene Heading is read by the rules
+ *     that read a heading by its text; one that declares some and types
+ *     others as Action is read on its declared types and says so
+ *     (mixed_header_styles). The custom style reads a once-visited
+ *     `PLACE - TIME` heading by its form, but not a label (`SUPER: …`), and
+ *     does not vote where no blank line is recorded. An INT./EXT. reading
+ *     rejected only for being sparse stands when no other reading could take
+ *     the document, and says so (sparse_intext_reading). No existing corpus
+ *     file's parse moves; each change has its own new fixture.
+ *
  * The tell: ask whether any bytes exist that would parse to a different SCENE
  * list. If yes, bump, whether or not those bytes are in the database.
  */
@@ -248,6 +265,156 @@ function sniffFormat(text: string): SourceFormat {
 // ---------------------------------------------------------------------------
 // Profiling
 // ---------------------------------------------------------------------------
+
+/**
+ * Does this Final Draft file declare its scene headings?
+ *
+ * // Final Draft types every paragraph, and a scene heading is a Scene Heading
+ * // paragraph. A writer who types the headings in the Action element, or
+ * // pastes a script in unformatted (every paragraph General), declares no
+ * // heading at all: the file still has its scenes, but its declared types do
+ * // not say where any of them starts.
+ *
+ * The declared path reads boundaries ONLY from declared headings, so on a file
+ * that declares none it does not describe the input, and it answered "no
+ * scenes" with no warning. Such a file falls through to the boundary rules
+ * that read a heading by its TEXT: slug.intext.v1, slug.scenekeyword.v1 and
+ * slug.numbered.v1 read its action paragraphs as they read a text file's
+ * lines. NOT the custom style: it reads a bare heading by the blank line above
+ * it and by standing alone, and a Final Draft file records no blank lines, so
+ * it does not vote here (ProfileOptions.separationRecorded). Declared cues
+ * and dialogue are kept. A file that declares even one heading is read on its
+ * declared types, as before; warnHeadingsTypedAsAction says what that costs a
+ * file that mixes the two.
+ *
+ * An unformatted paste — every paragraph General — falls through too, and
+ * ends as the whole-document scene with whole_document_one_scene: with no
+ * declared cue in it, the dialogue gate finds no cue under any candidate
+ * heading and refuses them all. Its cues are not recognised from General
+ * paragraphs; that is not solved here (test/fdx-undeclared-headings.test.ts
+ * pins it).
+ */
+export function declaresSceneHeadings(lines: readonly { declaredType: ElementType | null }[]): boolean {
+  if (isDisabled('fdx:undeclared-headings')) return true;
+  return lines.some((line) => line.declaredType === 'slugline');
+}
+
+/**
+ * Say so when a Final Draft file that declares its headings also types some
+ * as Action.
+ *
+ * // A Final Draft scene heading is a Scene Heading paragraph. A file that
+ * // declares some headings that way and types others in the Action element
+ * // (a heading pasted in, or typed before the element was switched) is read
+ * // on its declared types, so every heading typed as Action starts no scene:
+ * // its scene is folded into the one before, with its cast.
+ *
+ * declaresSceneHeadings decides on ONE declared heading, which stands for
+ * "the declared types say where every scene starts" and is not the same
+ * claim. Where they come apart the declared reading is short, and it was
+ * short in silence. So the Action paragraphs that a rule reading a heading by
+ * its text would take — slug.intext.v1 (`INT. …`) or slug.scenekeyword.v1
+ * (`SCENE 12 …`) — are counted and named by line, never by text. The reading
+ * is not changed: a writer may type a heading-shaped line as Action on
+ * purpose, and the declared file is still the stronger evidence.
+ */
+function warnHeadingsTypedAsAction(
+  lines: ClassifiedLine[],
+  base: Omit<RuleContext, 'line' | 'index'>,
+  warn: (w: ParseWarning) => void,
+): void {
+  // Content before the first heading belongs to no scene, so only a line
+  // AFTER the first declared heading is folded into a scene before it. A
+  // locations index in the front matter — every line a slugline, typed as
+  // Action — is not a heading the reading missed.
+  const firstDeclared = lines.findIndex((line) => line.declaredType === 'slugline');
+  const typedAsAction = headingsReadByText(lines, base, (line, i) =>
+    firstDeclared >= 0 && i > firstDeclared && line.declaredType === 'action');
+  const first = typedAsAction[0];
+  if (first === undefined) return;
+  const n = typedAsAction.length;
+  warn({
+    code: 'mixed_header_styles',
+    message:
+      `${n} paragraph${n === 1 ? ' is' : 's are'} typed as Action but read${n === 1 ? 's' : ''} like a scene heading ` +
+      `(${nameLines(typedAsAction)}). This Final Draft file declares its other ` +
+      `headings as Scene Heading paragraphs and is read on its declared types, so ${n === 1 ? 'that line starts' : 'those lines start'} ` +
+      `no scene and ${n === 1 ? 'its scene is' : 'their scenes are'} part of the scene before. If ${n === 1 ? 'it is a heading' : 'they are headings'}, ` +
+      'set them to Scene Heading in Final Draft and upload the file again.',
+    lineIndex: first.index,
+    page: first.page,
+    severity: 'warn',
+  });
+}
+
+/**
+ * Say so when a document read in the custom style also prints headings the
+ * custom style cannot read.
+ *
+ * // A script may type INT./EXT. on some headings and drop it on the rest
+ * // (`EXT. TRAM DEPOT - DAY` beside `TRAM DEPOT - DAY`). Read in the custom
+ * // style, a heading is a bare line that recurs or shares the form of one
+ * // that does; slug.intext.v1 does not run, so an INT./EXT. heading printed
+ * // once starts no scene and its scene is folded into the one before.
+ *
+ * Not changed here — reading two conventions at once is a different rule —
+ * but no longer silent: the lines slug.intext.v1 or slug.scenekeyword.v1
+ * would take, and no boundary did, are counted and named by line.
+ */
+function warnHeadingsUnreadUnderCustom(
+  lines: ClassifiedLine[],
+  base: Omit<RuleContext, 'line' | 'index'>,
+  boundaries: ReadonlyMap<number, unknown>,
+  warn: (w: ParseWarning) => void,
+): void {
+  // As for a Final Draft file: only a line after the first heading read is
+  // folded into a scene, and front matter before it belongs to none.
+  const firstRead = Math.min(...boundaries.keys());
+  const unread = headingsReadByText(lines, base, (line, i) =>
+    i > firstRead && !boundaries.has(i) && (line.type === 'action' || line.type === 'unknown'));
+  const first = unread[0];
+  if (first === undefined) return;
+  const n = unread.length;
+  warn({
+    code: 'mixed_header_styles',
+    message:
+      `${n} line${n === 1 ? ' reads' : 's read'} like an INT./EXT. or SCENE n heading (${nameLines(unread)}), ` +
+      'but this document\'s headings are bare locations and it was read in that style, which does not ' +
+      `read ${n === 1 ? 'that line' : 'those lines'}: ${n === 1 ? 'it starts' : 'they start'} no scene and ` +
+      `${n === 1 ? 'its scene is' : 'their scenes are'} part of the scene before.`,
+    lineIndex: first.index,
+    page: first.page,
+    severity: 'warn',
+  });
+}
+
+/**
+ * The lines among `offered` that a rule reading a heading by its TEXT would
+ * take: slug.intext.v1 (`INT. …`) or slug.scenekeyword.v1 (`SCENE 12 …`).
+ * A non-splitter (`INTERCUT WITH: INT. …`) is never one.
+ */
+function headingsReadByText(
+  lines: ClassifiedLine[],
+  base: Omit<RuleContext, 'line' | 'index'>,
+  offered: (line: ClassifiedLine, index: number) => boolean,
+): ClassifiedLine[] {
+  const found: ClassifiedLine[] = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (!line || line.type === 'page_furniture' || line.type === 'title_page') continue;
+    if (!offered(line, i)) continue;
+    if (matchNonSplitter(line.text) !== null) continue;
+    const ctx: RuleContext = { ...base, line, index: i };
+    if (slugIntextV1.test(ctx) !== null || slugSceneKeywordV1.test(ctx) !== null) found.push(line);
+  }
+  return found;
+}
+
+/** `line 12`, `lines 12, 40, …`: by index, never by text, the first ten. */
+function nameLines(lines: readonly ClassifiedLine[]): string {
+  const shown = lines.slice(0, 10).map((l) => l.index).join(', ');
+  return `line${lines.length === 1 ? '' : 's'} ${shown}${lines.length > 10 ? ', …' : ''}`;
+}
 
 const RE_INTEXT = /^(INT\.?\/EXT|EXT\.?\/INT|I\.?\/E|INT|EXT|EST)[.\s/]/i;
 const RE_SCENE_KEYWORD = /^SCENE\s+\S+/i;
@@ -529,7 +696,7 @@ export async function parseScreenplay(
   // fdx and fountain DECLARE their headings, so profiling only has to name the
   // style for the report; the boundaries are already known. text has to earn
   // every boundary from a rule.
-  const declared = format === 'fdx' || format === 'fountain';
+  const declared = format === 'fountain' || (format === 'fdx' && declaresSceneHeadings(doc.lines));
   const textCounts = buildTextCounts(doc.lines);
   const shapeCounts = buildShapeCounts(doc.lines);
   const bodyRightEdge = computeBodyRightEdge(doc.lines);
@@ -550,13 +717,17 @@ export async function parseScreenplay(
     // furniture, or (later) real PDF geometry. fdx SceneProperties Page counts
     // too. Anything else is an estimate and must not gate on density.
     pageCountMeasured: pageMeasured,
+    // Asked of the lines rather than of the format: true wherever any blank
+    // line was recorded. A Final Draft file records none (extract/fdx.ts).
+    separationRecorded: doc.lines.some((line) => line.blankBefore > 0),
     ...(options.forceHeaderStyle !== undefined
       ? { forceHeaderStyle: options.forceHeaderStyle }
       : {}),
   });
 
-  // A two-column audio/visual script or a stage play, read as a screenplay,
-  // invents cast. Refused by name — see not-a-screenplay.ts. Declared formats
+  // A two-column audio/visual script, a stage play, or a document with no
+  // scene heading whose speech is typed inline, read as a screenplay, invents
+  // cast. Refused by name — see not-a-screenplay.ts. Declared formats
   // state their own structure, and a chosen heading format skips recognition
   // as it skips style detection.
   const refusal = declared || options.forceHeaderStyle !== undefined
@@ -574,6 +745,45 @@ export async function parseScreenplay(
       declaredRuleId: format === 'fdx' ? 'declared.fdx' : 'declared.fountain',
       warn,
     });
+    if (format === 'fdx') {
+      warnHeadingsTypedAsAction(doc.lines, {
+        lines: doc.lines,
+        margins: margins?.profile ?? null,
+        textCounts,
+        shapeCounts,
+        ...(marginNumbers ? { marginNumbers } : {}),
+        ...(bodyRightEdge === undefined ? {} : { bodyRightEdge }),
+      }, warn);
+    }
+    /*
+     * A DECLARED FORMAT WITH NO SCENE IN IT SAYS SO.
+     *
+     * Fountain's scene heading is a line starting INT, EXT, EST, INT./EXT,
+     * INT/EXT or I/E, or one forced with a leading "." (fountain.io, Scene
+     * Headings); Final Draft marks its own with a Scene Heading paragraph.
+     * A file with none has no scenes, and the empty result is the right one:
+     * nothing here invents a boundary.
+     *
+     * What was wrong was the silence. sniffFormat calls a text file Fountain
+     * when any line starts with one of Fountain's marks, and a creator's plan
+     * full of `@handles` and `#hashtags` qualifies, so it came back as
+     * "Fountain · 0 scenes" with no warning: an empty breakdown that reads as
+     * a confident one. The undeclared path says what it looked for and did
+     * not find (no_header_style_detected, below); this path now says so too,
+     * in a code of its own, because that one's advice (choose a heading
+     * format) does not apply to a format that marks its own headings.
+     */
+    if (scenes.length === 0) {
+      const sniffed = options.format === undefined && format === 'fountain';
+      warn({
+        code: 'declared_format_no_scene_heading',
+        message:
+          `Read as ${format === 'fdx' ? 'Final Draft' : 'Fountain'}` +
+          `${sniffed ? ', because a line begins with one of Fountain\'s marks (@, #, ., >, ~ or =)' : ''}` +
+          ', but no line in it is a scene heading, so no line was read as the start of a scene.',
+        severity: 'warn',
+      });
+    }
   } else if (profiled.style === 'none') {
     /*
      * ── NOTHING FIRED IS NOT ONE SCENE. IT IS NO SCENES. ──
@@ -603,12 +813,13 @@ export async function parseScreenplay(
      * that is correct: the parser does not classify documents in general. The
      * user knows which they uploaded.
      *
-     * The ONE exception is narrow and named: a two-column audio/visual script
-     * and a stage play are recognised by a structural mark a screenplay does
-     * not print, and refused before this point (see not-a-screenplay.ts),
-     * because read as screenplays they invent cast. That is recognising two
-     * formats, not classifying documents; a treatment or a letter still gets
-     * the copy above.
+     * The ONE exception is narrow and named: a two-column audio/visual script,
+     * a stage play, and a document with no scene heading whose speech is
+     * typed inline are recognised by a structural mark a screenplay does not
+     * print, and refused before this point (see not-a-screenplay.ts), because
+     * read as screenplays they invent cast. That is recognising three layouts,
+     * not classifying documents; a treatment or a letter still gets the copy
+     * above.
      */
     const anyCandidate = Object.values(profiled.candidateCounts)
       .reduce((total, n) => total + n, 0);
@@ -625,6 +836,16 @@ export async function parseScreenplay(
       marginNumbers,
       bodyRightEdge,
     );
+    if (profiled.style === 'custom') {
+      warnHeadingsUnreadUnderCustom(doc.lines, {
+        lines: doc.lines,
+        margins: margins?.profile ?? null,
+        textCounts,
+        shapeCounts,
+        ...(marginNumbers ? { marginNumbers } : {}),
+        ...(bodyRightEdge === undefined ? {} : { bodyRightEdge }),
+      }, boundaries, warn);
+    }
     scenes =
       boundaries.size === 0
         ? wholeDocumentScene(

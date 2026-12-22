@@ -13,12 +13,12 @@
  */
 import { Fragment } from 'react';
 
-import { attributeSpeech, cueIdentity } from '@costume/screenplay-parser/speech';
+import { attributeSpeech, characterFraming, cueIdentity } from '@costume/screenplay-parser/speech';
 
 import { runsOf } from '../lib/character-script';
 import { MOOD, type MoodTag } from '../lib/tokens';
 import type { BodyElement, Scene } from '../lib/api';
-import { SCENE_KIND_LABEL } from '../lib/format';
+import { FRAMING_LABEL, SCENE_KIND_LABEL } from '../lib/format';
 import {
   NO_HEADING, castCircles, chipLead, frameChip, frameLabel, frameTone, lengthText, scriptOf, spokenLabel, unreadFact,
 } from '../lib/scene-frame';
@@ -119,6 +119,8 @@ export function ScenePanel({
   const kind = SCENE_KIND_LABEL[scene.sceneKind];
   const present = scene.characters.filter((c) => c.physicallyPresent);
   const voiceOnly = scene.characters.filter((c) => !c.physicallyPresent);
+  /* Seen, or heard from outside the frame: read from the scene's own cues — never from the extensions' union. */
+  const offScreen = present.filter((c) => characterFraming(scene.bodyElements, c) === 'off-screen');
   /*
    * WHO SAYS EACH LINE, per the parser's rule. Used twice: to mark the
    * narrowed-to character's lines, and to count each cast member's dialogue
@@ -441,19 +443,21 @@ export function ScenePanel({
               {[...present, ...voiceOnly].map((c) => {
                 const key = cueIdentity(c.cue);
                 const lines = c.lineCount ?? (key === null ? undefined : linesBy.get(key) ?? 0);
+                const shown = characterFraming(scene.bodyElements, c);
                 return (
                   <li
                     key={c.cue}
                     className={`cast__row${c.physicallyPresent ? '' : ' is-voice'}`}
                     data-testid={c.physicallyPresent ? 'cast-present' : 'cast-voice'}
                     data-cue={c.cue}
+                    data-framing={shown}
                   >
                     <span className="cast__cue">{c.cue}</span>
                     <span className="cast__ext">
                       {c.extensions.length > 0 ? c.extensions.map((e) => `(${e})`).join(' ') : ''}
                     </span>
                     <span className="cast__state">
-                      {c.physicallyPresent ? 'on camera' : 'heard, not seen'}
+                      {FRAMING_LABEL[shown]}
                     </span>
                     {typeof lines === 'number' ? (
                       <span className="cast__lines">{lines} line{lines === 1 ? '' : 's'}</span>
@@ -480,6 +484,13 @@ export function ScenePanel({
                 {voiceOnly.length === 1 ? 'One character is' : `${voiceOnly.length} characters are`}{' '}
                 heard but never seen in this scene — <b>no costume is needed</b> for them here.
                 (O.S. counts as present: off-screen means out of frame, not absent.)
+              </p>
+            ) : null}
+            {offScreen.length > 0 ? (
+              <p className="panel-scene__note" data-testid="panel-offscreen-note">
+                {offScreen.length === 1 ? 'One character is' : `${offScreen.length} characters are`}{' '}
+                heard off-screen and never seen speaking here — in the scene but out of frame, so they{' '}
+                <b>still need a costume</b>.
               </p>
             ) : null}
           </Block>

@@ -16,17 +16,20 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { OPEN_CARE_EVENT, type CareContacts } from '../../lib/care';
-import { applyTheme, currentTheme, DEFAULT_THEME, restoreBootAttributes } from '../../lib/themes';
+import { applyTheme, currentTheme, DEFAULT_THEME, restoreBootAttributes, STUDIO_SIDE_STORAGE_KEY } from '../../lib/themes';
 import type { NavCounts } from '../../lib/nav';
 import { CODE_FRAME, addedKey, type Frame, type TopEntry } from '../../lib/site-menus';
 import { chooseStudioTone, onStudioPrefs, readStudioPrefs } from '../../lib/studio-prefs';
 import { STUDIO_ORDER, STUDIO_PATTERN, STUDIO_TOP, SV_COLOUR, type StudioGroup, type StudioMenu } from '../../lib/studio';
 import { signOut as endSession } from '../../lib/sign-out';
 import { useEvents } from '../../lib/use-events';
-import { Arr, BellPanel, LeadPanel, MixPanel, RegisterPanel, ResearchComposer, SearchPanel, SupportPanel } from './StudioPanels';
+import { Arr, MixPanel, RegisterPanel } from './StudioMenuPanel';
 import { ResearchIcon, StudioIcon } from './StudioIcon';
 import { STUDIO_CHAT_EVENT } from '../../lib/studio-chat-event';
 import { LazyStudioChat } from './LazyStudioChat';
+import { ChatCornerAside } from './ChatCornerAside';
+import { MenuRowMore } from './MenuRowMore';
+import { afterLoadWhenIdle } from '../../lib/when-idle';
 
 export interface StudioMe { name: string; roleLabel: string; plan: { name: string } | null }
 
@@ -39,10 +42,39 @@ export type StudioBarItem =
 type Up = 'search' | 'bell' | 'support' | 'lead';
 type Tone = 'A' | 'B' | 'C';
 const TONE_CLASS: Record<Tone, string> = { A: '', B: 'sv-tone-w', C: 'sv-tone-g' };
-const SIDE_KEY = 'studio.side';
 
 const read = (k: string): string | null => { try { return window.localStorage.getItem(k); } catch { return null; } };
 const write = (k: string, v: string): void => { try { window.localStorage.setItem(k, v); } catch { /* a private window keeps nothing; the default stands */ } };
+
+/*
+ * WHAT OPENS ON A CLICK (StudioPanels.tsx: the research box, Search, the bell, Support, Post a lead) is no first
+ * screen's, so its code is fetched once the page has loaded and the browser is idle — or at once when one is opened
+ * first. Kept for the page's lifetime, so a frame drawn again after a navigation has them at once. A panel asked for
+ * before its code is here shows the moment it arrives; nothing else waits for it.
+ */
+type ClickPanels = typeof import('./StudioPanels');
+let clickPanels: ClickPanels | null = null;
+
+function useClickPanels(wanted: boolean): ClickPanels | null {
+  const [panels, setPanels] = useState<ClickPanels | null>(() => clickPanels);
+  useEffect(() => {
+    if (panels !== null) return undefined;
+    let live = true;
+    let asked = false;
+    const load = (): void => {
+      if (asked) return;
+      asked = true;
+      import('./StudioPanels').then(
+        (m) => { clickPanels = m; if (live) setPanels(m); },
+        () => { asked = false; },
+      );
+    };
+    if (wanted) load();
+    const cancel = afterLoadWhenIdle(load);
+    return () => { live = false; cancel(); };
+  }, [panels, wanted]);
+  return panels;
+}
 
 export function StudioShell({
   me, groups, bar, counts, menuCounts = {}, care, lit, active, show, chat, frame = CODE_FRAME, notice, children,
@@ -93,6 +125,8 @@ export function StudioShell({
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [unread, setUnread] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  /* The click-open panels' code (above): fetched at once if one is open, otherwise when the page is idle. */
+  const panels = useClickPanels(up !== null || cur === 'rs');
   /* README rule 7: a control is disabled until React can answer it, so an early click is never swallowed. */
   const [hydrated, setHydrated] = useState(false);
   const ht = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -115,7 +149,7 @@ export function StudioShell({
     const prefs = readStudioPrefs();
     setTone(prefs.tone);
     setStill(prefs.reduceMotion);
-    if (read(SIDE_KEY) === 'off') setSbOff(true);
+    if (read(STUDIO_SIDE_STORAGE_KEY) === 'off') setSbOff(true);
   }, []);
   /* The same two, chosen on Settings (or in another tab): the stage follows at once. */
   useEffect(() => onStudioPrefs((p) => { setTone(p.tone); setStill(p.reduceMotion); }), []);
@@ -234,7 +268,12 @@ export function StudioShell({
     chooseStudioTone(t);
     say(t === 'B' ? 'White theme' : t === 'A' ? 'Cream theme' : 'Light grey theme');
   };
-  const side = (off: boolean): void => { setSbOff(off); setSbOn(!off); write(SIDE_KEY, off ? 'off' : 'on'); };
+  /* The boot script's copy on <html> (lib/themes.ts) follows the choice, so it can never fold a menu opened by hand. */
+  const side = (off: boolean): void => {
+    setSbOff(off); setSbOn(!off); write(STUDIO_SIDE_STORAGE_KEY, off ? 'off' : 'on');
+    if (off) document.documentElement.setAttribute('data-studio-side', 'off');
+    else document.documentElement.removeAttribute('data-studio-side');
+  };
   /* One click from every page: the top bar's Sign out, the side menu's and the account panel's all end here, and a
      second click while the first is on its way does nothing (lib/sign-out.ts). */
   const [signingOut, setSigningOut] = useState(false);
@@ -344,7 +383,8 @@ export function StudioShell({
     const n = renamed.get(k);
     return m === undefined || n === undefined || roleMenus.has(k) ? m : { ...m, n };
   };
-  const shown = cur !== null || closing;
+  /* The research box's panel shows once its code is here (useClickPanels), so it never opens empty. */
+  const shown = (cur !== null && (cur !== 'rs' || panels !== null)) || closing;
   const pnClass = `sv-pn${shown ? ' sv-show' : ''}${cur === 'rs' ? ' sv-cmpw' : shown ? ' sv-dd' : ''}${closing ? ' sv-closing' : ''}${pinned ? ' sv-pinned' : ''}`;
   const stageClass = `sv-stage sv-var sv-v3 sv-sk-big sv-dk-mix${TONE_CLASS[tone] === '' ? '' : ` ${TONE_CLASS[tone]}`}${sbOff ? ' sv-sb-off' : ''}${sbOn ? ' sv-sb-on' : ''}${still ? ' sv-reduce-motion' : ''}`;
 
@@ -531,6 +571,7 @@ export function StudioShell({
                   ) : <div className="sv-cg sv-L">{bar.map(roleBtn)}</div>}
                 </div>
               </div>
+              <MenuRowMore />
             </nav>
             {children}
           </div>
@@ -539,19 +580,22 @@ export function StudioShell({
         <div ref={pnRef} className={`${pnClass} sv-own`} data-pn="" style={pnPos}
           onMouseEnter={() => clearTimeout(lt.current)} onMouseLeave={sched} onDoubleClick={pin} data-testid="studio-panel">
           {cur === null ? null
-            : cur === 'rs' ? <ResearchComposer onClose={close} onRun={runResearch} />
+            : cur === 'rs' ? (panels === null ? null : <panels.ResearchComposer onClose={close} onRun={runResearch} />)
               : cur === 'reg' ? <RegisterPanel me={me} onClose={close} onSignOut={signOut} />
                 : (() => { const m = menuOf(cur); return m === undefined ? null : <MixPanel menu={m} no={bar === null ? barNo.get(cur) : undefined} counts={counts} pageCounts={menuCounts} onClose={close} onPick={close} />; })()}
         </div>
-        <div className={`sv-up sv-own${up === null ? '' : ' sv-show'}`} data-up="" style={upPos} data-testid="studio-up">
-          {up === 'search' ? <SearchPanel onClose={closeUp} />
-            : up === 'bell' ? <BellPanel unread={unread} onClose={closeUp} onRead={() => { void readUnread(); }} />
-              : up === 'support' ? <SupportPanel care={care} hasHelp={show.help} onClose={closeUp} onSoon={soon}
-                onChat={() => { closeUp(); window.dispatchEvent(new Event(STUDIO_CHAT_EVENT)); }} />
-                : up === 'lead' ? <LeadPanel onClose={closeUp} onPost={(href) => { closeUp(); router.push(href); }} />
-                  : null}
+        {/* A small panel shows once its code is here (useClickPanels), so it never opens empty. */}
+        <div className={`sv-up sv-own${up === null || panels === null ? '' : ' sv-show'}`} data-up="" style={upPos} data-testid="studio-up">
+          {panels === null ? null
+            : up === 'search' ? <panels.SearchPanel onClose={closeUp} />
+              : up === 'bell' ? <panels.BellPanel unread={unread} onClose={closeUp} onRead={() => { void readUnread(); }} />
+                : up === 'support' ? <panels.SupportPanel care={care} hasHelp={show.help} onClose={closeUp} onSoon={soon}
+                  onChat={() => { closeUp(); window.dispatchEvent(new Event(STUDIO_CHAT_EVENT)); }} />
+                  : up === 'lead' ? <panels.LeadPanel onClose={closeUp} onPost={(href) => { closeUp(); router.push(href); }} />
+                    : null}
         </div>
         {chat === null ? null : <LazyStudioChat page={chat.page} pageName={chat.pageName} me={chat.me} care={care} />}
+        {chat === null ? null : <ChatCornerAside />}
       </div>
       <div className={`sv-toast${toast === null ? '' : ' sv-on'}`} role="status" aria-live="polite" data-testid="studio-toast">{toast}</div>
     </div>
