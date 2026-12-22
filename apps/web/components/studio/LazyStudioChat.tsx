@@ -16,6 +16,11 @@
 import '../../app/studio-assistant.css';
 import '../../app/studio-assistant-media.css';
 import '../../app/studio-chat-shell.css';
+/* Every stylesheet the corner's code brings is loaded HERE, with the page, and none arrives with the code
+   (unit/lazy-chat-styles.test.ts holds this). One that arrived late made React hold the corner's first draw until
+   it loaded, and a key typed into the page meanwhile was put back: "oilcloth" typed as the page opened kept only
+   "h". */
+import '../../app/studio-assistant-answer.css';
 
 import { useEffect, useRef, useState, type ComponentProps, type ComponentType } from 'react';
 
