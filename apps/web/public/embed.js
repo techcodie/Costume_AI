@@ -55,6 +55,8 @@
   var SKIP = 'input,textarea,select,[contenteditable],[type=password],script,style,noscript,template,svg,nav,footer,[hidden],[aria-hidden="true"],[data-costumeai-assistant],iframe';
   var BLOCK = /^(block|flex|grid|list-item|table|table-row|table-cell|flow-root)$/;
   var MAX = 20000;
+  // A block whose words do not end a sentence (a heading, a list item) is ended with a full stop, as lib/page-text.ts does.
+  var CLOSED = /[.!?:;\u2026\u0964\u3002]["'\u201d\u2019)\]]*$/;
 
   function pageText() {
     var root = document.querySelector('main') || document.body;
@@ -70,9 +72,14 @@
         var css = getComputedStyle(n);
         if (css.display === 'none' || css.visibility === 'hidden') continue;
         var block = BLOCK.test(css.display) || n.tagName === 'BR';
-        if (block) out.push('\n');
+        if (!block) { walk(n); continue; }
+        out.push('\n');
+        var from = out.length;
         walk(n);
-        if (block) out.push('\n');
+        var said = '';
+        for (var k = out.length - 1; k >= from && said === ''; k--) said = out[k].replace(/\s+$/, '');
+        if (said !== '' && !CLOSED.test(said)) out.push('.');
+        out.push('\n');
       }
     })(root);
     var text = out.join('').split('\n').map(function (l) { return l.replace(/[ \t\f\v\r\u00a0]+/g, ' ').trim(); })
