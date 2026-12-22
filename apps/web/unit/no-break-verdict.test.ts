@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest';
 
 import { CLIP_RULES_IMPLEMENTED } from '../tests/cut-off';
 import {
-  CLIP_EXCUSES, CLIP_RULES, CONSOLE_ALLOWED, CUT_EXCUSES, HYDRATION_SAMPLES, classifyConsole, classifyPageError, elementOf,
-  isServerFailure, summarise, tally, type Finding,
+  CLIP_EXCUSES, CLIP_RULES, CONSOLE_ALLOWED, CUT_EXCUSES, HYDRATION_SAMPLES, SANDBOX_BLOCK, classifyConsole, classifyPageError,
+  elementOf, isServerFailure, sandboxBlockIsPagesOwn, summarise, tally, type Finding,
 } from '../tests/no-break-verdict';
 
 const at = (over: Partial<Finding>): Finding => ({
@@ -99,5 +99,29 @@ describe('the report', () => {
 
   it('reads the element off a cutOffAtRight line', () => {
     expect(elementOf('div[cards].pc-card.pc-two +40px at y=120')).toBe('div[cards].pc-card.pc-two');
+  });
+});
+
+describe('a sandboxed frame refusing a script', () => {
+  const CHROME = "Blocked script execution in 'about:srcdoc' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.";
+  const LETTER = '<div style="font-family:Arial"><p>Hi Aanya,</p><p><a href="#" style="color:#999">Unsubscribe</a></p></div>';
+
+  it("knows Chrome's line, and nothing else", () => {
+    expect(SANDBOX_BLOCK.test(CHROME)).toBe(true);
+    expect(SANDBOX_BLOCK.test('Failed to load resource: the server responded with a status of 403 (Forbidden)')).toBe(false);
+    for (const m of HYDRATION_SAMPLES) expect(SANDBOX_BLOCK.test(m), m).toBe(false);
+  });
+
+  it("calls it the trace recorder's only when every sandboxed frame is read and none holds a script", () => {
+    expect(sandboxBlockIsPagesOwn([LETTER])).toBe(false);
+    expect(sandboxBlockIsPagesOwn([LETTER, '<p>plain</p>'])).toBe(false);
+  });
+
+  it("calls it the page's when a frame holds script-like markup, or when no frame is left to read", () => {
+    expect(sandboxBlockIsPagesOwn([])).toBe(true);
+    expect(sandboxBlockIsPagesOwn([LETTER, '<p>x</p><script>alert(1)</script>'])).toBe(true);
+    expect(sandboxBlockIsPagesOwn(['<img src="x" onerror="alert(1)">'])).toBe(true);
+    expect(sandboxBlockIsPagesOwn(['<svg/onload=alert(1)>'])).toBe(true);
+    expect(sandboxBlockIsPagesOwn(['<a href="javascript:alert(1)">x</a>'])).toBe(true);
   });
 });

@@ -57,7 +57,8 @@ import { useSession } from '../tests/fixtures';
 import { ROLES, WIDTHS, planFor, type Role } from '../tests/no-break-plan';
 import { FAKE_SOURCES_ORIGIN } from '../tests/ports';
 import {
-  BUSY_TEXT, CLIP_EXCUSES, CLIP_RULES, CUT_EXCUSES, classifyConsole, classifyPageError, elementOf, isServerFailure, summarise, tally, type Finding,
+  BUSY_TEXT, CLIP_EXCUSES, CLIP_RULES, CUT_EXCUSES, RECORDER_EXCUSE, SANDBOX_BLOCK, classifyConsole, classifyPageError, elementOf,
+  isServerFailure, sandboxBlockIsPagesOwn, summarise, tally, type Finding,
 } from '../tests/no-break-verdict';
 
 /* One test per role, so `--workers=N` splits the run and `-g designer` runs one role. Each worker seeds its own org. */
@@ -175,6 +176,8 @@ async function visit(
 ): Promise<{ measured: boolean; squeezed: number; excused: Record<string, number> }> {
   const page = await context.newPage();
   const seen = new Set<string>();
+  let sandboxBlocks = 0;
+  let framesRead = false;
   // An error reported twice (once as a console line, once as an uncaught error) is one finding.
   const once = (f: Noted): void => {
     const key = `${f.kind}|${f.detail}`;
@@ -191,6 +194,13 @@ async function visit(
     });
     page.on('console', (m) => {
       if (m.type() !== 'error') return;
+      // A sandboxed frame refusing a script: decided once the page's frames are read (no-break-verdict.ts). One that
+      // arrives after that read is counted as the page's, since nothing is left to tell it apart.
+      if (SANDBOX_BLOCK.test(m.text().trim())) {
+        if (framesRead) once({ kind: 'console', element: null, detail: m.text().trim() });
+        else sandboxBlocks += 1;
+        return;
+      }
       // The suite's own hero video no longer 404s: contextFor answers its path (the visitor's context).
       const v = classifyConsole(m.text());
       if (v.kind !== 'allowed') once({ kind: v.kind, element: null, detail: v.detail });
@@ -231,6 +241,16 @@ async function visit(
     const own = await ownContent(page);
     if (own.texts === 0) once({ kind: 'blank', element: null, detail: `the page's own content drew no text (${own.root}; the frame's text does not count)` });
     for (const f of clipped.findings) once({ kind: 'clipped-text', element: f.element, detail: f.detail });
+    const frames = await page.evaluate(() => [...document.querySelectorAll('iframe[sandbox][srcdoc]')]
+      .filter((f) => !(f.getAttribute('sandbox') ?? '').split(/\s+/).includes('allow-scripts'))
+      .map((f) => f.getAttribute('srcdoc') ?? ''));
+    framesRead = true;
+    let recorder = 0;
+    if (sandboxBlocks > 0) {
+      if (sandboxBlockIsPagesOwn(frames)) {
+        once({ kind: 'console', element: null, detail: `a sandboxed frame refused a script ${sandboxBlocks} time(s), and ${frames.length === 0 ? 'no sandboxed frame was left to read' : 'one of them holds script-like markup'}` });
+      } else recorder = sandboxBlocks;
+    }
     if (await page.evaluate(() => Reflect.get(window, '__xss') !== undefined)) {
       once({ kind: 'markup-ran', element: null, detail: 'the seed\'s <img onerror>/<script> text ran as markup' });
     }
@@ -242,7 +262,10 @@ async function visit(
     });
     if (menu !== null) once({ kind: 'menu-scrolls', element: 'aside[sidebar].sv-sb', detail: `the side menu scrolls sideways: ${menu}` });
     const squeezed = size.width <= 390 ? (await squeezedText(page, 'body')).length : 0;
-    return { measured: own.texts > 0, squeezed, excused: { ...clipped.excused, decoration: cut.decoration, 'carousel (cut-off)': cut.carousel } };
+    return {
+      measured: own.texts > 0, squeezed,
+      excused: { ...clipped.excused, decoration: cut.decoration, 'carousel (cut-off)': cut.carousel, [RECORDER_EXCUSE.rule]: recorder },
+    };
   } catch (e) {
     once({ kind: 'not-ready', element: null, detail: `could not be measured: ${String(e).split('\n')[0] ?? ''}` });
     return { measured: false, squeezed: 0, excused: {} };
@@ -295,7 +318,8 @@ for (const role of ROLES) {
     process.stdout.write(`\n  ${role.name}: ${visits} visits of ${mine.urls.length} pages, ${measured} with the page's own content measured; ${findings.length} breaks ${JSON.stringify(tally(findings))}; `
       + `${squeezed} squeezed texts at 390 (counted, not failed)\n`
       + `${CLIP_EXCUSES.map((e) => `    clipped text excused by ${e.rule}: ${excused[e.rule] ?? 0} — ${e.why}`).join('\n')}\n`
-      + `${CUT_EXCUSES.map((e) => `    cut-off excused by ${e.rule}: ${excused[e.rule === 'carousel' ? 'carousel (cut-off)' : e.rule] ?? 0} — ${e.why}`).join('\n')}\n${summary}\n`);
+      + `${CUT_EXCUSES.map((e) => `    cut-off excused by ${e.rule}: ${excused[e.rule === 'carousel' ? 'carousel (cut-off)' : e.rule] ?? 0} — ${e.why}`).join('\n')}\n`
+      + `    console excused by ${RECORDER_EXCUSE.rule}: ${excused[RECORDER_EXCUSE.rule] ?? 0} — ${RECORDER_EXCUSE.why}\n${summary}\n`);
 
     // Non-vacuity: every planned visit measured text in the page's own content. A visit that threw, or drew only the
     // frame, is not measured — and is also a finding below; soft, so the grouped report still prints beside it.
