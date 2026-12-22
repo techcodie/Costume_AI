@@ -12,17 +12,25 @@
  *   - a browser that cannot listen records a clip for a signed-in member, and "Done speaking" sends it;
  *   - her tab in the assistant's admin: renamed and saved, she is called by her new name; told she may not open
  *     pages, she says where the page is instead;
- *   - at phone width, the chooser and her panel stay inside the screen.
+ *   - at phone width, the chooser and her panel stay inside the screen;
+ *   - on another website (0242), in its chat frame: she speaks with THAT website's settings, and a menu she is asked
+ *     for takes the website's own page there.
  *
  * The assistant's switch, library and her settings are the platform's, shared by every spec: put back whatever happens.
  */
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
+
+import type { AssistantAdminState, AssistantItem, AssistantWebsite } from '../lib/assistant-contract';
 
 import { noPlaceLine } from '../lib/assistant-commands';
 import { CLIP_NOTE } from '../lib/clip-ear';
 import { fillName, HER, HUMAN_DEFAULTS, slowerOf, styleOf, VOICE_CHOICE_KEY, type HumanSettings } from '../lib/human-assistant';
 import { addNote, assistantAdmin, restore, setSettings, uniqueWord, type AssistantAdmin } from './assistant-corner-helpers';
 import { seedOrg, useSession } from './fixtures';
+import { WEB_ORIGIN } from './ports';
 import { fakeSpeech, finishSaying, hear, NEERJA, record, type TalkWindow } from './speech-fakes';
 
 const PATH = '/about/innovations';
@@ -439,3 +447,85 @@ async function memberContext(browser: Browser): Promise<import('@playwright/test
   await useSession(ctx, org);
   return ctx;
 }
+
+test("on another website, in its chat frame, she speaks with that website's settings and opens its own page", async () => {
+  test.setTimeout(180_000);
+  if (admin === null) throw new Error('the admin was not made');
+  const a = admin;
+  const STATE = '/api/admin/cms/assistant';
+  const word = uniqueWord();
+  let websiteId = '';
+  const items: string[] = [];
+  let line = '';
+  // The website's pages, on an origin of their own: each names its path and carries the embed line.
+  const server: Server = createServer((req, res) => {
+    const path = (req.url ?? '/').split('?')[0] ?? '/';
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(`<!doctype html><html><head><title>Voice shop</title></head><body><h1 data-page="${path}">Voice shop ${path}</h1>${line}</body></html>`);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const host = await a.ctx.newPage();
+  try {
+    const add = await a.request.post(`${STATE}/websites`, { data: { name: `Voice shop ${word.slice(2, 8)}`, address: origin, origins: [origin] } });
+    expect(add.status(), await add.text()).toBe(201);
+    const website = (await add.json() as { website: AssistantWebsite }).website;
+    websiteId = website.id;
+    line = `<script src="${WEB_ORIGIN}/embed.js" data-site="${website.publicId}" async></script>`;
+    const menus = await a.request.post(`${STATE}/websites/${websiteId}/menus/import`,
+      { data: { rows: [{ path: 'Shop › Delivery', keywords: 'delivery', href: '/delivery', laneId: null }] } });
+    expect(menus.ok(), await menus.text()).toBe(true);
+    const state = await (await a.request.get(`${STATE}?website=${websiteId}`)).json() as AssistantAdminState;
+    const note = await a.request.post(`${STATE}/items?website=${websiteId}`, {
+      data: { projectId: state.projects[0]?.id ?? '', title: `Delivery ${word}`, text: `Delivery of ${word} orders takes three days.`, places: ['all'] },
+    });
+    expect(note.ok(), await note.text()).toBe(true);
+    items.push((await note.json() as AssistantItem).id);
+    // Her, for this website alone: another name. This app's own row is not touched.
+    const theirs: HumanSettings = { ...(herBefore ?? HUMAN_DEFAULTS), name: 'Priya' };
+    const saved = await a.request.put(`${HER_PATH}?website=${websiteId}`, { data: theirs });
+    expect(saved.status(), await saved.text()).toBe(200);
+    const published = await a.request.post(`${STATE}/websites/${websiteId}/publish`);
+    expect(published.status(), await published.text()).toBe(201);
+
+    await fakeSpeech(host, true);
+    await host.goto(`${origin}/`);
+    await host.locator('[data-costumeai="open"]').click();
+    const chat = host.frameLocator('iframe[data-costumeai="frame"]');
+    await expect(chat.getByTestId('embed-corner')).toBeVisible();
+    await chat.getByTestId('assistant-choose-voice').click();
+    const panel = chat.getByTestId('assistant-talk-bar');
+    await expect(panel.getByTestId('assistant-human-name')).toHaveText('Priya');
+    const frame = await (await host.locator('iframe[data-costumeai="frame"]').elementHandle())?.contentFrame();
+    if (frame === null || frame === undefined) throw new Error('the chat frame has no document');
+    const greeting = fillName(theirs.greeting, 'Priya');
+    await expect(chat.getByTestId('assistant-human-says')).toHaveText(greeting);
+    await finishSaying(frame, async () => (await record(frame)).spoken.map((x) => x.text).join(' ').includes(greeting), 'she never greeted');
+    await finishSaying(frame, async () => (await record(frame)).listening, 'she never listened after her greeting');
+    expect((await a.request.get('/api/human-assistant').then((r) => r.json()) as HumanSettings).name, 'this app\'s own corner was renamed').toBe((herBefore ?? HUMAN_DEFAULTS).name);
+
+    // "Take me to delivery": the website's own menu, and the WEBSITE's page goes there, not the frame.
+    await hear(frame, 'take me to delivery');
+    await expect(chat.getByTestId('assistant-human-heard')).toHaveText('You said: “take me to delivery”');
+    await expect(chat.getByTestId('assistant-human-says')).toHaveText('Opening Delivery for you.');
+    await expect.poll(async () => {
+      // She opens it once she has said so; the frame goes with the page it was in.
+      await frame.evaluate(() => (window as unknown as TalkWindow).__talk.finish()).catch(() => undefined);
+      return host.url();
+    }, { message: 'the website\'s page never went to its delivery page', timeout: 15_000 }).toBe(`${origin}/delivery`);
+    await expect(host.locator('h1')).toHaveAttribute('data-page', '/delivery');
+  } finally {
+    const problems: string[] = [];
+    for (const id of items) {
+      const r = await a.request.delete(`${STATE}/items/${encodeURIComponent(id)}`).catch(() => null);
+      if (r === null || !r.ok()) problems.push(`item ${id}`);
+    }
+    if (websiteId !== '') {
+      const r = await a.request.delete(`${STATE}/websites/${encodeURIComponent(websiteId)}`).catch(() => null);
+      if (r === null || !r.ok()) problems.push(`website ${websiteId}`);
+    }
+    await host.close();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    expect(problems, 'what this test added could not all be removed').toEqual([]);
+  }
+});

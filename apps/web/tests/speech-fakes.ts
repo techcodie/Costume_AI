@@ -8,7 +8,7 @@
  * API's fake transcriber (apps/api/src/transcription/clip.ts FAKE_SPEECH_MARK). No AudioContext, so the page records
  * a fixed window that "Done speaking" ends.
  */
-import { expect, type Page } from '@playwright/test';
+import { expect, type Frame, type Page } from '@playwright/test';
 
 /**
  * The voices a device might list, the most natural Indian English one neither first nor the default: the choice is
@@ -205,8 +205,11 @@ export async function fakeSpeech(page: Page, listen: boolean, opts: { clip?: boo
   }, { listen, voices: VOICES, clip: opts.clip === true });
 }
 
-/** The stand-in's record as it is now. A one-shot read: only ever after a retrying wait has seen what it reads. */
-export async function record(page: Page): Promise<Omit<TalkFake, 'hear' | 'hearPart' | 'quiet' | 'finish'>> {
+/**
+ * The stand-in's record as it is now. A one-shot read: only ever after a retrying wait has seen what it reads. A
+ * frame's own (a website's chat frame, assistant-websites) is read from that frame: the stand-in is in every frame.
+ */
+export async function record(page: Page | Frame): Promise<Omit<TalkFake, 'hear' | 'hearPart' | 'quiet' | 'finish'>> {
   return await page.evaluate(() => {
     const f = (window as unknown as TalkWindow).__talk;
     return {
@@ -217,13 +220,13 @@ export async function record(page: Page): Promise<Omit<TalkFake, 'hear' | 'hearP
 }
 
 /** Waits for the microphone to be open, then it hears `text`. */
-export async function hear(page: Page, text: string): Promise<void> {
+export async function hear(page: Page | Frame, text: string): Promise<void> {
   await expect.poll(async () => (await record(page)).listening, { message: 'the microphone never opened' }).toBe(true);
   await page.evaluate((t) => (window as unknown as TalkWindow).__talk.hear(t), text);
 }
 
 /** The voice finishes, again and again, until `done` says what was being said is over (a line said a sentence at a time). */
-export async function finishSaying(page: Page, done: () => Promise<boolean>, message: string): Promise<void> {
+export async function finishSaying(page: Page | Frame, done: () => Promise<boolean>, message: string): Promise<void> {
   await expect.poll(async () => {
     await page.evaluate(() => (window as unknown as TalkWindow).__talk.finish());
     return await done();
