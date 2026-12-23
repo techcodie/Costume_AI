@@ -394,7 +394,7 @@ BEGIN
   IF v_duration <> '' AND v_duration !~ '^([0-9]{1,2}:)?[0-9]{1,3}:[0-5][0-9]$' THEN
     RAISE EXCEPTION 'The duration is minutes and seconds, such as 3:30, or leave it empty.' USING ERRCODE = '22023';
   END IF;
-  IF length(v_menu) > 160 THEN RAISE EXCEPTION 'Pick the menu from the list.' USING ERRCODE = '22023'; END IF;
+  IF length(v_menu) > 160 THEN RAISE EXCEPTION 'A menu name is 160 characters at most.' USING ERRCODE = '22023'; END IF;
   IF v_url = '' THEN RAISE EXCEPTION 'Paste the video''s address.' USING ERRCODE = '22023'; END IF;
   IF length(v_url) > 500 OR v_url ~ '[[:space:]]'
     OR v_url !~ '^https://((www|m|music)\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com|vimeo\.com|player\.vimeo\.com)/' THEN
@@ -406,11 +406,11 @@ BEGIN
     VALUES (v_website, v_title, v_duration, v_menu, v_url, v_desc,
       coalesce((SELECT max(position) + 1 FROM assistant_tutorials WHERE website_id = v_website), 0))
     RETURNING * INTO t;
-    PERFORM app.cms_audit(v_admin, 'assistant.tutorial_add', 'assistant_tutorial', t.id::text, NULL, NULL, app.assistant_tutorial_json(t));
+    PERFORM app.cms_audit(v_admin, 'assistant.tutorial_add', 'assistant', t.id::text, NULL, NULL, app.assistant_tutorial_json(t));
   ELSE
     UPDATE assistant_tutorials SET title = v_title, duration = v_duration, menu = v_menu, url = v_url, description = v_desc, updated_at = now()
     WHERE id = p_id RETURNING * INTO t;
-    PERFORM app.cms_audit(v_admin, 'assistant.tutorial_save', 'assistant_tutorial', t.id::text, NULL, v_before, app.assistant_tutorial_json(t));
+    PERFORM app.cms_audit(v_admin, 'assistant.tutorial_save', 'assistant', t.id::text, NULL, v_before, app.assistant_tutorial_json(t));
   END IF;
   RETURN app.cms_assistant_share(v_website);
 END;
@@ -422,7 +422,7 @@ DECLARE v_admin uuid := app.require_cms('Content'); t assistant_tutorials;
 BEGIN
   DELETE FROM assistant_tutorials WHERE id = p_id RETURNING * INTO t;
   IF NOT FOUND THEN RAISE EXCEPTION 'There is no such tutorial.' USING ERRCODE = 'P0002'; END IF;
-  PERFORM app.cms_audit(v_admin, 'assistant.tutorial_remove', 'assistant_tutorial', t.id::text, NULL, app.assistant_tutorial_json(t), NULL);
+  PERFORM app.cms_audit(v_admin, 'assistant.tutorial_remove', 'assistant', t.id::text, NULL, app.assistant_tutorial_json(t), NULL);
   RETURN app.cms_assistant_share(t.website_id);
 END;
 $$;--> statement-breakpoint
@@ -446,7 +446,7 @@ BEGIN
     UPDATE assistant_tutorials SET position = CASE WHEN id = p_id THEN CASE WHEN p_dir = 'up' THEN v_at - 1 ELSE v_at + 1 END ELSE v_at END,
       updated_at = now()
     WHERE id IN (p_id, v_other);
-    PERFORM app.cms_audit(v_admin, 'assistant.tutorial_move', 'assistant_tutorial', p_id::text, NULL, jsonb_build_object('position', v_at),
+    PERFORM app.cms_audit(v_admin, 'assistant.tutorial_move', 'assistant', p_id::text, NULL, jsonb_build_object('position', v_at),
       jsonb_build_object('position', CASE WHEN p_dir = 'up' THEN v_at - 1 ELSE v_at + 1 END));
   END IF;
   RETURN app.cms_assistant_share(v_website);
