@@ -298,7 +298,7 @@ describe('a script whose text was repaired', () => {
       headingStyles: [...HINTS.headingStyles, ...['अंदर', 'बाहर'].map((keyword) => ({ keyword, numberPosition: 'before_keyword', digitSystem: 'ascii', separators: ['-'] }))]
         .map((s) => ({ ...s, exampleLineIds: [...cited, 0, ...first.lines.keys()].slice(0, 20) })),
     };
-    const hints = hintsFromProposal(answer, first);
+    const hints = hintsFromProposal(answer, first, read1(HINTS).timeOfDayWords);
     expect(hints?.headingStyles.map((s) => s.keyword)).toEqual(['दृश्य', '']);
     const { scenes } = await parseScreenplay(bytes, { headingHints: read1(hints) });
     expect(scenes.map((s) => s.intExt)).toEqual(['INT', 'EXT', 'INT', 'EXT', 'INT', 'EXT', 'INT', 'EXT', 'INT', 'EXT']);

@@ -17,11 +17,11 @@ import postgres from 'postgres';
 
 import { migrate, resetSchema } from '@costume/db';
 import { resetServiceLimits, setFakeJsonPlan } from '@costume/llm';
-import { headingCandidates, hintsFromProposal, parseScreenplay, type ParseResult } from '@costume/screenplay-parser';
+import { headingCandidates, headingParts, hintsFromProposal, parseScreenplay, type ParseResult } from '@costume/screenplay-parser';
 
 import { buildServer } from '../src/app.js';
 import {
-  headingHintRequest, needsHeadingHints, prepareUploadParse, tryHeadingHints, withoutContacts, type HeadingHintOutcome,
+  HEADING_HINT_SCHEMA, headingHintRequest, needsHeadingHints, prepareUploadParse, tryHeadingHints, withoutContacts, type HeadingHintOutcome,
 } from '../src/heading-hints.js';
 import { withOrgContext } from '../src/org-context.js';
 import { parseAndPersist } from '../src/persist.js';
@@ -47,14 +47,18 @@ const HINDI_ANSWER = {
   language: 'Hindi',
   headingStyles: [{ keyword: 'दृश्य', numberPosition: 'after_keyword', digitSystem: 'ascii', separators: ['–'], exampleLineIds: [0, 16, 29] }],
   intWords: ['अंदर'], extWords: ['बाहर'],
-  timeOfDayWords: [{ word: 'दिन', meaning: 'DAY' }, { word: 'रात', meaning: 'NIGHT' }, { word: 'शाम', meaning: 'OTHER' }],
+  /** Filled in beforeAll: a time is named by its place in the list the request shows. */
+  timeOfDayWords: [] as object[],
 };
+const timesIn = (first: ParseResult, times: Record<string, string>): object[] =>
+  Object.entries(times).map(([word, meaning]) => ({ wordId: headingParts(first).indexOf(word), meaning }));
 
 beforeAll(async () => {
   await resetSchema(OWNER_URL);
   await migrate(OWNER_URL);
   await ensureBucket(TEST_STORAGE);
   hindi = new Uint8Array(await readFile(path.join(PARSER_TESTS, 'synthetic/p-hindi-devanagari/script.txt')));
+  HINDI_ANSWER.timeOfDayWords = timesIn(await parseScreenplay(hindi), { 'दिन': 'DAY', 'रात': 'NIGHT', 'शाम': 'OTHER' });
   owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
   await owner`insert into orgs (id, org_id, name) values (${ORG}, ${ORG}, 'Gamma')`;
   const [user] = await owner<{ id: string }[]>`insert into users (email) values ('hints@gamma.test') returning id`;
@@ -256,7 +260,7 @@ describe('a repaired PDF that writes its headings two ways', () => {
     twoWays = new Uint8Array(await readFile(path.join(PARSER_TESTS, 'garbled/hindi-script-two-ways.pdf')));
     first = await parseScreenplay(twoWays);
     const linesLike = (heading: RegExp): number[] => first.lines.flatMap((l, i) => (heading.test(l.text) ? [i] : []));
-    const words = { ...HINDI_ANSWER, timeOfDayWords: [{ word: 'दिन', meaning: 'DAY' }, { word: 'रात्रि', meaning: 'NIGHT' }] };
+    const words = { ...HINDI_ANSWER, timeOfDayWords: timesIn(first, { 'दिन': 'DAY', 'रात्रि': 'NIGHT' }) };
     const style = { ...HINDI_ANSWER.headingStyles[0], separators: ['-'] };
     one = { ...words, headingStyles: [{ ...style, exampleLineIds: linesLike(/^दृश्य \d/) }] };
     other = { ...words, headingStyles: [{ ...style, keyword: '', numberPosition: 'before_keyword', exampleLineIds: linesLike(/^\d+\. /) }] };
@@ -282,6 +286,7 @@ describe('a repaired PDF that writes its headings two ways', () => {
     expect(split.scenes).toHaveLength(6);
     const sent = headingHintRequest(split, undefined, true)?.user.split('\n') ?? [];
     expect(sent[0]).toBe('LINES FROM THE WHOLE SCRIPT THAT MAY BE HEADINGS');
+    // The times are settled by the first answer, so their list is not sent again.
     expect(sent.slice(1).map((l) => /^\[\d+\] (\d+)\. /.exec(l)?.[1])).toEqual(['5', '6', '7', '10']);
   });
 
@@ -397,6 +402,15 @@ describe('against a service over HTTP', () => {
 });
 
 describe('what is sent', () => {
+  it('numbers the parts of the headings, and asks for a time by number and never by spelling', async () => {
+    const first = await parseScreenplay(hindi);
+    const [, list = ''] = headingHintRequest(first, null)?.user.split('PARTS OF THOSE LINES\n') ?? [];
+    expect(list.split('\n')).toEqual(headingParts(first).map((part, id) => `[${id}] ${part}`));
+    expect(list).toMatch(/^\[\d+\] शाम$/m);
+    const { timeOfDayWords } = HEADING_HINT_SCHEMA['properties'] as { timeOfDayWords: { items: { required: string[] } } };
+    expect(timeOfDayWords.items.required).toEqual(['wordId', 'meaning']);
+  });
+
   it('holds a 300-page script to the budget and still shows its last pages', async () => {
     const page = (i: number): string => `दृश्य ${i} – अंदर – कमरा – ${i > 280 ? 'रात' : 'दिन'}\n\n${`कमरे में ${i} कपड़े रखे हैं और दरवाज़ा खुला है।\n`.repeat(20)}`;
     const long = await parseScreenplay(Array.from({ length: 320 }, (_, i) => `${'पंक्ति\n'.repeat(1 + (i % 4))}\n${page(i + 1)}`).join('\f'));
@@ -415,7 +429,7 @@ describe('what is sent', () => {
     const titled = await parseScreenplay(new Uint8Array(await readFile(path.join(PARSER_TESTS, 'corpus/scripts/pdf-titlepage.pdf'))));
     const titles = titled.lines.flatMap((l, i) => (l.type === 'title_page' ? [i] : []));
     expect(titles.length).toBeGreaterThan(0);
-    const sent = headingHintRequest(titled, null)?.user ?? '';
+    const [sent = ''] = headingHintRequest(titled, null)?.user.split('PARTS OF THOSE LINES') ?? [];
     for (const id of titles) expect(sent).not.toContain(`[${id}] `);
     expect(withoutContacts('VESNA, v.k@example.co.in, (022) 2345 6789')).toBe('VESNA, [email], ([phone]');
     expect(withoutContacts('ESCENA 112. WAR ROOM 1962')).toBe('ESCENA 112. WAR ROOM 1962');

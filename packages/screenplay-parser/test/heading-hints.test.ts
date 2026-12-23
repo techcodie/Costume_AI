@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  headingCandidates, hintsFromProposal, isClearlyBetterSplit, openingLines, parseScreenplay, readHeadingHints,
+  headingCandidates, headingParts, hintsFromProposal, isClearlyBetterSplit, openingLines, parseScreenplay, readHeadingHints,
   type HeadingHints, type ParseResult,
 } from '../src/index.js';
 
@@ -18,6 +18,11 @@ const idsOf = (result: ParseResult, start: string): number[] =>
 
 const style = (over: object): object =>
   ({ keyword: '', numberPosition: 'none', digitSystem: 'ascii', separators: ['-'], exampleLineIds: [], ...over });
+
+type Times = { word: string; meaning: string }[];
+/** The answer names a time by its place in the list it was shown, so a word that is not in the document has none. */
+const byId = (first: ParseResult, times: Times): object[] =>
+  times.map(({ word, meaning }) => ({ wordId: headingParts(first).indexOf(word), meaning }));
 
 /** The whole path: propose, check against the document, parse again, compare. */
 async function split(source: string | Uint8Array, propose: (first: ParseResult) => object): Promise<{
@@ -36,7 +41,7 @@ const hindi = (first: ParseResult): object => ({
     keyword: 'दृश्य', numberPosition: 'after_keyword', separators: ['–'], exampleLineIds: idsOf(first, 'दृश्य').slice(0, 3),
   })],
   intWords: ['अंदर'], extWords: ['बाहर'],
-  timeOfDayWords: [{ word: 'दिन', meaning: 'DAY' }, { word: 'रात', meaning: 'NIGHT' }, { word: 'शाम', meaning: 'OTHER' }],
+  timeOfDayWords: byId(first, [{ word: 'दिन', meaning: 'DAY' }, { word: 'रात', meaning: 'NIGHT' }, { word: 'शाम', meaning: 'OTHER' }]),
 });
 
 const ACTION = 'ALEXEI cruza la sala con un abrigo gris.\nDeja el sombrero sobre la mesa.\n';
@@ -86,7 +91,7 @@ describe('a Spanish script numbered ESCENA', () => {
     language: 'Spanish',
     headingStyles: [style({ keyword: 'ESCENA', numberPosition: 'after_keyword', separators: ['.', '-'], exampleLineIds: idsOf(first, 'ESCENA').slice(0, 3) })],
     intWords: ['INTERIOR'], extWords: ['EXTERIOR'],
-    timeOfDayWords: [{ word: 'NOCHE', meaning: 'NIGHT' }, { word: 'DÍA', meaning: 'DAY' }, { word: 'CONTINUO', meaning: 'CONTINUOUS' }],
+    timeOfDayWords: byId(first, [{ word: 'NOCHE', meaning: 'NIGHT' }, { word: 'DÍA', meaning: 'DAY' }, { word: 'CONTINUO', meaning: 'CONTINUOUS' }]),
   });
   const times = ['NOCHE', 'CONTINUO', 'DÍA', 'NOCHE'];
 
@@ -106,9 +111,45 @@ describe('a Spanish script numbered ESCENA', () => {
     const { second, better } = await split(source, spanish);
     expect(better).toBe(true);
     expect(second?.scenes.map((s) => [s.slug, s.displayNumber])[0]).toEqual(['INTERIOR. SALA DE GUERRA - NOCHE', '1']);
+    expect(second?.scenes.map((s) => s.timeOfDayRaw)).toEqual(times);
     // Neither heading line may join the cast or the action.
     expect(second?.characters).toEqual([]);
     expect(second?.scenes[0]?.body).toBe(ACTION.trim());
+  });
+});
+
+describe('a time of day', () => {
+  const heading = (i: number, time: string): string => `ESCENA ${i + 1}. INTERIOR. SALA ${'ABCDEFGH'[i]}. ${time}\n\n${ACTION}`;
+  // As the script prints them: a misspelling, two words, a qualifier in brackets, and each but the first only once.
+  const printed = ['NOCHE', 'NOCHE', 'NOCHHE', 'AL AMANECER', 'NOCHE (LLUVIA)', 'TARDE', 'NOCHE', 'DÍA'];
+  const source = printed.map((time, i) => heading(i, time)).join('\n');
+  const styles = (first: ParseResult): object =>
+    [style({ keyword: 'ESCENA', numberPosition: 'after_keyword', separators: ['.'], exampleLineIds: idsOf(first, 'ESCENA') })];
+
+  it('is listed as the script prints it, before the places, and once', async () => {
+    const parts = headingParts(await parseScreenplay(source));
+    expect(parts.slice(0, 2)).toEqual(['NOCHE', 'NOCHHE']);
+    expect(parts.slice(0, 5).sort()).toEqual(['AL AMANECER', 'DÍA', 'NOCHE', 'NOCHHE', 'TARDE']);
+    expect(new Set(parts).size).toBe(parts.length);
+  });
+
+  it('is read from its number in that list, so every spelling the script uses is found', async () => {
+    const meanings = { NOCHE: 'NIGHT', NOCHHE: 'NIGHT', 'AL AMANECER': 'DAWN', TARDE: 'EVENING', 'DÍA': 'DAY' };
+    const { second } = await split(source, (first) => ({
+      language: 'Spanish', headingStyles: styles(first), intWords: ['INTERIOR'], extWords: [],
+      timeOfDayWords: byId(first, Object.entries(meanings).map(([word, meaning]) => ({ word, meaning }))),
+    }));
+    expect(second?.scenes.map((s) => s.timeOfDayRaw)).toEqual(printed);
+    expect(second?.scenes.map((s) => s.timeOfDay)).toEqual(['NIGHT', 'NIGHT', 'NIGHT', 'DAWN', 'NIGHT', 'EVENING', 'NIGHT', 'DAY']);
+  });
+
+  it('that an answer spells out, or numbers outside the list, is not taken', async () => {
+    const { hints } = await split(source, (first) => ({
+      language: 'Spanish', headingStyles: styles(first), intWords: ['INTERIOR'], extWords: [],
+      timeOfDayWords: [{ word: 'NOCHE', meaning: 'NIGHT' }, ...[-1, 0.5, 9999, '0', null].map((wordId) => ({ wordId, meaning: 'NIGHT' }))],
+    }));
+    expect(hints?.headingStyles).toHaveLength(1);
+    expect(hints?.timeOfDayWords).toEqual([]);
   });
 });
 
@@ -127,7 +168,7 @@ describe('a 300-page script whose heading style changes late', () => {
         style({ keyword: 'ESCENA', numberPosition: 'after_keyword', separators: ['.'], exampleLineIds: idsOf(first, 'ESCENA').slice(0, 2) }),
         style({ keyword: 'SECUENCIA', numberPosition: 'before_keyword', exampleLineIds: cite('SECUENCIA') }),
       ].slice(0, styles),
-      intWords: ['INTERIOR'], extWords: ['EXTERIOR'], timeOfDayWords: [{ word: 'NOCHE', meaning: 'NIGHT' }, { word: 'DÍA', meaning: 'DAY' }],
+      intWords: ['INTERIOR'], extWords: ['EXTERIOR'], timeOfDayWords: byId(first, [{ word: 'NOCHE', meaning: 'NIGHT' }, { word: 'DÍA', meaning: 'DAY' }]),
     };
   };
 

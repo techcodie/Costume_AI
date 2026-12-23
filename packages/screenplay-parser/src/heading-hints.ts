@@ -20,7 +20,7 @@ import { collapseWhitespace, normalizeDashes } from './text-utils.js';
 
 const NUMBER_POSITIONS = ['before_keyword', 'after_keyword', 'none'] as const;
 const DIGIT_SYSTEMS = ['ascii', 'devanagari', 'bengali', 'other'] as const;
-const TIME_MEANINGS = ['DAY', 'NIGHT', 'DAWN', 'DUSK', 'CONTINUOUS', 'OTHER'] as const;
+const TIME_MEANINGS = ['DAY', 'MORNING', 'AFTERNOON', 'EVENING', 'NIGHT', 'DAWN', 'DUSK', 'CONTINUOUS', 'OTHER'] as const;
 
 export type HintNumberPosition = (typeof NUMBER_POSITIONS)[number];
 export type HintDigitSystem = (typeof DIGIT_SYSTEMS)[number];
@@ -183,6 +183,9 @@ const EXT_WORDS = ['EXT', 'EXTERIOR'];
 
 const RESOLUTION: Record<HintTimeMeaning, TimeResolution | null> = {
   DAY: { kind: 'absolute', value: 'DAY' },
+  MORNING: { kind: 'absolute', value: 'MORNING' },
+  AFTERNOON: { kind: 'absolute', value: 'AFTERNOON' },
+  EVENING: { kind: 'absolute', value: 'EVENING' },
   NIGHT: { kind: 'absolute', value: 'NIGHT' },
   DAWN: { kind: 'absolute', value: 'DAWN' },
   DUSK: { kind: 'absolute', value: 'DUSK' },
@@ -476,6 +479,57 @@ export function headingCandidates(result: ParseResult, max = 150): HintLine[] {
   return [...kept, ...spread(once.sort(byPlace), max - kept.length)].sort(byPlace);
 }
 
+/** What divides a heading before anybody has said what this script uses. */
+const ANY_SEPARATOR = ['.', ',', ':', '|', '/', '\u0964'];
+const MAX_PARTS = 80;
+/** `12. PLACE` or `SCENE 12`. */
+const NUMBERED_LINE = /^(?:[^\s\p{Nd}]+\s+)?(\p{Nd}{1,4})(?!\p{Nd})/u;
+
+/**
+ * The parts of lines that may be headings, exactly as the script prints them,
+ * those most likely to be a time of day first. A proposal names one by its
+ * place in this list and never writes it: a word it had respelled would match
+ * no heading.
+ *
+ * // A heading ends in its time of day, and says it with the same few words
+ * // over and over; its places are many. A time used once still shares its line
+ * // with words that every heading uses (INT, EXT).
+ */
+export function headingParts(result: ParseResult): string[] {
+  const { lines } = result;
+  const parts = new Map<string, { text: string; heading: number; last: number; seen: number }>();
+  const divided = lines.flatMap((line, index) => {
+    if (!isBody(line)) return [];
+    const ctx: RuleContext = { line, index, lines, margins: result.profile.margins, textCounts: new Map() };
+    const text = collapseWhitespace(line.text.normalize('NFC'));
+    if (text.length > MAX_HEADING_LENGTH || !outsideBodyTextBlock(ctx)) return [];
+    const segments = segmentsOf(text, ANY_SEPARATOR);
+    const numbered = NUMBERED_LINE.test(text);
+    // No separator typed: the time is the last word.
+    if (segments.length < 2 && !numbered) return [];
+    const from = segments.length < 2 ? text.split(' ').slice(2).slice(-1) : segments;
+    const keys = from.flatMap((segment, i) => {
+      const word = cleanWord(segment.replace(/\([^)]*\)/g, ' ').replace(/[^\p{L}\p{M}\p{N}]+$/u, ''));
+      if (word === null || word.split(' ').length > 4) return [];
+      const key = bare(segment);
+      const part = parts.get(key) ?? { text: word, heading: 0, last: 0, seen: 0 };
+      parts.set(key, { ...part, last: part.last + (i === from.length - 1 ? 1 : 0), seen: part.seen + 1 });
+      return [key];
+    });
+    return [{ keys, numbered }];
+  });
+  for (const { keys, numbered } of divided) {
+    const common = keys.filter((key) => (parts.get(key)?.seen ?? 0) >= MIN_MAIN_STYLE_MATCHES);
+    for (const key of keys) {
+      const part = parts.get(key);
+      if (part !== undefined) part.heading = Math.max(part.heading, (numbered ? 2 : 0) + (common.some((other) => other !== key) ? 1 : 0));
+    }
+  }
+  return [...parts.values()]
+    .sort((a, b) => b.heading - a.heading || b.last - a.last || b.seen - a.seen)
+    .slice(0, MAX_PARTS).map((p) => p.text);
+}
+
 /**
  * Heading-shaped lines that carry a number the hinted split skipped, where it
  * skipped it: evidence that the script writes headings one more way. Empty when
@@ -488,8 +542,7 @@ export function missedHeadings(result: ParseResult, max = 150): HintLine[] {
   const numbered = result.scenes.flatMap((s) => (s.displayNumber === null ? [] : [{ at: s.lineStart, n: numberValue(s.displayNumber) }]));
   if (numbered.length === 0) return [];
   const missed = couldBeHeadings(result).filter(({ id, text }) => {
-    // `12. PLACE` or `SCENE 12`.
-    const printed = /^(?:[^\s\p{Nd}]+\s+)?(\p{Nd}{1,4})(?!\p{Nd})/u.exec(text)?.[1];
+    const printed = NUMBERED_LINE.exec(text)?.[1];
     if (printed === undefined || numbered.some(({ at }) => at === id)) return false;
     const n = numberValue(printed);
     const before = numbered.filter(({ at }) => at < id).at(-1)?.n ?? 0;
@@ -499,17 +552,13 @@ export function missedHeadings(result: ParseResult, max = 150): HintLine[] {
   return missed.length < MIN_MAIN_STYLE_MATCHES ? [] : spread(missed, max);
 }
 
-/** Two checked hints about one script as one. Where they disagree about a word, the first is kept. */
+/** Two checked hints about one script as one. The times of day are the first's. */
 export function mergeHeadingHints(first: HeadingHints, second: HeadingHints): HeadingHints {
   return {
     ...first,
     headingStyles: [...first.headingStyles, ...second.headingStyles].slice(0, MAX_STYLES),
     intWords: [...new Set([...first.intWords, ...second.intWords])].slice(0, MAX_WORDS),
     extWords: [...new Set([...first.extWords, ...second.extWords])].slice(0, MAX_WORDS),
-    timeOfDayWords: [
-      ...first.timeOfDayWords,
-      ...second.timeOfDayWords.filter((w) => first.timeOfDayWords.every((known) => fold(known.word) !== fold(w.word))),
-    ].slice(0, MAX_WORDS),
   };
 }
 
@@ -518,10 +567,23 @@ export function mergeHeadingHints(first: HeadingHints, second: HeadingHints): He
 /**
  * A proposal checked against the document it is about. A style survives when a
  * line it CITES really is written that way, and when the document repeats it.
+ * A time of day is a place in `headingParts` and a meaning: its spelling is
+ * read from the document, and one the proposal wrote itself is ignored. With
+ * `knownTimes` the times are already settled, and the proposal's are not read.
  */
-export function hintsFromProposal(proposal: unknown, result: ParseResult): HeadingHints | null {
+export function hintsFromProposal(
+  proposal: unknown, result: ParseResult, knownTimes?: HeadingHints['timeOfDayWords'],
+): HeadingHints | null {
   if (!isRecord(proposal)) return null;
-  const words = readHeadingHints(proposal);
+  const parts = headingParts(result);
+  const words = readHeadingHints({
+    ...proposal,
+    timeOfDayWords: knownTimes ?? listOf(proposal['timeOfDayWords'], MAX_PARTS).flatMap((entry) => {
+      const id = isRecord(entry) ? entry['wordId'] : null;
+      const word = typeof id === 'number' ? parts[id] : undefined;
+      return isRecord(entry) && word !== undefined ? [{ word, meaning: entry['meaning'] }] : [];
+    }),
+  });
   if (words === null) return null;
   const margins = result.profile.margins;
   // `5. INT. PLACE`: a word that says interior or exterior is not the heading's keyword, and taken

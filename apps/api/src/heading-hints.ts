@@ -19,7 +19,7 @@ import {
   readCompatConfig, REQUEST_FRAME_TOKENS, requestTokenBudget, structuredProviderFor,
 } from '@costume/llm';
 import {
-  headingCandidates, hintsFromProposal, isClearlyBetterSplit, mergeHeadingHints, missedHeadings, openingLines,
+  headingCandidates, headingParts, hintsFromProposal, isClearlyBetterSplit, mergeHeadingHints, missedHeadings, openingLines,
   type HeadingHints, type HintLine, type ParseResult,
 } from '@costume/screenplay-parser';
 
@@ -93,8 +93,8 @@ export const HEADING_HINT_SCHEMA = closed({
   timeOfDayWords: {
     type: 'array',
     items: closed({
-      word: { type: 'string' },
-      meaning: { type: 'string', enum: ['DAY', 'NIGHT', 'DAWN', 'DUSK', 'CONTINUOUS', 'OTHER'] },
+      wordId: { type: 'integer' },
+      meaning: { type: 'string', enum: ['DAY', 'MORNING', 'AFTERNOON', 'EVENING', 'NIGHT', 'DAWN', 'DUSK', 'CONTINUOUS', 'OTHER'] },
     }),
   },
 });
@@ -110,7 +110,8 @@ Rules:
 - digitSystem: the digits the number is printed in.
 - separators: the punctuation between the parts of a heading, copied exactly.
 - exampleLineIds: the numbers of 2 to 5 lines written in that style.
-- intWords, extWords: the script's own words for interior and exterior. timeOfDayWords: its own words for the time of day in headings, each with its meaning. Use OTHER when none of the meanings is right, as for morning or evening.
+- intWords, extWords: the script's own words for interior and exterior.
+- timeOfDayWords: go through every line of PARTS OF THOSE LINES. For each part that is a time of day, give its number as wordId and its meaning. Never write the part itself. Include times that occur once, misspelled ones, and ones with more than one word. A misspelled or longer form has the meaning of the time it names. Use OTHER only when none of the meanings is right, as for LATER. Leave out every part that is not a time. With no such list, return an empty list.
 - Copy words from the lines. Do not translate them, and do not list scenes.`;
 
 const EMAIL = /[^\s@<>(),;]{1,64}@[^\s@<>(),;]{1,190}/gu;
@@ -125,7 +126,8 @@ const print = (line: HintLine): string => `[${line.id}] ${withoutContacts(line.t
 
 /**
  * The request, held to its token budget. Null when the budget has no room for a useful one. `missedOnly` is for a
- * second request: the lines a first answer left out, and not the opening, which is written the way it did describe.
+ * second request: the lines a first answer left out, and neither the opening, which is written the way it did describe,
+ * nor the parts, whose times it has already named.
  */
 export function headingHintRequest(
   result: ParseResult, budget: number | null = requestTokenBudget(), missedOnly = false,
@@ -143,13 +145,21 @@ export function headingHintRequest(
   }
   let used = estimateRequestTokens(candidates.join('\n'));
   if (used > room) return null;
+  const parts: string[] = [];
+  for (const [id, part] of (missedOnly ? [] : headingParts(result)).entries()) {
+    const line = print({ id, text: part });
+    const cost = estimateRequestTokens(`${line}\n`);
+    if (used + cost > room) break;
+    used += cost;
+    parts.push(line);
+  }
   const opening: string[] = [];
   for (const line of missedOnly ? [] : openingLines(result).map(print)) {
     used += estimateRequestTokens(`${line}\n`);
     if (used > room) break;
     opening.push(line);
   }
-  const user = `${missedOnly ? '' : `OPENING OF THE SCRIPT\n${opening.join('\n')}\n\n`}LINES FROM THE WHOLE SCRIPT THAT MAY BE HEADINGS\n${candidates.join('\n')}`;
+  const user = `${missedOnly ? '' : `OPENING OF THE SCRIPT\n${opening.join('\n')}\n\n`}LINES FROM THE WHOLE SCRIPT THAT MAY BE HEADINGS\n${candidates.join('\n')}${missedOnly ? '' : `\n\nPARTS OF THOSE LINES\n${parts.join('\n')}`}`;
   return { user, tokens: estimateRequestTokens(SYSTEM, JSON.stringify(HEADING_HINT_SCHEMA), user) + REQUEST_FRAME_TOKENS };
 }
 
@@ -239,7 +249,7 @@ export async function tryHeadingHints(input: {
   const left = deadline - Date.now();
   if (left > timeoutMs / 5 && result.warnings.some((w) => w.code === 'garbled_text_repaired') && missedHeadings(result).length > 0) {
     const again = await ask(result, recordUsage, left, env, true);
-    const more = 'answer' in again ? hintsFromProposal(again.answer, result) : null;
+    const more = 'answer' in again ? hintsFromProposal(again.answer, result, hints.timeOfDayWords) : null;
     // A second split that cannot be made leaves the first.
     const both = more === null ? null : await splitWith(mergeHeadingHints(hints, more)).catch(() => null);
     if (both !== null && isClearlyBetterSplit(result, both.result)) split = both;
