@@ -132,6 +132,8 @@ export function shownOf(reply: AssistantReply & AssistantWritten): AssistantShow
     ...(reply.writtenBy === undefined ? {} : { writtenBy: reply.writtenBy }),
     ...(reply.writtenBy === 'ai' && reply.paragraphs !== undefined
       ? { paragraphs: reply.paragraphs.map((p) => ({ text: p.text, sources: [...p.sources] })) } : {}),
+    // 0247: a reply resting on members-only or staff-only material stays unshareable when the chat is opened again.
+    ...(reply.restricted === true ? { restricted: true as const } : {}),
   };
 }
 

@@ -87,6 +87,8 @@ export interface AssistantShown {
    */
   writtenBy?: 'ai' | 'extract';
   paragraphs?: { text: string; sources: number[] }[];
+  /** 0247: the reply rests on members-only or staff-only material, so it is not offered for sharing. */
+  restricted?: true;
 }
 
 export interface AssistantChatLine { position: number; role: 'visitor' | 'bot'; text: string; sources: AssistantShown | null; createdAt: string }

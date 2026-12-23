@@ -38,6 +38,8 @@ import { originAllowed, originOfUrl, PUBLIC_ID, requestOrigin } from '../assista
 import { LoginThrottle, type ThrottleConfig } from '../auth/throttle.js';
 import type { Storage } from '../storage.js';
 import { call, callJson, idOf, NO_WEBSITE, obj, websiteOf } from './assistant.js';
+import { optionOn } from './assistant-rules.js';
+import { FILES_OFF } from '../assistant/rules.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FILES_PER_MINUTE = 60;
@@ -238,6 +240,8 @@ export function registerAssistantChats(app: FastifyInstance, orgRoute: OrgRouteW
   app.post('/v1/chats/:site/files', async (request, reply) => {
     const w = await who(request, reply);
     if (!w.ok) return w.refused;
+    // 0247: the website's "Visitors' files" switch (tab 09).
+    if (!(await optionOn(sql, w.at.websiteId, 'visitorFiles'))) return reply.code(403).send({ error: FILES_OFF });
     const gate = fileGate.check(null, Date.now());
     if (!gate.ok) return reply.code(429).header('retry-after', String(gate.retryAfterSeconds)).send({ error: BUSY(gate.retryAfterSeconds) });
     const b = obj(request.body);
