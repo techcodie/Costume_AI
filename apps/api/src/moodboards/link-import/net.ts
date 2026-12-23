@@ -60,7 +60,8 @@ export const defaultNetDeps = (testOrigin: URL | null): NetDeps => ({
 });
 
 export type FetchResult =
-  | { kind: 'response'; status: number; location: string | null; body: Buffer; truncated: boolean }
+  /** `contentType` (0248): the response's Content-Type header, when it sent one; a pasted link is read only when it is a page. */
+  | { kind: 'response'; status: number; location: string | null; body: Buffer; truncated: boolean; contentType?: string }
   | { kind: 'disallowed' }
   | { kind: 'blocked_address' }
   | { kind: 'too_large' }
@@ -131,6 +132,7 @@ export async function guardedGet(target: URL, policy: FetchPolicy, deps: NetDeps
     req.on('response', (res) => {
       const status = res.statusCode ?? 0;
       const location = typeof res.headers.location === 'string' ? res.headers.location : null;
+      const type = typeof res.headers['content-type'] === 'string' ? { contentType: res.headers['content-type'] } : {};
       if (status >= 300 && status < 400) {
         res.destroy();
         done({ kind: 'response', status, location, body: Buffer.alloc(0), truncated: false });
@@ -147,7 +149,7 @@ export async function guardedGet(target: URL, policy: FetchPolicy, deps: NetDeps
             done({ kind: 'too_large' });
           } else {
             chunks.push(chunk.subarray(0, room));
-            done({ kind: 'response', status, location, body: Buffer.concat(chunks), truncated: true });
+            done({ kind: 'response', status, location, body: Buffer.concat(chunks), truncated: true, ...type });
           }
           res.destroy();
           req.destroy();
@@ -156,7 +158,7 @@ export async function guardedGet(target: URL, policy: FetchPolicy, deps: NetDeps
         size += chunk.length;
         chunks.push(chunk);
       });
-      stream.on('end', () => done({ kind: 'response', status, location, body: Buffer.concat(chunks), truncated: false }));
+      stream.on('end', () => done({ kind: 'response', status, location, body: Buffer.concat(chunks), truncated: false, ...type }));
       stream.on('error', () => done({ kind: 'network_error' }));
       res.on('error', () => done({ kind: 'network_error' }));
     });
