@@ -47,6 +47,7 @@ import { atWebsite, PATH } from './model';
 import { PagesTab } from './PagesTab';
 import type { Method, TabProps } from './parts';
 import { SettingsTab } from './SettingsTab';
+import { ShareDemoTab } from './ShareDemoTab';
 import { WebsitesTab } from './WebsitesTab';
 
 const TABS = [
@@ -61,6 +62,8 @@ const TABS = [
   { k: 'letter', l: 'Answers and letterhead' },
   // The client's assistant v2, tab 08 (22 December): her own settings, one row per website (0243).
   { k: 'human', l: 'Human assistant' },
+  // The client's assistant v2, tabs 13 and 15: sharing an answer, the demo page and its tutorials (0248).
+  { k: 'share', l: 'Share and demo' },
 ] as const;
 type Tab = (typeof TABS)[number]['k'];
 const isTab = (k: string | undefined): k is Tab => TABS.some((t) => t.k === k);
@@ -169,6 +172,7 @@ export function Assistant({ initialTab }: { initialTab?: string }): React.ReactE
         <section className={cx('as-view')} hidden={tab !== 'sites'} data-testid="cms-as-view-sites"><WebsitesTab {...props} pick={pick} /></section>
         <section className={cx('as-view')} hidden={tab !== 'letter'} data-testid="cms-as-view-letter"><LetterheadTab website={s.website.id} /></section>
         <section className={cx('as-view')} hidden={tab !== 'human'} data-testid="cms-as-view-human"><HumanAssistantTab website={s.website.id} /></section>
+        <section className={cx('as-view')} hidden={tab !== 'share'} data-testid="cms-as-view-share"><ShareDemoTab website={s.website.id} /></section>
       </div>
     </div>
   );
