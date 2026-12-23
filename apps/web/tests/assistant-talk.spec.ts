@@ -13,7 +13,8 @@
  *     said over it is asked, without the "wait" in front of it;
  *   - three silences in a row pause Talk, and Listen again carries on;
  *   - a question typed while Talk is on, or sent from the command palette, is answered aloud too;
- *   - a browser that cannot listen says so, and Talk does not start.
+ *   - a browser that cannot listen, for somebody not signed in, opens her panel for typing: she says to type instead,
+ *     and a typed question is answered aloud (0246).
  * The microphone is only ever open once at a time: every test ends asserting no recogniser started over another.
  *
  * The note's words are ones nothing else holds (uniqueWord), so nothing already in the library can answer instead.
@@ -22,7 +23,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { HELPER_ASK_EVENT } from '../lib/actions';
-import { fillName, HUMAN_DEFAULTS } from '../lib/human-assistant';
+import { fillName, HER, HUMAN_DEFAULTS } from '../lib/human-assistant';
 import { TALK_NOTE } from '../lib/speech';
 import { addNote, assistantAdmin, restore, setSettings, uniqueWord, type AssistantAdmin } from './assistant-corner-helpers';
 import { fakeSpeech, hear, NEERJA, record, type TalkWindow } from './speech-fakes';
@@ -227,7 +228,11 @@ test('a question sent from the command palette while Talk is on is answered alou
   await oneMicrophone(page);
 });
 
-test('a browser that cannot listen is told so, and her panel does not open', async ({ page }) => {
+/*
+ * 0246: where the browser cannot listen and nobody is signed in to send a recording (Firefox, a visitor), her panel
+ * still opens: she greets, says plainly to type instead, and a typed question is answered aloud. Nothing listens.
+ */
+test('a browser that cannot listen opens her panel for typing: she says to type instead, and answers aloud', async ({ page }) => {
   await fakeSpeech(page, false);
   await page.goto(PATH);
   await expect(page.getByTestId('ai-helper-root')).toHaveAttribute('data-mode', 'assistant');
@@ -238,9 +243,22 @@ test('a browser that cannot listen is told so, and her panel does not open', asy
   await expect(corner.getByTestId('assistant-talk-unsupported')).toHaveAttribute('role', 'status');
   await expect(corner.getByTestId('assistant-talk-unsupported')).toHaveText('');
   await talk.click();
-  await expect(corner.getByTestId('assistant-talk-unsupported')).toHaveText('Talk needs a browser that can listen, such as Chrome, Edge or Safari.');
-  await expect(talk).toHaveAttribute('aria-pressed', 'false');
-  await expect(corner.getByTestId('assistant-talk-bar')).toHaveCount(0);
-  // Typing still works as before.
-  await expect(corner.getByTestId('assistant-log')).toHaveAttribute('aria-live', 'polite');
+  const panel = corner.getByTestId('assistant-talk-bar');
+  await expect(panel).toBeVisible();
+  await expect(corner.getByTestId('assistant-talk-unsupported')).toHaveText('');
+  await expect(panel.getByTestId('assistant-human-says')).toContainText(HER.typeInstead);
+  await expect(panel.getByTestId('assistant-human-speak')).toHaveCount(0);
+  // Her greeting is said a sentence at a time; the stand-in voice finishes one only when told to.
+  await expect.poll(async () => {
+    await page.evaluate(() => (window as unknown as TalkWindow).__talk.finish());
+    return (await record(page)).spoken.map((s) => s.text).join(' ');
+  }).toContain('so please type what you would like to say');
+  await panel.getByTestId('assistant-human-input').fill(QUESTION);
+  await panel.getByTestId('assistant-human-send').click();
+  await expect(corner.getByTestId('assistant-reply')).toHaveCount(1);
+  await expect.poll(async () => {
+    await page.evaluate(() => (window as unknown as TalkWindow).__talk.finish());
+    return (await record(page)).spoken.map((s) => s.text).join(' ');
+  }).toContain(NOTE_SENTENCE);
+  expect((await record(page)).starts, 'a recogniser was started in a browser that has none').toBe(0);
 });
