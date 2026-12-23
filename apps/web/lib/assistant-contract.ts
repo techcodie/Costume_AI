@@ -477,3 +477,92 @@ export interface AssistantSiteAsk {
 }
 /** The in-app chat's reply, with the website's version and, when one was sent, the caller's session. */
 export type AssistantSiteReply = AssistantReply & AssistantReplyMedia & { version: number; session?: string };
+
+/* ── BUILD R · WHO SEES WHAT, MENU LINKS, ANSWER OPTIONS AND THE RULES (0247; the client's assistant v2, tabs 01, 09,
+ *    10 and 11, 22 December 2026) ────────────────────────────────────────────────────────────────────────────────────
+ *
+ * WHO SEES WHAT. A library item is for everyone (the default), for signed-in members, or for staff only. The items a
+ * person may not see are removed BEFORE the search, so they never shape an answer, a source or a suggestion. Who is
+ * who comes from the server, never from the browser: in this app's own corner, signed out is a visitor, signed in a
+ * member, and staff whoever the admin console lets in (a platform administrator who is not disabled). Another
+ * website's visitors (the embed and the public API) are all visitors: the site API carries no identity a website's
+ * server signs for a person — its key names the website, and `session` is the caller's own label — so nothing there
+ * can vouch for a member. A reply that rests on a members-only or staff-only item says `restricted: true`, and the
+ * corner offers no way to share it.
+ *
+ * MENU LINKS. Two menus of a website joined, with a name and the reason they belong together: a lane that reads one
+ * reads the other, and a menu offered under "You could also visit" brings the menu linked to it (still three at most).
+ *
+ * ANSWER OPTIONS. What a website's assistant uses, each on or off, live. `voiceNotes` and `pastedLinks` are kept for
+ * the voice notes and the pasted links built beside this; they are stored and shown, on to start.
+ *
+ * THE RULES. "The rules, as visitors read them" (one step a line), and under them a list the server builds from the
+ * website's real settings, so it is never out of date.
+ *
+ *   for anyone
+ *     GET  /v1/assistant/rules?path=                      → AssistantRulesPage (this app's corner, for the person asking)
+ *     GET  /v1/sites/:siteId/rules                        → AssistantRulesPage (a website's corner, for a visitor)
+ *
+ *   for a platform admin (every route takes ?website=, as above)
+ *     GET    /v1/admin/cms/assistant                      → AssistantAdminState, now with `rules` and each item's `visibility`
+ *     POST   /v1/admin/cms/assistant/try                  AssistantTryAsk → AssistantTryReply (its trace says who was asking,
+ *                                                           how many items were left out for them, and the menus links added)
+ *     POST   /v1/admin/cms/assistant/items, …/items/file  also take `visibility`
+ *     PATCH  /v1/admin/cms/assistant/items/:id/visibility { visibility } → AssistantItem
+ *     PUT    /v1/admin/cms/assistant/options              { options: AssistantOptions } → AssistantRulesAdmin
+ *     PUT    /v1/admin/cms/assistant/rules                { text } → AssistantRulesAdmin
+ *     GET    /v1/admin/cms/assistant/rules/preview        → AssistantRulesPage (as a visitor of that website reads it)
+ *     POST   /v1/admin/cms/assistant/links                AssistantMenuLinkInput → AssistantMenuLink (201)
+ *     PUT    /v1/admin/cms/assistant/links/:id            AssistantMenuLinkInput → AssistantMenuLink
+ *     DELETE /v1/admin/cms/assistant/links/:id            → { removed: true }
+ *     POST   /v1/admin/cms/assistant/links/test           { question } → AssistantLinkTest
+ */
+
+export type AssistantVisibility = 'everyone' | 'members' | 'staff';
+export const ASSISTANT_VISIBILITIES: readonly AssistantVisibility[] = ['everyone', 'members', 'staff'];
+export type AssistantAudience = 'visitor' | 'member' | 'staff';
+export const ASSISTANT_AUDIENCES: readonly AssistantAudience[] = ['visitor', 'member', 'staff'];
+
+export const ASSISTANT_OPTION_KEYS = ['pageFirst', 'menuSuggestions', 'menuLinks', 'followUps', 'visitorFiles', 'voiceNotes', 'pastedLinks'] as const;
+export type AssistantOptionKey = (typeof ASSISTANT_OPTION_KEYS)[number];
+export type AssistantOptions = Record<AssistantOptionKey, boolean>;
+
+export interface AssistantMenuLink { id: string; a: string; b: string; name: string; reason: string; position: number }
+export interface AssistantMenuLinkInput { a: string; b: string; name: string; reason: string }
+
+/** Tabs 09, 10 and 11 as the admin reads them. `aiAnswers` is 0245's switch, shown here and changed in its own tab. */
+export interface AssistantRulesAdmin {
+  websiteId: string;
+  options: AssistantOptions;
+  text: string;
+  /** The client's own wording, to put back. */
+  defaultText: string;
+  aiAnswers: boolean;
+  links: AssistantMenuLink[];
+}
+
+/** What "How this chat works" shows: the admin's steps, one a line, then what the chat really does, built by code. */
+export interface AssistantRulesPage { steps: string[]; facts: { key: string; text: string }[] }
+
+/** Tab 11's "Test a question": the menus the question's words match, and the menus their links add. */
+export interface AssistantLinkTest { answering: { id: string; path: string }[]; added: { id: string; path: string; link: string }[] }
+
+/** Tab 01's question, asked as a visitor, a member or staff would be answered (a visitor when none is said). */
+export interface AssistantTryAsk extends AssistantAsk { customerIs?: AssistantAudience }
+
+/* What this build adds to types declared above (TypeScript merges an interface declared twice in one module). */
+export interface AssistantItem { visibility?: AssistantVisibility }
+export interface AssistantNoteInput { visibility?: AssistantVisibility }
+export interface AssistantFileInput { visibility?: AssistantVisibility }
+export interface AssistantAdminState { rules?: AssistantRulesAdmin }
+/** False when the website takes no files in its chat ("Visitors' files" off); absent before 0247, read as true. */
+export interface AssistantConfig { visitorFiles?: boolean }
+/** Set when the reply rests on a members-only or staff-only item: it cannot be shared. */
+export interface AssistantReply { restricted?: true }
+export interface AssistantTrace {
+  customerIs?: AssistantAudience;
+  /** Library items left out before the search for that person. */
+  hidden?: number;
+  /** Menus a link added: to what the lane reads, or to "You could also visit". */
+  linked?: string[];
+}
