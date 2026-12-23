@@ -88,7 +88,7 @@ async function ask(corner: Locator, question: string): Promise<void> {
   await expect(input).toHaveValue('');
 }
 
-test('the buttons under an answer follow the share settings the admin saved', async ({ browser }) => {
+test('the buttons under an answer follow the share settings the admin saved', async ({ browser }, testInfo) => {
   test.setTimeout(150_000);
   const team = `team-${WORD}@example.test`;
   const page = await who().ctx.newPage();
@@ -110,6 +110,7 @@ test('the buttons under an answer follow the share settings the admin saved', as
   await expect(tab.getByTestId('cms-as-unsaved')).toHaveCount(0);
   // Saved as + and digits, the way wa.me wants it, and read back into the form so.
   await expect(tab.locator('[data-share="teamWhatsapp"]')).toHaveValue('+919876543210');
+  await page.screenshot({ path: testInfo.outputPath('admin-share-tab.png'), fullPage: true });
   const saved = await shareTab(who().request);
   expect(saved.share).toEqual({ teamEmail: team, teamWhatsapp: '+919876543210', buttons: ['team', 'whatsapp', 'email'], layout: 'Asked: {title}\n{text}\nPage: {link}' });
   await page.close();
@@ -144,13 +145,15 @@ test('the buttons under an answer follow the share settings the admin saved', as
     const send = tools.getByTestId('assistant-send-team');
     await expect(send).toHaveAttribute('data-way', 'mail');
     expect((await send.getAttribute('href') ?? '').startsWith(`mailto:${team}?`)).toBe(true);
+    await visitor.screenshot({ path: testInfo.outputPath('visitor-answer-tools.png') });
   } finally {
     await ctx.close();
   }
 });
 
-test('a link pasted in the chat is read by the server and cited, and one that needs a sign-in says so', async ({ browser }) => {
-  const ctx = await browser.newContext();
+test('a link pasted in the chat is read by the server and cited, and one that needs a sign-in says so', async ({ browser }, testInfo) => {
+  // At phone width: the corner, the citation and the sign-in line as a visitor on a phone sees them.
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   try {
     const page = await ctx.newPage();
     const corner = await openCorner(page);
@@ -173,6 +176,7 @@ test('a link pasted in the chat is read by the server and cited, and one that ne
     await expect(refused).toContainText('Paste another link, or ask your question in words.');
     await expect(refused.getByTestId('assistant-link-read')).toHaveAttribute('data-read', 'failed');
     await expect(refused.getByTestId('assistant-link-read')).toHaveText('That page could not be read: it needs a sign-in.');
+    await page.screenshot({ path: testInfo.outputPath('visitor-390-pasted-link.png') });
   } finally {
     await ctx.close();
   }
@@ -191,7 +195,7 @@ async function hostSite(label: string): Promise<{ server: Server; origin: string
   return { server, origin: `http://127.0.0.1:${port}`, setLine: (l) => { line = l; } };
 }
 
-test('on another website, the chat\'s prompt opens its demo page, the visitor books a time, and the admin sees it in Leads', async ({ browser }) => {
+test('on another website, the chat\'s prompt opens its demo page, the visitor books a time, and the admin sees it in Leads', async ({ browser }, testInfo) => {
   test.setTimeout(240_000);
   const word = uniqueWord();
   const name = `Demo shop ${word.slice(2, 8)}`;
@@ -266,6 +270,7 @@ test('on another website, the chat\'s prompt opens its demo page, the visitor bo
       await tabPage.getByTestId('demo-note').pressSequentially('We have four shops.');
       await tabPage.getByTestId('demo-send').click();
       await expect(tabPage.getByTestId('demo-booked')).toContainText(`Thank you, ${visitorName}.`);
+      await tabPage.screenshot({ path: testInfo.outputPath('embed-demo-booked.png'), fullPage: true });
     } finally {
       await ctx.close();
     }
@@ -288,6 +293,7 @@ test('on another website, the chat\'s prompt opens its demo page, the visitor bo
     await expect(drawer).toContainText('Demo page');
     await expect(drawer).toContainText(`Demo page of ${name} · Wednesday 4 pm · “We have four shops.”`);
     await expect(drawer).toContainText('+44 7700 900456');
+    await page.screenshot({ path: testInfo.outputPath('admin-lead-drawer.png') });
     await page.close();
   } finally {
     const problems: string[] = [];
