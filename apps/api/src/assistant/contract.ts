@@ -186,8 +186,8 @@ export interface AssistantReply {
    * Numbered from 1. `itemId` is null for the customer's own attached file. `page`, a PDF's: the page the passages
    * citing this source are on, so one PDF quoted from two pages is two sources. Absent when the source names no pages.
    */
-  /** 0244: `from` 'page' marks the visible text of the page the question was asked on (itemId null, not the customer's file). 0245: `href` is where a source's item opens. */
-  sources: { n: number; title: string; itemId: string | null; page?: number; href?: string; from?: 'page' }[];
+  /** 0244: `from` 'page' marks the visible text of the page the question was asked on (itemId null, not the customer's file). 0245: `href` is where a source's item opens. 0248: `from` 'link' is a page whose link was pasted in the chat, `href` its address. */
+  sources: { n: number; title: string; itemId: string | null; page?: number; href?: string; from?: 'page' | 'link' }[];
   /** Up to three menus under "You could also visit". */
   visit: { path: string; href: string }[];
   /** The attached file, when there was one: whether it could be read, and why not. */
@@ -477,3 +477,95 @@ export interface AssistantSiteAsk {
 }
 /** The in-app chat's reply, with the website's version and, when one was sent, the caller's session. */
 export type AssistantSiteReply = AssistantReply & AssistantReplyMedia & { version: number; session?: string };
+
+/* ── S · SHARE, THE DEMO PAGE AND PASTED LINKS (0248; the client's assistant v2, tabs 13 and 15, and tab 09's
+ * "Web-page RAG") ──────────────────────────────────────────────────────────────────────────────────────────────────────
+ *
+ * Under an answer, the buttons the website's admin chose, writing the answer in the website's layout: Send to our team,
+ * WhatsApp (to the team's number, or to whomever the person picks), Email (the person's own mail app, addressed to the
+ * team when it has an email) and Copy. "Book a demo" opens the website's demo page: a heading, an introduction, time
+ * slots and a short form whose request lands in Leads as a "Demo request", then the website's video tutorials. A link
+ * pasted in the chat is read once by the server (that one page, never the pages it links to) and answered from like
+ * a chat file, cited as "Page: <its title>" with the link; one that cannot be read says why.
+ *
+ *   for anyone
+ *     GET  /v1/assistant/config                          AssistantConfig now carries `share` (AssistantShare)
+ *     GET  /v1/sites/:siteId/settings                    likewise, the website's own
+ *     GET  /v1/assistant/demo                            → AssistantDemoPage (Costume AI's own)
+ *     POST /v1/assistant/demo     AssistantDemoRequest   → AssistantDemoBooked (201)
+ *     GET  /v1/sites/:siteId/demo                        → AssistantDemoPage (the page at /embed/<siteId>/demo)
+ *     POST /v1/sites/:siteId/demo AssistantDemoRequest   → AssistantDemoBooked (201)
+ *     POST /v1/assistant/chat, /v1/sites/:siteId/messages  a reply may carry `link` (AssistantLinkRead)
+ *
+ *   for a platform admin
+ *     GET    /v1/admin/cms/assistant/share?website=                 → AssistantShareAdmin
+ *     PUT    /v1/admin/cms/assistant/share?website=   AssistantShareInput → AssistantShareAdmin
+ *     POST   /v1/admin/cms/assistant/tutorials?website= AssistantTutorialInput → AssistantShareAdmin (201)
+ *     PUT    /v1/admin/cms/assistant/tutorials/:id     AssistantTutorialInput → AssistantShareAdmin
+ *     POST   /v1/admin/cms/assistant/tutorials/:id/move { direction: 'up' | 'down' } → AssistantShareAdmin
+ *     DELETE /v1/admin/cms/assistant/tutorials/:id                  → AssistantShareAdmin
+ *
+ * Every one is LIVE, as the letterhead is: saved here, a website's visitors get it next, with nothing to publish.
+ */
+
+export const ASSISTANT_SHARE_BUTTONS = ['team', 'whatsapp', 'email', 'copy'] as const;
+export type AssistantShareButton = (typeof ASSISTANT_SHARE_BUTTONS)[number];
+
+/** What the chat corner needs to share an answer, and where "Book a demo" goes. */
+export interface AssistantShare {
+  /** '' when the team has none. */
+  teamEmail: string;
+  /** '' lets the person pick whom to send it to; else + and the digits, such as +919876543210. */
+  teamWhatsapp: string;
+  /** The buttons shown under an answer, in this order. */
+  buttons: AssistantShareButton[];
+  /** How a shared answer is written: {title} the question, {text} the answer with its sources, {link} the page. */
+  layout: string;
+  /** The website's demo page: a path in this app for Costume AI, else this app's /embed/<siteId>/demo address. */
+  demoHref: string;
+}
+
+export interface AssistantDemoText { heading: string; intro: string; slots: string[] }
+
+/** A video on the demo page. Its identity is `id`; `position` is only its order. `menu` '' is "No menu". */
+export interface AssistantTutorial { id: string; title: string; duration: string; menu: string; url: string; description: string; position: number }
+export interface AssistantTutorialInput { title: string; duration: string; menu: string; url: string; description: string }
+
+/** The demo page as a visitor reads it. `menus`: the website's menus by path, for "What would you like to see". */
+export interface AssistantDemoPage extends AssistantDemoText {
+  site: { name: string; home: boolean };
+  menus: string[];
+  tutorials: AssistantTutorial[];
+  /** Where "Back to chat" goes: the website's own address, or '/' in this app. */
+  back: string;
+}
+
+/** A demo request. `contact` is an email or a WhatsApp number; `interest` '' is "Everything"; `slot` one offered. */
+export interface AssistantDemoRequest { name: string; contact: string; slot: string; interest: string; note: string }
+export interface AssistantDemoBooked { ok: true }
+
+export interface AssistantShareSettings { teamEmail: string; teamWhatsapp: string; buttons: AssistantShareButton[]; layout: string }
+export interface AssistantShareInput extends AssistantShareSettings { demo: AssistantDemoText }
+export interface AssistantShareAdmin {
+  websiteId: string;
+  share: AssistantShareSettings;
+  demo: AssistantDemoText;
+  tutorials: AssistantTutorial[];
+  /** The website's menus by path, for a tutorial's menu. */
+  menus: string[];
+  site: { name: string; home: boolean };
+  /** Where its demo page is, to open it. */
+  demoHref: string;
+}
+
+/**
+ * A link pasted in the question, read by the server: `text` it was read (and is a source of this reply when it
+ * answers it), `failed` with the reason in the person's words. `readAt` is when it was read.
+ */
+export interface AssistantLinkRead { url: string; title: string | null; read: 'text' | 'failed'; reason: string | null; readAt: string | null }
+
+/** Beside a reply's own fields (0248). */
+export interface AssistantReplyLink { link?: AssistantLinkRead }
+
+/** 0248: the corner's config gains the website's share settings and its demo page (absent from an API before 0248). */
+export interface AssistantConfig { share?: AssistantShare }

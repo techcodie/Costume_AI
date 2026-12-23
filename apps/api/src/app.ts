@@ -88,6 +88,8 @@ import { registerFashionLaw } from './routes/fashion-law.js';
 import { registerResearchDocuments } from './routes/research-documents.js';
 import { readWebSearchConfig, type WebSearchConfig } from './research/web.js';
 import { defaultNetDeps } from './moodboards/link-import/net.js';
+import { createPastedLinks } from './assistant/pasted-turn.js';
+import { registerAssistantShare } from './routes/assistant-share.js';
 import { resolveShortLink, type ShortLinkResolver } from './moodboards/pinterest-url.js';
 import { registerResearchTags } from './routes/research-tags.js';
 import { registerProposalFigures, registerProposalReads } from './routes/proposal-reads.js';
@@ -1244,14 +1246,20 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     }
   };
   const assistantChats = createAssistantChats({ sql, storage, member: chatMember, log: (line) => app.log.warn(line) });
+  // 0248: a link pasted in a question, read through the link importer's guarded GET and quoted (assistant/pasted-turn.ts).
+  const pastedLinks = createPastedLinks({
+    sql, net: defaultNetDeps((options.moodboards ?? readMoodboardConfig({})).fetchTestOrigin), throttle: options.throttle ?? { trustedProxyHops: undefined },
+  });
   // Sir's costume assistant, version 1 (0232): the chat corner for anyone, and his admin tabs.
-  registerAssistant(app, orgRoute, sql, { throttle: options.throttle ?? { trustedProxyHops: undefined }, publicUrl: options.publicUrl ?? 'http://localhost:3000', jwtSecret: options.jwtSecret, chats: assistantChats });
+  registerAssistant(app, orgRoute, sql, { throttle: options.throttle ?? { trustedProxyHops: undefined }, publicUrl: options.publicUrl ?? 'http://localhost:3000', jwtSecret: options.jwtSecret, chats: assistantChats, links: pastedLinks });
   // 0242 · the same assistant for other websites: his Websites tab, and the public API a website's page or server calls.
   registerAssistantSites(app, orgRoute, sql, {
     throttle: options.throttle ?? { trustedProxyHops: undefined }, publicUrl: options.publicUrl ?? 'http://localhost:3000',
     net: defaultNetDeps((options.moodboards ?? readMoodboardConfig({})).fetchTestOrigin), jwtSecret: options.jwtSecret,
-    chats: assistantChats,
+    chats: assistantChats, links: pastedLinks,
   });
+  // 0248 · the client's tabs 13 and 15: where shared answers go, and each website's demo page and its requests (Leads).
+  registerAssistantShare(app, orgRoute, sql, { throttle: options.throttle ?? { trustedProxyHops: undefined }, publicUrl: options.publicUrl ?? 'http://localhost:3000' });
   registerAssistantChats(app, orgRoute, sql, {
     chats: assistantChats, storage, member: chatMember, publicUrl: options.publicUrl ?? 'http://localhost:3000',
     throttle: options.throttle ?? { trustedProxyHops: undefined },

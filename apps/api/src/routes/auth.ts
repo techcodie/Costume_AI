@@ -449,6 +449,9 @@ export function isPublicAuthPath(method: string, path: string): boolean {
   if (method === 'POST' && path === '/v1/assistant/pdf') return true;
   // 0243 · the human assistant's settings (her name, her lines, how she sounds): the corner reads them for every visitor.
   if (method === 'GET' && path === '/v1/human-assistant') return true;
+  // 0248 · the demo page, Costume AI's and each website's: read, and a request sent (routes/assistant-share.ts).
+  if (path === '/v1/assistant/demo') return method === 'GET' || method === 'POST';
+  if (/^\/v1\/sites\/[^/]{1,100}\/demo$/.test(path)) return method === 'GET' || method === 'POST';
   // 0242 · a website's own assistant (routes/assistant-sites.ts): its settings, a question, who may frame it, and a
   // browser's preflight. Each answers only a website's own origins, this app, or a server with the website's key. One
   // segment of anything, as for breakdown links below: a mistyped site id is answered by the route, as an unknown one.

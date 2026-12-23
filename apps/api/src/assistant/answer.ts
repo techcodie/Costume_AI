@@ -38,7 +38,7 @@ export interface Candidate {
   /** What the model is told it is: "This page", "Library", "The visitor's own file". */
   kind: string;
   /** 0244: 'page' for the visible text of the page the question was asked on. */
-  from?: 'page';
+  from?: 'page' | 'link';
   text: string;
   /** The PDF page the passage is on; null when its item names no pages. */
   page: number | null;
@@ -123,7 +123,8 @@ const itemKey = (item: EngineItem): string => (item.id === null ? `attached:${it
 export function inPlaceOrder(scored: readonly RankedPassage[], page: EnginePage | null): RankedPassage[] {
   const menuId = page?.menuId ?? null;
   const group = (item: EngineItem): number => {
-    if (item.from === 'page') return 0;
+    // 0248: a page whose link was pasted is what the person is asking about, as the page they are on is.
+    if (item.from === 'page' || item.from === 'link') return 0;
     if (item.id !== null && menuId !== null && item.places.includes(menuId)) return 1;
     if (item.id === null) return 2;
     return 3;
@@ -153,11 +154,11 @@ export function candidatesFrom(rankings: readonly (readonly RankedPassage[])[], 
         key: `${k}#${r.at}`,
         itemId: r.item.id,
         title: r.item.title,
-        kind: r.item.from === 'page' ? 'This page' : r.item.id === null ? 'The visitor\'s own file' : 'Library',
+        kind: r.item.from === 'page' ? 'This page' : r.item.from === 'link' ? 'A web page whose link the visitor pasted' : r.item.id === null ? 'The visitor\'s own file' : 'Library',
         text: window.map((i) => r.item.passages[i] ?? '').join(' ').trim(),
         page: r.page,
         docPages: pages === null || pages.length === 0 ? null : Math.max(...pages),
-        href: hrefOf(r.item, menus),
+        href: r.item.href ?? hrefOf(r.item, menus),
         ...(r.item.from === undefined ? {} : { from: r.item.from }),
       });
     }
