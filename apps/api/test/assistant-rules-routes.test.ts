@@ -324,6 +324,14 @@ describe('another website: every question is a visitor\'s', () => {
     expect(titles(ok.json() as Reply)).toContain('Shop returns');
   });
 
+  it('its Try it asks as a visitor even when the admin asks as staff, so the staff-only item is not used there either', async () => {
+    const r = await as('boss', 'POST', `${BASE}/try?website=${shop.id}`, { question: STAFF_Q, customerIs: 'staff' });
+    expect(r.statusCode, r.body).toBe(200);
+    const t = r.json() as AssistantTryReply & Reply;
+    expect(t.trace).toMatchObject({ customerIs: 'visitor', hidden: 1 });
+    expect(titles(t)).not.toContain('Shop margins');
+  });
+
   it('its rules page says so, and is served to the website\'s own origin', async () => {
     const r = await app.inject({ method: 'GET', url: `/v1/sites/${shop.publicId}/rules?path=/`, headers: { origin: SHOP } });
     expect(r.statusCode, r.body).toBe(200);
