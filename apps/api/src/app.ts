@@ -129,6 +129,7 @@ import { registerAssistant } from './routes/assistant.js';
 import { registerAssistantSites } from './routes/assistant-sites.js';
 import { createAssistantChats, registerAssistantChats } from './routes/assistant-chats.js';
 import { registerAssistantMedia } from './routes/assistant-media.js';
+import { audienceFrom, registerAssistantRules } from './routes/assistant-rules.js';
 import { registerHumanAssistant } from './routes/human-assistant.js';
 import { registerCmsInvoices } from './routes/cms-invoices.js';
 import { registerCmsRegistrations } from './routes/cms-registrations.js';
@@ -1244,8 +1245,12 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     }
   };
   const assistantChats = createAssistantChats({ sql, storage, member: chatMember, log: (line) => app.log.warn(line) });
+  // 0247: who is asking in this app's corner — a visitor, a member, or staff — from the same verified session.
+  const assistantAudience = audienceFrom(sql, chatMember);
   // Sir's costume assistant, version 1 (0232): the chat corner for anyone, and his admin tabs.
-  registerAssistant(app, orgRoute, sql, { throttle: options.throttle ?? { trustedProxyHops: undefined }, publicUrl: options.publicUrl ?? 'http://localhost:3000', jwtSecret: options.jwtSecret, chats: assistantChats });
+  registerAssistant(app, orgRoute, sql, { throttle: options.throttle ?? { trustedProxyHops: undefined }, publicUrl: options.publicUrl ?? 'http://localhost:3000', jwtSecret: options.jwtSecret, chats: assistantChats, audience: assistantAudience });
+  // 0247: who sees what, menu links, answer options and the rules a visitor reads.
+  registerAssistantRules(app, orgRoute, sql, { audience: assistantAudience });
   // 0242 · the same assistant for other websites: his Websites tab, and the public API a website's page or server calls.
   registerAssistantSites(app, orgRoute, sql, {
     throttle: options.throttle ?? { trustedProxyHops: undefined }, publicUrl: options.publicUrl ?? 'http://localhost:3000',

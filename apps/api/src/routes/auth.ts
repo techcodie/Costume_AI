@@ -447,16 +447,18 @@ export function isPublicAuthPath(method: string, path: string): boolean {
   if ((method === 'GET' && path === '/v1/assistant/config') || (method === 'POST' && path === '/v1/assistant/chat')) return true;
   // 0245 · a reply's answer as a PDF: only an answer this server sealed is printed (assistant/answer.ts sealerFor).
   if (method === 'POST' && path === '/v1/assistant/pdf') return true;
+  // 0247 · "How this chat works": the rules, as the person asking reads them (a session, if any, is verified by the route).
+  if (method === 'GET' && path === '/v1/assistant/rules') return true;
   // 0243 · the human assistant's settings (her name, her lines, how she sounds): the corner reads them for every visitor.
   if (method === 'GET' && path === '/v1/human-assistant') return true;
   // 0242 · a website's own assistant (routes/assistant-sites.ts): its settings, a question, who may frame it, and a
   // browser's preflight. Each answers only a website's own origins, this app, or a server with the website's key. One
   // segment of anything, as for breakdown links below: a mistyped site id is answered by the route, as an unknown one.
-  // 0245 · and a reply's answer as a PDF, for the same callers.
-  if (/^\/v1\/sites\/[^/]{1,100}\/(settings|messages|frame|pdf)$/.test(path)) {
+  // 0245 · and a reply's answer as a PDF, for the same callers. 0247 · and "How this chat works".
+  if (/^\/v1\/sites\/[^/]{1,100}\/(settings|messages|frame|pdf|rules)$/.test(path)) {
     const what = path.slice(path.lastIndexOf('/') + 1);
     if (method === 'OPTIONS') return what !== 'frame';
-    return (method === 'GET' && (what === 'settings' || what === 'frame')) || (method === 'POST' && (what === 'messages' || what === 'pdf'));
+    return (method === 'GET' && (what === 'settings' || what === 'frame' || what === 'rules')) || (method === 'POST' && (what === 'messages' || what === 'pdf'));
   }
   // 0244 · the chat corner's saved chats and a visitor's files (routes/assistant-chats.ts): each route establishes its
   // owner itself — a session it verifies, or a visitor's id — and reads and writes that owner's rows alone. `:site` is

@@ -10,7 +10,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 
-import type { AssistantAdminState, AssistantItem, AssistantItemDetail, AssistantPlaces } from '../../../lib/assistant-contract';
+import { ASSISTANT_VISIBILITIES, type AssistantAdminState, type AssistantItem, type AssistantItemDetail, type AssistantPlaces, type AssistantVisibility } from '../../../lib/assistant-contract';
 import { getJson, type Load } from '../api';
 import { Btn, Chip, Empty, Kv, Note } from '../bits';
 import { cx, dS, fmt } from '../format';
@@ -23,6 +23,10 @@ import { Hb, readBase64, TriBox, type TabProps } from './parts';
 import { PicturesEditor } from './PicturesEditor';
 
 const kindOf = (it: AssistantItem): string => (it.source !== null ? 'App guide' : KIND_LABEL[it.kind]);
+
+/** 0247 · his tab 01 "Customer is" and tab 09 "Role-aware": who may be answered from an item. */
+const WHO: Readonly<Record<AssistantVisibility, string>> = { everyone: 'Everyone', members: 'Signed-in members', staff: 'Staff only' };
+const visibilityOf = (v: string): AssistantVisibility | null => ASSISTANT_VISIBILITIES.find((x) => x === v) ?? null;
 
 /** What the library says about an item just added. */
 function addedLine(it: AssistantItem): string {
@@ -41,6 +45,7 @@ export function AddDataTab({ s, write }: TabProps): React.ReactElement {
   const [filter, setFilter] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [over, setOver] = useState(false);
+  const [visibility, setVisibility] = useState<AssistantVisibility>('everyone');
   const picker = useRef<HTMLInputElement | null>(null);
 
   const project = s.projects.find((p) => p.id === projectId) ?? s.projects[0] ?? null;
@@ -60,7 +65,7 @@ export function AddDataTab({ s, write }: TabProps): React.ReactElement {
     if (t.length > NOTE_MAX) { toast('Notes can be up to 20,000 characters'); return; }
     if (!needPlace() || project === null) return;
     setBusy('note');
-    const r = await write<AssistantItem>('/items', 'POST', { projectId: project.id, title: title.trim() === '' ? autoTitle(t) : title.trim(), text: t, places });
+    const r = await write<AssistantItem>('/items', 'POST', { projectId: project.id, title: title.trim() === '' ? autoTitle(t) : title.trim(), text: t, places, visibility });
     setBusy(null);
     if (r.error !== null) { toast(r.error); return; }
     setText('');
@@ -77,11 +82,16 @@ export function AddDataTab({ s, write }: TabProps): React.ReactElement {
       setBusy(f.name);
       const data = await readBase64(f);
       if (data === null) { toast(`${f.name} could not be read in this browser`); continue; }
-      const r = await write<AssistantItem>('/items/file', 'POST', { projectId: project.id, places, file: { name: f.name, type: mimeOf(f.name, f.type), data } });
+      const r = await write<AssistantItem>('/items/file', 'POST', { projectId: project.id, places, visibility, file: { name: f.name, type: mimeOf(f.name, f.type), data } });
       if (r.error !== null) toast(`${f.name}: ${r.error}`);
       else if (r.value !== null) toast(addedLine(r.value));
     }
     setBusy(null);
+  };
+
+  const seeBy = async (it: AssistantItem, v: AssistantVisibility): Promise<void> => {
+    const r = await write<AssistantItem>(`/items/${it.id}/visibility`, 'PATCH', { visibility: v });
+    toast(r.error ?? `${it.title}: ${WHO[v].toLowerCase()} can be answered from it`);
   };
 
   const move = async (it: AssistantItem): Promise<void> => {
@@ -180,6 +190,16 @@ export function AddDataTab({ s, write }: TabProps): React.ReactElement {
             ))}
           </div>
           <p className={cx('sub')} style={{ marginTop: 8 }} data-testid="cms-as-psum">{placesSummary(places)}</p>
+          <label className={cx('fl')} htmlFor="cms-as-avis">Who can see it</label>
+          <select id="cms-as-avis" value={visibility} data-testid="cms-as-visibility"
+            onChange={(e) => { const v = visibilityOf(e.target.value); if (v !== null) setVisibility(v); }}>
+            {ASSISTANT_VISIBILITIES.map((v) => <option key={v} value={v}>{WHO[v]}</option>)}
+          </select>
+          <p className={cx('sub')} style={{ marginTop: 4 }}>
+            {s.website.home
+              ? 'Left out of the search for anyone who may not see it, so it never shapes their answer, its source or a suggested menu. Staff are the people this admin lets in.'
+              : 'On another website everyone is a visitor, so only items for everyone answer there.'}
+          </p>
         </div>
       </div>
 
@@ -202,10 +222,10 @@ export function AddDataTab({ s, write }: TabProps): React.ReactElement {
         {unstocked === null ? null : <Note><span data-testid="cms-as-unstocked">{unstocked}</span></Note>}
         <div className={cx('tw as-lib')}>
           <table>
-            <thead><tr><th>Item</th><th>Kind</th><th>Places</th><th>Project</th><th>Status</th><th><span className={cx('as-sr')}>Actions</span></th></tr></thead>
+            <thead><tr><th>Item</th><th>Kind</th><th>Places</th><th>Project</th><th>Who can see it</th><th>Status</th><th><span className={cx('as-sr')}>Actions</span></th></tr></thead>
             <tbody>
               {items.length === 0 ? (
-                <tr><td colSpan={6}>
+                <tr><td colSpan={7}>
                   <Empty>
                     {s.items.length === 0
                       ? 'Nothing here yet. Write a note or upload a file above: the bot answers only from what is in this library.'
@@ -223,6 +243,12 @@ export function AddDataTab({ s, write }: TabProps): React.ReactElement {
                     <td>{kindOf(it)}</td>
                     <td>{it.places.map((p) => <span key={p} className={cx('as-chip')}>{placeName(p, s.menus, '(removed menu)')}</span>)}</td>
                     <td>{projectName(it.projectId)}</td>
+                    <td>
+                      <select aria-label={`Who can see ${it.title}`} value={it.visibility ?? 'everyone'} style={{ width: 'auto' }} data-testid="cms-as-item-visibility"
+                        onChange={(e) => { const v = visibilityOf(e.target.value); if (v !== null) void seeBy(it, v); }}>
+                        {ASSISTANT_VISIBILITIES.map((v) => <option key={v} value={v}>{WHO[v]}</option>)}
+                      </select>
+                    </td>
                     <td><Chip t={STATUS[it.status][0]} tone={STATUS[it.status][1]} /></td>
                     <td style={{ whiteSpace: 'nowrap' }}>
                       <Btn c="g sm" onClick={() => open(<ItemDrawer item={it} s={s} />)} testId="cms-as-item-view">View</Btn>{' '}

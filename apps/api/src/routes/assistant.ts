@@ -43,6 +43,8 @@ import type { AssistantChats } from './assistant-chats.js';
 import type { OrgTx } from '../org-context.js';
 import { notePictures, replyMedia } from './assistant-media.js';
 import { cms, isReply } from './cms.js';
+import { addedAs, audienceOf, BAD_VISIBILITY, isHome, rulesOf, shapeAnswered, shapeAsk, visibilityOf, withRules, type AudienceOf } from './assistant-rules.js';
+import { isRestricted, type RulesRead } from '../assistant/rules.js';
 
 /** Everything the engine reads, in one statement (app.assistant_snapshot); `stocked` is ConfigSnapshot's. */
 export interface Snapshot extends ConfigSnapshot {
@@ -126,7 +128,7 @@ export function readAsk(raw: unknown): Asked | { status: number; error: string }
   };
 }
 
-type Answered =
+export type Answered =
   /** `searched`: the items this question was searched in (the visitor's file first), for the written answer's candidates. */
   | { ok: true; outcome: Outcome; reply: AssistantReply; lane: EngineLane; page: EnginePage | null; searched: EngineItem[] }
   | { ok: false; status: number; error: string; retryAfter?: number };
@@ -209,16 +211,19 @@ export async function outputsOf(sql: postgres.ISql, websiteId: string | null): P
  * whatever becomes of the request's own transaction.
  */
 export async function written(sql: postgres.Sql, s: Snapshot, a: Asked, r: Extract<Answered, { ok: true }>, websiteId: string | null, sealer: Sealer,
-  log: FastifyBaseLogger): Promise<Composed> {
+  log: FastifyBaseLogger,
+  /** 0247: the items not for everyone. A reply resting on one, or written by AI from one, is marked `restricted`. */
+  restricted?: RulesRead['restricted']): Promise<Composed> {
   const outputs = await outputsOf(sql, websiteId);
   const rankings = [inPlaceOrder(rank(a.question, r.searched, r.page).scored, r.page)];
   const before = [...a.history].reverse().find((t) => t.from === 'person');
   if (before !== undefined) rankings.push(inPlaceOrder(rank(`${before.text} ${a.question}`, r.searched, r.page).scored, r.page));
   const bot = s.settings.bot;
-  return composeReply({
+  const candidates = candidatesFrom(rankings, s.menus);
+  const composed = await composeReply({
     question: a.question,
     history: a.history,
-    candidates: candidatesFrom(rankings, s.menus),
+    candidates,
     website: { outputs, bot, notfound: fill(s.messages.notfound, bot, menuWord(r.page, s.menus)) },
     extract: r.reply,
   }, {
@@ -227,6 +232,10 @@ export async function written(sql: postgres.Sql, s: Snapshot, a: Asked, r: Extra
     sealer,
     fellBack: (why, detail) => log.warn({ why, detail }, 'assistant answer given as the exact passages'),
   });
+  if (restricted === undefined || composed.kind !== 'answer') return composed;
+  const fromHidden = isRestricted(composed.sources, restricted)
+    || (composed.writtenBy === 'ai' && candidates.some((c) => c.itemId !== null && restricted[c.itemId] !== undefined));
+  return fromHidden ? { ...composed, restricted: true } : composed;
 }
 
 /** POST …/pdf: the answer a reply carried, sealed by this server, printed on the website's letterhead. */
@@ -288,6 +297,8 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
   throttle: ThrottleConfig; publicUrl: string; jwtSecret: string;
   /** 0244: saved chats and the page's own text (routes/assistant-chats.ts); absent, every question is answered as before. */
   chats?: AssistantChats;
+  /** 0247: who is asking in this app's corner (routes/assistant-rules.ts); absent, everyone is a visitor. */
+  audience?: AudienceOf;
 }): void {
   const sealer = sealerFor(options.jwtSecret);
   /** PDFs made, across all visitors: each takes a moment of the server's time. */
@@ -307,7 +318,9 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
     const path = typeof q['path'] === 'string' && q['path'].length <= 2000 ? q['path'] : '/';
     const [row] = await sql<SnapshotRow[]>`select app.assistant_snapshot(${null}::uuid, ${null}::uuid, false) as v`;
     const outputs = await outputsOf(sql, null);
-    return reply.header('cache-control', 'no-store').send({ ...configOf(snapshotOf(row), path), writes: outputs.aiAnswers && !outputs.capReached });
+    const rules = await rulesOf(sql, null);
+    return reply.header('cache-control', 'no-store').send({ ...configOf(snapshotOf(row), path), writes: outputs.aiAnswers && !outputs.capReached,
+      visitorFiles: rules.options.visitorFiles });
   });
 
   app.post('/v1/assistant/chat', { bodyLimit: FILE_BODY_LIMIT }, async (request, reply) => {
@@ -325,16 +338,20 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
     const turn = options.chats === undefined || !options.chats.wanted(body) ? null
       : await options.chats.begin(request, body, { websiteId: await homeWebsite(sql), home: true }, a);
     if (turn !== null && !turn.ok) return reply.code(turn.status).send({ error: turn.error });
-    const r = await answer(s, a, fileGate, turn?.extra);
-    if (!r.ok) {
-      if (r.retryAfter !== undefined) reply.header('retry-after', String(r.retryAfter));
-      return reply.code(r.status).send({ error: r.error });
+    // 0247: only what this person may see, as the website's switches say (routes/assistant-rules.ts).
+    const rules = await rulesOf(sql, null);
+    const shaped = shapeAsk(rules, options.audience === undefined ? 'visitor' : await options.audience(request), s, a, turn?.extra);
+    const found = await answer(shaped.s, shaped.a, fileGate, shaped.extra);
+    if (!found.ok) {
+      if (found.retryAfter !== undefined) reply.header('retry-after', String(found.retryAfter));
+      return reply.code(found.status).send({ error: found.error });
     }
+    const { r } = shapeAnswered(found, shaped.s.menus, shaped.shaping);
     // Never a trace: how the answer was found is for the admin's Try it panel only. With it, the words Talk says when
     // it was asked by voice, and the quoted notes' pictures (routes/assistant-media.ts).
     // 0245: written from what was found when the website's AI switch is on, the exact passages otherwise; the chat
     // keeps the reply as it was shown, written or quoted, with its sources.
-    const composed = await written(sql, s, a, r, null, sealer, request.log);
+    const composed = await written(sql, shaped.s, shaped.a, r, null, sealer, request.log, rules.restricted);
     const chat = turn === null ? null : await turn.save(composed);
     const media = await replyMedia(composed, {
       talk: obj(request.body)['talk'] === true,
@@ -359,7 +376,8 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
     const site = websiteOf(request);
     if (!site.ok) return reply.code(404).send({ error: NO_WEBSITE });
     const state = await callJson<Record<string, unknown>>(tx, request, reply, (sp) => sp`select app.cms_assistant(${site.id}::uuid) as v`);
-    return isReply(state) ? state : { ...state, appAddress: options.publicUrl };
+    // 0247: with tabs 09–11 and who can see each item.
+    return isReply(state) ? state : { ...(await withRules(tx, state, site.id)), appAddress: options.publicUrl };
   }));
 
   // Tab 07 Try it: the customer's chat, as it would answer, with how it found the answer. Works with the assistant off the site.
@@ -368,17 +386,33 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
     if ('error' in a) return reply.code(a.status).send({ error: a.error });
     const site = websiteOf(request);
     if (!site.ok) return reply.code(404).send({ error: NO_WEBSITE });
+    // 0247: "Customer is" — who the admin asks as. Only an admin reaches this route; the public chat never reads it.
+    const customerIs = audienceOf(obj(request.body)['customerIs']);
+    if (customerIs === null) return reply.code(400).send({ error: 'The customer is a visitor, a member or staff.' });
     // The website's LIVE rows, published or not: Try it is how an admin checks a setup before publishing it.
-    const s = await call(tx, request, reply, async (sp) => {
+    const read = await call(tx, request, reply, async (sp) => {
       await sp`select app.require_cms('Content')`;
-      return snapshotOf((await sp<SnapshotRow[]>`select app.assistant_snapshot(${site.id}::uuid, ${a.projectId}::uuid, true) as v`)[0]);
+      const rules = await rulesOf(sp, site.id);
+      return {
+        s: snapshotOf((await sp<SnapshotRow[]>`select app.assistant_snapshot(${site.id}::uuid, ${a.projectId}::uuid, true) as v`)[0]),
+        rules,
+        home: await isHome(sp, rules.websiteId),
+      };
     });
-    if (isReply(s)) return s;
-    const r = await answer(s, a, null);
-    if (!r.ok) return reply.code(r.status).send({ error: r.error });
+    if (isReply(read)) return read;
+    // Another website's customers are all visitors (routes/assistant-sites.ts), so Try it asks as one there too.
+    const asWho = read.home ? customerIs : 'visitor';
+    const shaped = shapeAsk(read.rules, asWho, read.s, a, undefined);
+    const found = await answer(shaped.s, shaped.a, null);
+    if (!found.ok) return reply.code(found.status).send({ error: found.error });
+    const { r, linked } = shapeAnswered(found, shaped.s.menus, shaped.shaping);
+    const s = shaped.s;
     // 0245: as the customer would get it, written from what was found when the website's switch is on.
-    const composed = await written(sql, s, a, r, site.id, sealer, request.log);
-    const tried: AssistantTryReply & Composed = { ...composed, trace: toTrace(r.outcome, r.lane, r.page, s.menus) };
+    const composed = await written(sql, s, shaped.a, r, site.id, sealer, request.log, read.rules.restricted);
+    const tried: AssistantTryReply & Composed = {
+      ...composed,
+      trace: { ...toTrace(r.outcome, r.lane, r.page, s.menus), customerIs: asWho, hidden: shaped.shaping.hidden, linked },
+    };
     // As a customer would get it: with the quoted notes' pictures (routes/assistant-media.ts). Read in his own
     // transaction, not a second connection, inside a savepoint so a failure leaves the transaction whole.
     const media = await replyMedia(composed, {
@@ -567,9 +601,12 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
     const flat = body.replace(/\s+/g, ' ');
     const title = given !== '' ? given : `${flat.slice(0, 40)}${flat.length > 40 ? '…' : ''}`;
     const passages = split(body);
-    const done = await callJson<unknown>(tx, request, reply, (sp) => sp`select app.cms_assistant_item_add(${projectId}::uuid, ${title}::text, ${'note'}::text,
+    // 0247: who can see it, set in the same transaction.
+    const visibility = visibilityOf(b['visibility']);
+    if (visibility === null) return reply.code(400).send({ error: BAD_VISIBILITY });
+    const done = await callJson<unknown>(tx, request, reply, async (sp) => addedAs(sp, visibility, await sp<{ v: unknown }[]>`select app.cms_assistant_item_add(${projectId}::uuid, ${title}::text, ${'note'}::text,
       ${sp.array(places)}::text[], ${passages.length > 0 ? 'indexed' : 'no_text'}::text, ${Buffer.byteLength(body, 'utf8')}::integer,
-      ${passages.length > 0 ? body : ''}::text, ${sp.array(passages)}::text[], ${null}::integer[], ${null}::integer, ${null}::integer) as v`);
+      ${passages.length > 0 ? body : ''}::text, ${sp.array(passages)}::text[], ${null}::integer[], ${null}::integer, ${null}::integer) as v`));
     return isReply(done) ? done : reply.code(201).send(done);
   }));
 
@@ -581,6 +618,8 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
     if (projectId === null) return reply.code(404).send({ error: 'There is no such project.' });
     const places = texts(b['places'], 500, 100);
     if (places === null) return reply.code(400).send({ error: PLACES });
+    const visibility = visibilityOf(b['visibility']);
+    if (visibility === null) return reply.code(400).send({ error: BAD_VISIBILITY });
     const d = decodeFile(b['file'], FILE_MAX_BYTES);
     if (!d.ok) {
       if (d.why === 'type') return reply.code(400).send({ error: `${d.name ?? 'That file'}: only PDF, Word (.doc, .docx) or .txt files can be added.` });
@@ -596,10 +635,10 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
     }
     if (read === 'tooLong') return reply.code(422).send({ error: TOO_LONG });
     const r = read;
-    const done = await callJson<unknown>(tx, request, reply, (sp) => sp`select app.cms_assistant_item_add(${projectId}::uuid, ${d.file.name.slice(0, 200)}::text,
+    const done = await callJson<unknown>(tx, request, reply, async (sp) => addedAs(sp, visibility, await sp<{ v: unknown }[]>`select app.cms_assistant_item_add(${projectId}::uuid, ${d.file.name.slice(0, 200)}::text,
       ${KIND_OF[d.file.ext]}::text, ${sp.array(places)}::text[], ${r.status}::text, ${d.file.bytes.length}::integer, ${r.text}::text,
       ${sp.array(r.passages)}::text[], ${r.pages === null ? null : sp.array(r.pages)}::integer[],
-      ${r.cleaned?.repeatedLines ?? null}::integer, ${r.cleaned?.duplicatePassages ?? null}::integer) as v`);
+      ${r.cleaned?.repeatedLines ?? null}::integer, ${r.cleaned?.duplicatePassages ?? null}::integer) as v`));
     return isReply(done) ? done : reply.code(201).send(done);
   }));
 

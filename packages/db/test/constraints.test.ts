@@ -13550,6 +13550,14 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['assistant_menus', 'website_id', 'assistant_menus_website_id_fk'],
     ['assistant_lanes', 'website_id', 'assistant_menus_on_one_website'],
     ['assistant_pages', 'website_id', 'assistant_pages_menu_on_website_fk'],
+    // 0247 · who sees what, menu links and a website's rules: every column their CHECKs read is NOT NULL.
+    ['assistant_items', 'visibility', 'assistant_items_visibility_valid'],
+    ['assistant_menu_links', 'menu_a', 'assistant_menu_links_not_itself'],
+    ['assistant_menu_links', 'menu_b', 'assistant_menu_links_not_itself'],
+    ['assistant_menu_links', 'name', 'assistant_menu_links_name_usable'],
+    ['assistant_menu_links', 'reason', 'assistant_menu_links_reason_short'],
+    ['assistant_menu_links', 'position', 'assistant_menu_links_position_valid'],
+    ['assistant_rules', 'rules_text', 'assistant_rules_text_short'],
     // 0245 · a website's answers and letterhead: every column its CHECKs read is NOT NULL but `ai_month`, decided first.
     ['assistant_outputs', 'long_as', 'assistant_outputs_long_as_valid'],
     ['assistant_outputs', 'long_pages', 'assistant_outputs_long_pages_range'],
@@ -16576,6 +16584,15 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'assistant_website_versions_version_positive', 'assistant_website_versions_digest_shape',
       'assistant_website_versions_config_whole',
       /*
+       * 0247 · who sees what, menu links and a website's rules. Six.
+       * Every one is over NOT NULL columns only (pinned in LOAD_BEARING), so each is total: `visibility_valid` of
+       *   assistant_items, `not_itself`, `name_usable`, `reason_short` and `position_valid` of assistant_menu_links,
+       *   and `text_short` of assistant_rules.
+       * Each has a refusal test in the 0247 block.
+       */
+      'assistant_items_visibility_valid', 'assistant_menu_links_not_itself', 'assistant_menu_links_name_usable',
+      'assistant_menu_links_reason_short', 'assistant_menu_links_position_valid', 'assistant_rules_text_short',
+      /*
        * 0245 · a website's answers and letterhead. Seven.
        * `long_as_valid`, `long_pages_range`, `lines_short`, `accent_hex`, `paper_valid` and `cap_range` are over NOT
        *   NULL columns (pinned in LOAD_BEARING), so each is total. `ai_counted` is over the nullable `ai_month`: its
@@ -19546,6 +19563,134 @@ describe('the human assistant (0243): one row per website with his defaults, and
       'may_open', 'may_report', 'may_team', 'show_text']) {
       await expect(sql.unsafe(`update human_assistant set "${column}" = NULL where website_id = $1::uuid`, [home]), column)
         .rejects.toMatchObject({ code: '23502', column_name: column });
+    }
+  });
+});
+
+describe('who sees what, menu links and a website\'s rules (0247): every CHECK and key refuses its bad row, by name', () => {
+  let home = '';
+  let project = '';
+  let menuA = '';
+  let menuB = '';
+  let menuC = '';
+  let other = '';
+  let otherMenu = '';
+  beforeAll(async () => {
+    home = (await sql<{ id: string }[]>`select id from assistant_websites where home`)[0]?.id ?? '';
+    project = (await sql<{ id: string }[]>`insert into assistant_projects (website_id, name, position) values (${home}::uuid, 'Rules check project', 60) returning id`)[0]?.id ?? '';
+    const menu = async (website: string, path: string, position: number): Promise<string> => (await sql<{ id: string }[]>`
+      insert into assistant_menus (website_id, path, keywords, href, position) values (${website}::uuid, ${path}, '', ${`/rules-check-${position}`}, ${position}) returning id`)[0]?.id ?? '';
+    menuA = await menu(home, 'Rules check › A', 61);
+    menuB = await menu(home, 'Rules check › B', 62);
+    menuC = await menu(home, 'Rules check › C', 63);
+    other = (await sql<{ id: string }[]>`insert into assistant_websites (public_id, name, address, origins, home, status, daily_limit, usage_count, position)
+      values (${`site_${randomUUID().replace(/-/g, '')}`}, 'Rules check site', 'https://rules.example.com', '{https://rules.example.com}', false, 'active', 1000, 0, 91)
+      returning id`)[0]?.id ?? '';
+    otherMenu = await menu(other, 'Rules check › Elsewhere', 64);
+  });
+  afterAll(async () => {
+    await sql`delete from assistant_menu_links where name like 'Rules check%'`;
+    await sql`delete from assistant_items where project_id = ${project}::uuid`;
+    await sql`delete from assistant_projects where name = 'Rules check project'`;
+    await sql`delete from assistant_menus where path like 'Rules check ›%'`;
+    await sql`delete from assistant_rules where website_id = ${home}::uuid`;
+    await sql`delete from assistant_websites where name = 'Rules check site'`;
+  });
+
+  async function expectRefusedBy(code: string, name: string, run: () => Promise<unknown>): Promise<void> {
+    let caught: unknown;
+    try {
+      await run();
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught, `the row was ACCEPTED — ${name} did not refuse it`).toBeDefined();
+    const e = caught as { code?: string; constraint_name?: string; message?: string };
+    expect(e.code, `expected ${code} from ${name}, got ${e.code}: ${e.message}`).toBe(code);
+    expect(e.constraint_name, 'refused, but by a different constraint').toBe(name);
+  }
+
+  const link = (o: { a?: string; b?: string; name?: string; reason?: string; position?: number; website?: string }) => () => sql`
+    insert into assistant_menu_links (website_id, menu_a, menu_b, name, reason, position)
+    values (${o.website ?? home}::uuid, ${o.a ?? menuA}::uuid, ${o.b ?? menuB}::uuid, ${o.name ?? 'Rules check link'}, ${o.reason ?? ''}, ${o.position ?? 0})`;
+
+  it('an item for anyone but everyone, members or staff is refused by assistant_items_visibility_valid; every item made before is for everyone', async () => {
+    const item = (visibility: string) => () => sql`
+      insert into assistant_items (project_id, title, kind, everywhere, status, bytes, body, passages, visibility)
+      values (${project}::uuid, 'Rules check item', 'note', true, 'indexed', 17, 'Twill is a weave.', '{"Twill is a weave."}', ${visibility})`;
+    for (const v of ['public', 'Everyone', 'member', '']) await expectCheckViolation('assistant_items_visibility_valid', item(v));
+    await item('staff')();
+    const [made] = await sql<{ visibility: string }[]>`
+      insert into assistant_items (project_id, title, kind, everywhere, status, bytes, body, passages)
+      values (${project}::uuid, 'Rules check default', 'note', true, 'indexed', 17, 'Twill is a weave.', '{"Twill is a weave."}') returning visibility`;
+    expect(made?.visibility).toBe('everyone');
+  });
+
+  it('a menu linked to itself is refused by assistant_menu_links_not_itself', async () => {
+    await expectCheckViolation('assistant_menu_links_not_itself', link({ a: menuA, b: menuA }));
+  });
+
+  it('a pair already linked, in the same order or the other, is refused by assistant_menu_links_pair_once', async () => {
+    await link({ a: menuA, b: menuB, name: 'Rules check first' })();
+    await expectRefusedBy('23505', 'assistant_menu_links_pair_once', link({ a: menuA, b: menuB, name: 'Rules check again' }));
+    await expectRefusedBy('23505', 'assistant_menu_links_pair_once', link({ a: menuB, b: menuA, name: 'Rules check reversed' }));
+    // Another pair that shares a menu is a different link.
+    await link({ a: menuB, b: menuC, name: 'Rules check second', position: 1 })();
+  });
+
+  it('a menu of another website is refused by the composite key', async () => {
+    await expectRefusedBy('23503', 'assistant_menu_links_b_on_website_fk', link({ a: menuA, b: otherMenu, name: 'Rules check across' }));
+  });
+
+  it('a blank or long name, a long reason and a position out of range are refused by their own CHECKs', async () => {
+    await expectCheckViolation('assistant_menu_links_name_usable', link({ a: menuA, b: menuC, name: '   ' }));
+    await expectCheckViolation('assistant_menu_links_name_usable', link({ a: menuA, b: menuC, name: 'n'.repeat(81) }));
+    await expectCheckViolation('assistant_menu_links_reason_short', link({ a: menuA, b: menuC, reason: 'r'.repeat(1001) }));
+    await expectCheckViolation('assistant_menu_links_position_valid', link({ a: menuA, b: menuC, position: -1 }));
+    await expectCheckViolation('assistant_menu_links_position_valid', link({ a: menuA, b: menuC, position: 100001 }));
+  });
+
+  it('deleting a menu deletes its links', async () => {
+    const gone = (await sql<{ id: string }[]>`insert into assistant_menus (website_id, path, keywords, href, position)
+      values (${home}::uuid, 'Rules check › Gone', '', '/rules-check-gone', 65) returning id`)[0]?.id ?? '';
+    await link({ a: menuC, b: gone, name: 'Rules check gone', position: 2 })();
+    await sql`delete from assistant_menus where id = ${gone}::uuid`;
+    expect((await sql`select 1 from assistant_menu_links where name = 'Rules check gone'`).length).toBe(0);
+  });
+
+  it('rules longer than 4,000 characters are refused by assistant_rules_text_short; a read with no row is the defaults and writes nothing', async () => {
+    const [read] = await sql<{ v: { options: Record<string, boolean>; text: string; links: unknown[] } }[]>`select app.assistant_rules(${other}::uuid) as v`;
+    expect(read?.v.options).toEqual({ pageFirst: true, menuSuggestions: true, menuLinks: true, followUps: true, visitorFiles: true, voiceNotes: true, pastedLinks: true });
+    expect(read?.v.text.split('\n').length).toBe(6);
+    expect((await sql`select 1 from assistant_rules where website_id = ${other}::uuid`).length, 'a read wrote a row').toBe(0);
+    await expectCheckViolation('assistant_rules_text_short', () => sql`
+      insert into assistant_rules (website_id, page_first, menu_suggestions, menu_links, follow_ups, visitor_files, voice_notes, pasted_links, rules_text)
+      values (${home}::uuid, true, true, true, true, true, true, true, ${'t'.repeat(4001)})`);
+  });
+
+  it('a NULL option or rules text is refused by NOT NULL, never let through to a CHECK', async () => {
+    await sql`insert into assistant_rules select (app.assistant_rules_default(${home}::uuid)).* on conflict do nothing`;
+    for (const column of ['page_first', 'menu_suggestions', 'menu_links', 'follow_ups', 'visitor_files', 'voice_notes', 'pasted_links', 'rules_text']) {
+      await expect(sql.unsafe(`update assistant_rules set "${column}" = NULL where website_id = $1::uuid`, [home]), column)
+        .rejects.toMatchObject({ code: '23502', column_name: column });
+    }
+  });
+
+  it('who a person is: nobody is a visitor, a signed-in user a member, a platform administrator staff, a disabled one a visitor', async () => {
+    const audience = async (user: string | null): Promise<string | undefined> =>
+      (await sql<{ v: string }[]>`select app.assistant_audience(${user}::uuid) as v`)[0]?.v;
+    expect(await audience(null)).toBe('visitor');
+    expect(await audience(randomUUID())).toBe('visitor');
+    const made = async (email: string, admin: boolean, disabled: boolean): Promise<string> => (await sql<{ id: string }[]>`
+      insert into users (email, is_platform_admin, disabled_at, disabled_reason)
+      values (${email}, ${admin}, ${disabled ? new Date() : null}, ${disabled ? 'Left the team.' : null}) returning id`)[0]?.id ?? '';
+    try {
+      expect(await audience(await made('rules-member@test', false, false))).toBe('member');
+      expect(await audience(await made('rules-staff@test', true, false))).toBe('staff');
+      expect(await audience(await made('rules-gone-staff@test', true, true))).toBe('visitor');
+      expect(await audience(await made('rules-gone-member@test', false, true))).toBe('visitor');
+    } finally {
+      await sql`delete from users where email like 'rules-%@test'`;
     }
   });
 });

@@ -57,6 +57,8 @@ export interface ShownReply {
   written?: ShownWritten;
   /** "What did someone do?", answered from the activity log by code: a signed-in member, in Costume AI only. */
   people?: ShownPeople;
+  /** 0247: it rests on members-only or staff-only material, so it is not offered for sharing. */
+  restricted?: true;
 }
 
 /** How one question ended, for Talk (lib/useTalk.ts): what the reply says aloud, the failure's words, or a new page. */
@@ -119,6 +121,7 @@ function shown(reply: AssistantReply, question: string): ShownReply {
     file: reply.file,
     media: mediaOf(reply, reply.sources),
     written: writtenOf(question, reply, newId),
+    ...(reply.restricted === true ? { restricted: true as const } : {}),
   };
 }
 
@@ -154,6 +157,7 @@ export function shownAgain(s: AssistantShown, question = ''): ShownReply {
     file: null,
     media: NO_MEDIA,
     ...(s.writtenBy === undefined ? {} : { written: writtenOf(question, s, newId) }),
+    ...(s.restricted === true ? { restricted: true as const } : {}),
   };
 }
 

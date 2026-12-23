@@ -11,6 +11,11 @@
  *                                           the website's human assistant as she is now (0243, `human`)
  *   POST /v1/sites/:siteId/messages         one question, answered as the in-app chat answers, from that website's library
  *   GET  /v1/sites/:siteId/frame            the origins allowed to show /embed/<siteId> (the web's middleware reads it)
+ *   GET  /v1/sites/:siteId/rules?path=      "How this chat works" for that website (0247, routes/assistant-rules.ts)
+ *
+ * 0247: every question here is a VISITOR's. The key identifies the website's server and `session` is that server's
+ * own label for a conversation; neither is a person this app has verified, so members-only and staff-only items are
+ * never searched for another website.
  *
  * Who is answered, in this order: a server that sends the website's secret key (`Authorization: Bearer`), or a
  * browser whose Origin is one of the website's origins, or this app itself, which is what the /embed window is. CORS
@@ -46,6 +51,7 @@ import { answer, call, callJson, idOf, NO_WEBSITE, obj, outputsOf, PDFS_PER_MINU
 import type { AssistantChats } from './assistant-chats.js';
 import { isReply } from './cms.js';
 import { humanAssistantOf } from './human-assistant.js';
+import { rulesOf, rulesPageFor, shapeAnswered, shapeAsk } from './assistant-rules.js';
 
 /** Every website's questions together, a minute: the bound that holds whatever else does not. */
 const SITE_CHAT_PER_MINUTE = 240;
@@ -286,6 +292,7 @@ export function registerAssistantSites(app: FastifyInstance, orgRoute: OrgRouteW
   app.options('/v1/sites/:siteId/settings', preflight);
   app.options('/v1/sites/:siteId/messages', preflight);
   app.options('/v1/sites/:siteId/pdf', preflight);
+  app.options('/v1/sites/:siteId/rules', preflight);
 
   app.get('/v1/sites/:siteId/settings', async (request, reply) => {
     const gate = readGate.check(null, Date.now());
@@ -297,9 +304,11 @@ export function registerAssistantSites(app: FastifyInstance, orgRoute: OrgRouteW
     const s = snapshotFor(a.site);
     const config = configOf(s, path);
     const outputs = await outputsOf(sql, a.site.website.id);
+    const rules = await rulesOf(sql, a.site.website.id);
     const out: AssistantSiteSettings = {
       ...config,
       writes: outputs.aiAnswers && !outputs.capReached,
+      visitorFiles: rules.options.visitorFiles,
       // "Talk to our team" and "Book a demo" open the WEBSITE's contact page, not this app's.
       contactHref: onWebsite(s.address, config.contactHref),
       site: { id: a.site.website.publicId, name: a.site.website.name, address: s.address, version: s.version },
@@ -343,14 +352,18 @@ export function registerAssistantSites(app: FastifyInstance, orgRoute: OrgRouteW
     // 0244: the page's own text and the visitor's saved files first, and the question and its reply kept in their chat.
     const turn = options.chats === undefined || !options.chats.wanted(b) ? null : await options.chats.begin(request, b, { websiteId: a.site.website.id, home: false }, asked);
     if (turn !== null && !turn.ok) return send(turn.status, turn.error);
-    const r = await answer(s, asked, fileGate, turn?.extra);
-    if (!r.ok) {
-      if (r.retryAfter !== undefined) reply.header('retry-after', String(r.retryAfter));
-      return send(r.status, r.error);
+    // 0247: a visitor's question, as this website's switches say (routes/assistant-rules.ts).
+    const rules = await rulesOf(sql, a.site.website.id);
+    const shaped = shapeAsk(rules, 'visitor', s, asked, turn?.extra);
+    const found = await answer(shaped.s, shaped.a, fileGate, shaped.extra);
+    if (!found.ok) {
+      if (found.retryAfter !== undefined) reply.header('retry-after', String(found.retryAfter));
+      return send(found.status, found.error);
     }
+    const { r } = shapeAnswered(found, shaped.s.menus, shaped.shaping);
     // 0245: written from what was found when this website's AI switch is on, the exact passages otherwise; the chat
     // keeps the reply as it was shown, written or quoted, with its sources.
-    const composed = await written(sql, s, asked, r, a.site.website.id, sealer, request.log);
+    const composed = await written(sql, shaped.s, shaped.a, r, a.site.website.id, sealer, request.log, rules.restricted);
     const chat = turn === null ? null : await turn.save(composed);
     const shown = {
       ...composed,
@@ -364,6 +377,16 @@ export function registerAssistantSites(app: FastifyInstance, orgRoute: OrgRouteW
     });
     return withCors(reply, a.cors).header('cache-control', 'no-store')
       .send({ ...shown, ...media, version: s.version, ...(session === null ? {} : { session }), ...(chat === null ? {} : { chat }) });
+  });
+
+  // 0247: "How this chat works" on this website, as its visitors read it, from its published version's settings.
+  app.get('/v1/sites/:siteId/rules', async (request, reply) => {
+    const gate = readGate.check(null, Date.now());
+    if (!gate.ok) return reply.code(429).header('retry-after', String(gate.retryAfterSeconds)).send({ error: BUSY(gate.retryAfterSeconds) });
+    const a = await admit(request, false);
+    if (!a.ok) return withCors(reply, a.cors).code(a.status).send({ error: a.error });
+    const page = await rulesPageFor(sql, a.site.website.id, snapshotFor(a.site), 'visitor', false);
+    return withCors(reply, a.cors).header('cache-control', 'no-store').send(page);
   });
 
   // 0245: a reply's answer as a PDF on this website's letterhead, for the same callers as a question.

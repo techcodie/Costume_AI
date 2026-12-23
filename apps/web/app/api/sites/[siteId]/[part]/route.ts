@@ -15,8 +15,8 @@ import { forwardedHeaders } from '../../../../../lib/session-cookies';
 
 type Context = { params: Promise<{ siteId: string; part: string }> };
 
-// 0245: `pdf`, a reply's answer as a PDF, passed as its bytes.
-const PARTS = new Set(['settings', 'messages', 'pdf']);
+// 0245: `pdf`, a reply's answer as a PDF, passed as its bytes. 0247: `rules`, "How this chat works".
+const PARTS = new Set(['settings', 'messages', 'pdf', 'rules']);
 /** What the API reads to decide who is asking; `x-assistant-visitor` is the visitor whose chat a question is saved in (0244). */
 const ASKER = ['origin', 'referer', 'sec-fetch-site', 'authorization', 'x-assistant-visitor'] as const;
 /** What a browser reads from the answer, and what a busy answer says. */

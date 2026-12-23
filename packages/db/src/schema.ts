@@ -9984,6 +9984,8 @@ export const assistantItems = pgTable('assistant_items', {
   createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt,
   updatedAt,
+  /** 0247 · who may be answered from it: 'everyone', 'members' (signed in) or 'staff'. Removed before the search for anyone else. */
+  visibility: text('visibility').notNull().default('everyone'),
 }, (t) => [
   uniqueIndex('assistant_items_source_once').on(t.source).where(sql`${t.source} is not null`),
   index('assistant_items_library').on(t.projectId, t.createdAt.desc()),
@@ -10086,5 +10088,41 @@ export const humanAssistant = pgTable('human_assistant', {
   mayReport: boolean('may_report').notNull().default(true),
   mayTeam: boolean('may_team').notNull().default(true),
   showText: boolean('show_text').notNull().default(true),
+  updatedAt,
+});
+
+/**
+ * 0247 · MENU LINKS (the client's assistant v2, tab 11): two menus of one website joined, with a name and the reason
+ * they belong together. A lane that reads one reads the other, and a menu offered under "You could also visit" brings
+ * the menu linked to it. Never a menu with itself, one link per pair in either order (a unique index over the least
+ * and the greatest), and both menus of the link's own website (composite foreign keys, cascading). Functions only.
+ */
+export const assistantMenuLinks = pgTable('assistant_menu_links', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  websiteId: uuid('website_id').notNull().references(() => assistantWebsites.id, { onDelete: 'cascade' }),
+  menuA: uuid('menu_a').notNull(),
+  menuB: uuid('menu_b').notNull(),
+  name: text('name').notNull(),
+  reason: text('reason').notNull(),
+  position: integer('position').notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt,
+});
+
+/**
+ * 0247 · A WEBSITE'S ANSWER OPTIONS AND ITS RULES (tabs 09 and 10), one row per website, made on its first save. No row
+ * is the defaults (app.assistant_rules_default): every option on, and the client's own steps as the rules. Functions only.
+ */
+export const assistantRules = pgTable('assistant_rules', {
+  websiteId: uuid('website_id').primaryKey().references(() => assistantWebsites.id, { onDelete: 'cascade' }),
+  pageFirst: boolean('page_first').notNull(),
+  menuSuggestions: boolean('menu_suggestions').notNull(),
+  menuLinks: boolean('menu_links').notNull(),
+  followUps: boolean('follow_ups').notNull(),
+  visitorFiles: boolean('visitor_files').notNull(),
+  voiceNotes: boolean('voice_notes').notNull(),
+  pastedLinks: boolean('pasted_links').notNull(),
+  rulesText: text('rules_text').notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
   updatedAt,
 });
