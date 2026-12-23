@@ -166,7 +166,10 @@ test('a link pasted in the chat is read by the server and cited, and one that ne
     await expect(cited).toHaveCount(1);
     await expect(cited).toHaveAttribute('data-own', 'no');
     await expect(cited.getByTestId('assistant-source-link')).toHaveAttribute('href', 'https://pages.example/care');
-    await expect(reply.getByTestId('assistant-passage').filter({ hasText: 'cedar blocks' })).toHaveCount(1);
+    const quoted = reply.getByTestId('assistant-passage').filter({ hasText: 'cedar blocks' });
+    await expect(quoted).toHaveCount(1);
+    // Quoted from its paragraph alone: the page's heading is not run into it.
+    await expect(quoted).not.toContainText('Fabric care notes');
     // The page's menu and script were never read as words.
     await expect(reply).not.toContainText('tracking');
 
