@@ -372,3 +372,63 @@ test('Costume AI\'s demo page at phone width: the slots, tutorials filtered by m
     await ctx.close();
   }
 });
+
+test('the admin adds tutorials in the tab, moves one by its own buttons, changes one and removes them', async () => {
+  const request = who().request;
+  const tag = uniqueWord().slice(2, 8);
+  const first = `Fitting notes ${tag}`;
+  const second = `Size chart walk ${tag}`;
+  const page = await who().ctx.newPage();
+  await page.goto('/admin/assistant?tab=share');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
+  const card = page.getByTestId('cms-tutorials');
+  await expect(card).toBeVisible();
+  const add = card.getByTestId('cms-share-tutorial-fields-add');
+  for (const [title, url, menu] of [[first, 'https://vimeo.com/1122334', ''], [second, 'https://youtu.be/abcdefghijk', 'Design Studio › Size chart']] as const) {
+    await add.locator('[data-tut="title"]').pressSequentially(title);
+    await expect(add.locator('[data-tut="title"]')).toHaveValue(title);
+    await add.locator('[data-tut="url"]').pressSequentially(url);
+    await add.locator('[data-tut="duration"]').pressSequentially('4:05');
+    if (menu !== '') await add.locator('[data-tut="menu"]').selectOption(menu);
+    await card.getByTestId('cms-tutorial-add').click();
+    // The fields empty once it is added.
+    await expect(add.locator('[data-tut="title"]')).toHaveValue('');
+  }
+  const idOf = async (title: string): Promise<string> => (await shareTab(request)).tutorials.find((t) => t.title === title)?.id ?? '';
+  const firstId = await idOf(first);
+  const secondId = await idOf(second);
+  expect(firstId).not.toBe('');
+  expect(secondId).not.toBe('');
+  tutorials.push(firstId, secondId);
+  const row = (id: string): Locator => card.locator(`[data-testid="cms-tutorial"][data-tutorial="${id}"]`);
+  await expect(row(secondId)).toContainText('4:05 · Design Studio › Size chart');
+  await expect(row(firstId)).toContainText('No menu');
+
+  // Order is the thing a move changes, so it is read as the two ids' order in what the server sends back.
+  const before = (await shareTab(request)).tutorials.map((t) => t.id);
+  expect(before.indexOf(firstId)).toBeLessThan(before.indexOf(secondId));
+  await row(secondId).getByTestId('cms-tutorial-up').click();
+  await expect.poll(async () => {
+    const ids = (await shareTab(request)).tutorials.map((t) => t.id);
+    return ids.indexOf(secondId) !== -1 && ids.indexOf(secondId) < ids.indexOf(firstId);
+  }).toBe(true);
+
+  await row(firstId).getByTestId('cms-tutorial-edit').click();
+  const edit = row(firstId).getByTestId('cms-share-tutorial-fields-edit');
+  await edit.locator('[data-tut="description"]').pressSequentially('Pins, chalk and the second fitting.');
+  await expect(edit.locator('[data-tut="description"]')).toHaveValue('Pins, chalk and the second fitting.');
+  await row(firstId).getByTestId('cms-tutorial-save').click();
+  await expect(row(firstId).getByTestId('cms-share-tutorial-fields-edit')).toHaveCount(0);
+  await expect(row(firstId)).toContainText('Pins, chalk and the second fitting.');
+
+  for (const id of [firstId, secondId]) {
+    await row(id).getByTestId('cms-tutorial-remove').click();
+    await page.getByTestId('cms-confirm-yes').click();
+    await expect(row(id)).toHaveCount(0);
+    tutorials.splice(tutorials.indexOf(id), 1);
+  }
+  const left = (await shareTab(request)).tutorials.map((t) => t.id);
+  expect(left).not.toContain(firstId);
+  expect(left).not.toContain(secondId);
+  await page.close();
+});
