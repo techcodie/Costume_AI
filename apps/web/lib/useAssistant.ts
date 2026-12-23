@@ -31,7 +31,7 @@ import { answerText, PEOPLE_HINT, peopleOf, peopleText, sourceHref, writtenOf, t
 import type { AssistantChatAsk, AssistantChatLine, AssistantChatSummary, AssistantShown } from './assistant-chats-contract';
 import { useChatsBridge } from './assistant-chats';
 import { afterReply, attachProblem, formatBytes, isAssistantConfig, isAssistantReply, mimeOf, saysOff } from './assistant-chat';
-import { isVoiceName, questionOf } from './voice-notes';
+import { isVoiceName, questionOf, VOICE_OFF } from './voice-notes';
 import { mediaOf, NO_MEDIA, type ShownMedia } from './assistant-media';
 import { assistantRoutes, useAssistantSite } from './assistant-site';
 import { newId } from './new-id';
@@ -305,6 +305,10 @@ export function useAssistant(path: string, typing: () => boolean): {
     if (chats !== null) {
       /* 0246: a voice note goes into the chat by the website's voice-note rules (lib/voice-notes.ts, the store). */
       if (isVoiceName(file.name)) {
+        if (chats.voiceNotes?.on !== true) {
+          setEntries((e) => [...e, { id: newId(), kind: 'note', text: VOICE_OFF, problem: 'type' }]);
+          return;
+        }
         setEntries((e) => [...e, { id: newId(), kind: 'line', text: VOICE_SENT }]);
         void chats.addFile(file).then((refused) => {
           if (refused !== null) setEntries((e) => [...e, { id: newId(), kind: 'note', text: refused, problem: 'type' }]);
