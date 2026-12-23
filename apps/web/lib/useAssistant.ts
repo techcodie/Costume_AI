@@ -26,11 +26,12 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { AssistantAsk, AssistantConfig, AssistantFile, AssistantReply, AssistantReplyKind, AssistantTalkAsk, AssistantTurn } from './assistant-contract';
+import type { AssistantAsk, AssistantConfig, AssistantFile, AssistantLinkRead, AssistantReply, AssistantReplyKind, AssistantTalkAsk, AssistantTurn } from './assistant-contract';
 import { answerText, PEOPLE_HINT, peopleOf, peopleText, sourceHref, writtenOf, type ShownPeople, type ShownWritten } from './assistant-answer';
 import type { AssistantChatAsk, AssistantChatLine, AssistantChatSummary, AssistantShown } from './assistant-chats-contract';
 import { useChatsBridge } from './assistant-chats';
 import { afterReply, attachProblem, formatBytes, isAssistantConfig, isAssistantReply, mimeOf, saysOff } from './assistant-chat';
+import { linkReadOf } from './assistant-share';
 import { mediaOf, NO_MEDIA, type ShownMedia } from './assistant-media';
 import { assistantRoutes, useAssistantSite } from './assistant-site';
 import { newId } from './new-id';
@@ -47,8 +48,9 @@ export interface ShownReply {
   kind: AssistantReplyKind;
   text: string;
   passages: { id: string; text: string; source: number }[];
-  /** `own`: the customer's own attached file (`itemId` null). `page`: a PDF's page, null when the source names none. */
-  sources: { n: number; title: string; own: boolean; page: number | null; href?: string }[];
+  /** `own`: the customer's own attached file (`itemId` null). `page`: a PDF's page, null when the source names none.
+   *  `pasted` (0248): a page whose link was pasted in the chat, opening at its own address. */
+  sources: { n: number; title: string; own: boolean; page: number | null; href?: string; pasted?: true }[];
   visit: { id: string; path: string; href: string }[];
   file: AssistantReply['file'];
   /** What Talk says for it, and the quoted notes' pictures (lib/assistant-media.ts). */
@@ -57,6 +59,8 @@ export interface ShownReply {
   written?: ShownWritten;
   /** "What did someone do?", answered from the activity log by code: a signed-in member, in Costume AI only. */
   people?: ShownPeople;
+  /** 0248: the link pasted in the question, read or not, and why not (lib/assistant-share.ts linkReadOf). */
+  link?: AssistantLinkRead;
 }
 
 /** How one question ended, for Talk (lib/useTalk.ts): what the reply says aloud, the failure's words, or a new page. */
@@ -110,15 +114,19 @@ function shown(reply: AssistantReply, question: string): ShownReply {
     kind: reply.kind,
     text: reply.text,
     passages: reply.passages.map((p) => ({ id: newId(), text: p.text, source: p.source })),
-    // The page's own words come with no library item either; only a visitor's file is their own.
+    // The page's own words, and a pasted link's page (0248), come with no library item either; only a visitor's file is their own.
     sources: reply.sources.map((s) => {
       const href = sourceHref(s);
-      return { n: s.n, title: s.title, own: s.itemId === null && s.from !== 'page', page: s.page ?? null, ...(href === undefined ? {} : { href }) };
+      return {
+        n: s.n, title: s.title, own: s.itemId === null && s.from !== 'page' && s.from !== 'link', page: s.page ?? null,
+        ...(href === undefined ? {} : { href }), ...(s.from === 'link' ? { pasted: true as const } : {}),
+      };
     }),
     visit: reply.visit.map((v) => ({ id: newId(), path: v.path, href: v.href })),
     file: reply.file,
     media: mediaOf(reply, reply.sources),
     written: writtenOf(question, reply, newId),
+    ...linkReadOf(reply),
   };
 }
 
@@ -149,7 +157,7 @@ export function shownAgain(s: AssistantShown, question = ''): ShownReply {
     kind: s.kind,
     text: s.text,
     passages: s.passages.map((p) => ({ id: newId(), text: p.text, source: p.source })),
-    sources: s.sources.map((x) => ({ n: x.n, title: x.title, own: x.itemId === null && x.from !== 'page', page: x.page ?? null })),
+    sources: s.sources.map((x) => ({ n: x.n, title: x.title, own: x.itemId === null && x.from !== 'page' && x.from !== 'link', page: x.page ?? null })),
     visit: s.visit.map((v) => ({ id: newId(), path: v.path, href: v.href })),
     file: null,
     media: NO_MEDIA,

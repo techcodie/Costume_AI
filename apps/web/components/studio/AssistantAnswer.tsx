@@ -8,8 +8,9 @@
  *                   one ends with the website's choice — "Keep in chat" / "Get PDF" — or, when the website sends long
  *                   answers as a PDF, shows its first paragraph and the PDF.
  *   ExactMarker     "Exact passages": the website writes answers with AI, and this one is the library's own words.
- *   AnswerTools     under an answer: Copy (the answer and its sources by title), WhatsApp, Print, the PDF where the
- *                   server can print it, and "Send to the team" for a signed-in member in Costume AI (Customer care).
+ *   AnswerTools     under an answer: the buttons the website's admin chose (0248: Send to our team, WhatsApp, Email,
+ *                   Copy, each written in its layout, lib/assistant-share.ts), Print, and the PDF where the server can
+ *                   print it. "Send to our team" is Customer care for a signed-in member in Costume AI.
  *   PeopleAnswer    "What did someone do?": the counts and the latest ten, read by code from the activity log.
  *
  * lib/assistant-answer.ts holds the words and the checks; nothing here decides what an answer says.
@@ -19,12 +20,14 @@ import '../../app/studio-assistant-answer.css';
 import { useState } from 'react';
 
 import {
-  answerText, PEOPLE_HINT_NOTE, peopleHeadline, peopleOf, peopleText, shareText, teamMessage, whatsappHref,
+  answerText, PEOPLE_HINT_NOTE, peopleHeadline, peopleOf, peopleText, shareText, teamMessage, WHATSAPP_CHARS,
   type ShownPeople, type ShownWritten,
 } from '../../lib/assistant-answer';
 import { sourceMark } from '../../lib/assistant-media';
 import { isEntityKey, nounFor } from '../../lib/entities';
 import { formatDateTime } from '../../lib/sizes';
+import type { AssistantShare } from '../../lib/assistant-contract';
+import { DEFAULT_SHARE, fillLayout, MAIL_CHARS, mailtoTo, subjectOf, teamWayOf, whatsappTo } from '../../lib/assistant-share';
 import type { AssistantSite } from '../../lib/assistant-site';
 import type { ShownReply } from '../../lib/useAssistant';
 import { EntityChip } from '../EntityChip';
@@ -171,17 +174,26 @@ async function copy(text: string): Promise<boolean> {
   }
 }
 
-/** Under an answer: Copy, WhatsApp, Print, the PDF, and "Send to the team" for a signed-in member in Costume AI. */
-export function AnswerTools({ reply, bot, question, member, pdfRoute }: {
+/**
+ * Under an answer: the website's share buttons (0248: Send to our team, WhatsApp, Email, Copy, as its admin chose, each
+ * written in its layout), then Print and the PDF. "Send to our team" is Customer care for a signed-in member in Costume
+ * AI, else the team's email or WhatsApp (lib/assistant-share.ts teamWayOf), and is not drawn when the team has neither.
+ */
+export function AnswerTools({ reply, bot, question, member, pdfRoute, share = DEFAULT_SHARE, pageLink }: {
   reply: ShownReply; bot: string; question: string;
   /** A signed-in member, in Costume AI's own corner: Customer care is theirs to write to. */
   member: boolean; pdfRoute: string;
+  /** 0248: the website's share settings, and the address of the page the person is on ({link}; this page when absent). */
+  share?: AssistantShare; pageLink?: string;
 }): React.ReactElement | null {
   const [said, setSaid] = useState<string | null>(null);
   const [team, setTeam] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
   const pdf = usePdf(pdfRoute, reply.written?.pdf ?? null);
   if (reply.kind !== 'answer') return null;
   const text = reply.people === undefined ? shareText(reply, window.location.origin) : reply.text;
+  const parts = { title: question, text, link: pageLink ?? window.location.href };
+  const teamWay = teamWayOf(share, member);
+  const subject = subjectOf(question, bot);
   const sendTeam = (): void => {
     if (team === 'sending' || team === 'sent') return;
     setTeam('sending');
@@ -193,17 +205,35 @@ export function AnswerTools({ reply, bot, question, member, pdfRoute }: {
   };
   return (
     <div className="sv-ans-tools" role="group" aria-label="Share this answer" data-testid="assistant-tools">
-      <button type="button" onClick={() => { void copy(text).then((ok) => setSaid(ok ? 'Copied.' : 'This browser would not copy it.')); }} data-testid="assistant-copy">Copy</button>
-      <a href={whatsappHref(text)} target="_blank" rel="noopener noreferrer" data-testid="assistant-whatsapp">WhatsApp</a>
+      {share.buttons.map((b) => {
+        const mailBody = (): string => fillLayout(share.layout, parts, MAIL_CHARS);
+        const waBody = (): string => fillLayout(share.layout, parts, WHATSAPP_CHARS);
+        switch (b) {
+          case 'team':
+            if (teamWay === 'care') {
+              return (
+                <button key={b} type="button" onClick={sendTeam} disabled={team === 'sending' || team === 'sent'} data-testid="assistant-send-team" data-way="care" data-state={team}>
+                  {team === 'sent' ? 'Sent to our team' : team === 'sending' ? 'Sending…' : 'Send to our team'}
+                </button>
+              );
+            }
+            if (teamWay === 'mail') return <a key={b} href={mailtoTo(share.teamEmail, subject, mailBody())} data-testid="assistant-send-team" data-way="mail">Send to our team</a>;
+            if (teamWay === 'whatsapp') {
+              return <a key={b} href={whatsappTo(share.teamWhatsapp, waBody())} target="_blank" rel="noopener noreferrer" data-testid="assistant-send-team" data-way="whatsapp">Send to our team</a>;
+            }
+            return null;
+          case 'whatsapp': return <a key={b} href={whatsappTo(share.teamWhatsapp, waBody())} target="_blank" rel="noopener noreferrer" data-testid="assistant-whatsapp">WhatsApp</a>;
+          case 'email': return <a key={b} href={mailtoTo(share.teamEmail, subject, mailBody())} data-testid="assistant-email">Email</a>;
+          case 'copy':
+            return (
+              <button key={b} type="button" onClick={() => { void copy(fillLayout(share.layout, parts, Infinity)).then((ok) => setSaid(ok ? 'Copied.' : 'This browser would not copy it.')); }} data-testid="assistant-copy">Copy</button>
+            );
+        }
+      })}
       <button type="button" onClick={() => printAnswer(bot, question, reply.people === undefined ? answerText(reply) + sourcesBlock(reply) : reply.text)} data-testid="assistant-print">Print</button>
       {reply.written?.pdf === undefined || reply.written.pdf === null ? null : (
         <button type="button" onClick={pdf.open} disabled={pdf.busy} data-testid="assistant-pdf">{pdf.busy ? 'Making the PDF…' : 'PDF'}</button>
       )}
-      {member ? (
-        <button type="button" onClick={sendTeam} disabled={team === 'sending' || team === 'sent'} data-testid="assistant-send-team" data-state={team}>
-          {team === 'sent' ? 'Sent to the team' : team === 'sending' ? 'Sending…' : 'Send to the team'}
-        </button>
-      ) : null}
       {said === null ? null : <span className="sv-ans-said" role="status">{said}</span>}
       {team === 'failed' ? <span className="sv-ans-bad" role="alert">It could not be sent. Try again.</span> : null}
       {pdf.problem === null ? null : <span className="sv-ans-bad" role="alert" data-testid="assistant-pdf-problem">{pdf.problem}</span>}

@@ -38,7 +38,7 @@ import { HELPER_ASK_EVENT } from '../../lib/actions';
 import { useFeatures } from '../../lib/features';
 import { intentOf } from '../../lib/ask';
 import { ATTACH_ACCEPT, fileReadLine, fillBot, formatBytes, launcherLine, pageMark, safeHref, withType } from '../../lib/assistant-chat';
-import type { AssistantMessages } from '../../lib/assistant-contract';
+import type { AssistantMessages, AssistantShare } from '../../lib/assistant-contract';
 import { mediaLine, sourceMark } from '../../lib/assistant-media';
 import type { CareContacts } from '../../lib/care';
 import { useAssistantSite } from '../../lib/assistant-site';
@@ -52,6 +52,7 @@ import { useServerVoice } from '../../lib/useServerVoice';
 import type { StudioIconName } from '../../lib/studio-icons';
 import { AskTurnView } from '../AskConversation';
 import { WRITTEN_HOW } from '../../lib/assistant-answer';
+import { shareFrom } from '../../lib/assistant-share';
 import { QUOTED_LINE } from '../../lib/assistant-document';
 import { AnswerTools, ExactMarker, openAnswerPdf, PeopleAnswer, pdfRouteOf, WrittenAnswer } from './AssistantAnswer';
 import { SaveChat } from './AssistantDocument';
@@ -87,20 +88,45 @@ function Go({ href, className, testId, children }: { href: string; className?: s
     : <a href={safe} className={className} target="_blank" rel="noopener noreferrer" onClick={site === null ? undefined : go} data-testid={testId}>{children}</a>;
 }
 
-/** His "Talk to our team" and "Book a demo", to the contact page with `?type=team` or `?type=demo`. */
-function TeamOrDemo({ contactHref, messages }: { contactHref: string; messages: AssistantMessages }): React.ReactElement | null {
-  if (safeHref(contactHref) === null) return null;
+/**
+ * His "Talk to our team", to the contact page with `?type=team`, and "Book a demo": the website's demo page (0248),
+ * or the contact page with `?type=demo` from an API before it. A website's demo page is on this app's address, which
+ * its page will not follow, so in its frame it opens in a tab of its own.
+ */
+function TeamOrDemo({ contactHref, demoHref, messages }: { contactHref: string; demoHref: string; messages: AssistantMessages }): React.ReactElement | null {
+  const site = useAssistantSite();
+  const team = safeHref(contactHref) === null ? null : withType(contactHref, 'team');
+  const page = demoHref === '' ? null : safeHref(demoHref);
+  const demo = page ?? (team === null ? null : withType(contactHref, 'demo'));
+  if (team === null && demo === null) return null;
   return (
     <div className="sv-asst-ctas">
-      <Go href={withType(contactHref, 'team')} testId="assistant-team">{messages.team}</Go>
-      <Go href={withType(contactHref, 'demo')} testId="assistant-demo">{messages.demo}</Go>
+      {team === null ? null : <Go href={team} testId="assistant-team">{messages.team}</Go>}
+      {demo === null ? null : site !== null && page !== null
+        ? <a href={page} target="_blank" rel="noopener noreferrer" data-testid="assistant-demo">{messages.demo}</a>
+        : <Go href={demo} testId="assistant-demo">{messages.demo}</Go>}
     </div>
+  );
+}
+
+/** 0248: a link pasted in the question: read, and opening where it points; or why it could not be read. */
+function LinkRead({ link }: { link: NonNullable<ShownReply['link']> }): React.ReactElement {
+  const href = safeHref(link.url);
+  if (link.read === 'failed') return <p className="sv-asst-fread" data-testid="assistant-link-read" data-read="failed">That page could not be read: {link.reason ?? 'it could not be reached'}.</p>;
+  return (
+    <p className="sv-asst-fread" data-testid="assistant-link-read" data-read="text">
+      Read the page {href === null ? <>“{link.title ?? link.url}”</> : <a href={href} target="_blank" rel="noopener noreferrer nofollow">“{link.title ?? link.url}”</a>}
+    </p>
   );
 }
 
 /** One reply from the library: the passages with their [n], the sources they came from, and where else to look. */
 /** What a reply needs from the corner since 0245 (AssistantAnswer.tsx). */
-interface ReplyFrame { bot: string; writes: boolean; member: boolean; pdfRoute: string }
+interface ReplyFrame {
+  bot: string; writes: boolean; member: boolean; pdfRoute: string;
+  /** 0248: the website's share settings, and the page the person is on (its address for {link}; this page when absent). */
+  share: AssistantShare; pageLink?: string;
+}
 
 function Reply({ entryId, reply, messages, contactHref, frame }: {
   entryId: string; reply: ShownReply; messages: AssistantMessages; contactHref: string; frame: ReplyFrame;
@@ -114,7 +140,7 @@ function Reply({ entryId, reply, messages, contactHref, frame }: {
     return (
       <div className="sv-cm sv-bot sv-rich sv-asst-reply" data-testid="assistant-reply" data-kind="people">
         <PeopleAnswer people={reply.people} />
-        <AnswerTools reply={reply} bot={frame.bot} question={question} member={frame.member} pdfRoute={frame.pdfRoute} />
+        <AnswerTools reply={reply} bot={frame.bot} question={question} member={frame.member} pdfRoute={frame.pdfRoute} share={frame.share} pageLink={frame.pageLink} />
       </div>
     );
   }
@@ -142,7 +168,9 @@ function Reply({ entryId, reply, messages, contactHref, frame }: {
                 {reply.sources.map((s) => (
                   <li key={s.n} id={sourceId(s.n)} tabIndex={-1} data-testid="assistant-source" data-n={s.n} data-own={s.own ? 'yes' : 'no'}
                     data-page={s.page ?? undefined}>
-                    {sourceMark(s.n)} {s.href === undefined ? s.title : <Go href={s.href} testId="assistant-source-link">{s.title}</Go>}{pageMark(s.page)}{s.own ? ' · your file' : ''}
+                    {sourceMark(s.n)} {s.href === undefined ? s.title : s.pasted === true
+                      ? <a href={safeHref(s.href) ?? undefined} target="_blank" rel="noopener noreferrer nofollow" data-testid="assistant-source-link">{s.title}</a>
+                      : <Go href={s.href} testId="assistant-source-link">{s.title}</Go>}{pageMark(s.page)}{s.own ? ' · your file' : ''}
                   </li>
                 ))}
               </ul>
@@ -151,14 +179,15 @@ function Reply({ entryId, reply, messages, contactHref, frame }: {
         </>
       ) : <p>{reply.text}</p>}
       {reply.file === null ? null : <p className="sv-asst-fread" data-testid="assistant-file-read" data-read={reply.file.read}>{fileReadLine(reply.file)}</p>}
+      {reply.link === undefined ? null : <LinkRead link={reply.link} />}
       {reply.visit.length === 0 ? null : (
         <div className="sv-asst-visit" data-testid="assistant-visit">
           <small>{messages.visit}</small>
           {reply.visit.map((v) => <Go key={v.id} href={v.href} testId="assistant-visit-link">{v.path}</Go>)}
         </div>
       )}
-      {reply.kind === 'confused' || written?.offerTeam === true ? <TeamOrDemo contactHref={contactHref} messages={messages} /> : null}
-      <AnswerTools reply={reply} bot={frame.bot} question={question} member={frame.member} pdfRoute={frame.pdfRoute} />
+      {reply.kind === 'confused' || written?.offerTeam === true ? <TeamOrDemo contactHref={contactHref} demoHref={frame.share.demoHref} messages={messages} /> : null}
+      <AnswerTools reply={reply} bot={frame.bot} question={question} member={frame.member} pdfRoute={frame.pdfRoute} share={frame.share} pageLink={frame.pageLink} />
     </div>
   );
 }
@@ -180,7 +209,7 @@ function Entry({ entry, messages, contactHref, frame }: { entry: ChatEntry; mess
       return (
         <div className="sv-cm sv-bot sv-asst-cta" data-testid="assistant-prompt" data-why={entry.why}>
           <p>{entry.text}</p>
-          <TeamOrDemo contactHref={contactHref} messages={messages} />
+          <TeamOrDemo contactHref={contactHref} demoHref={frame.share.demoHref} messages={messages} />
         </div>
       );
     case 'failed': return <div className="sv-asst-note sv-bad" data-testid="assistant-failed">{entry.text}</div>;
@@ -352,7 +381,10 @@ export function StudioChat({ page, pageName, me, care, shell }: {
   const typing = question.trim() !== '';
   const phone = care?.phone ?? null;
   const name = on === null ? 'Costume AI' : on.config.bot;
-  const frame = { bot: name, writes: on?.config.writes === true, member: me !== null && site === null, pdfRoute };
+  const frame: ReplyFrame = {
+    bot: name, writes: on?.config.writes === true, member: me !== null && site === null, pdfRoute, share: shareFrom(on?.config.share),
+    ...(site === null ? {} : { pageLink: site.hostPage ?? '' }),
+  };
   const started = on === null ? turns.length > 0 : assistant.entries.length > 0;
   const opening = on === null ? '' : fillBot(on.config.opening.text, on.config.bot).trim();
   const lanes = on === null ? [] : on.config.lanes;
