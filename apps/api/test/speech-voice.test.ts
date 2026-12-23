@@ -295,11 +295,14 @@ describe('the human assistant\'s settings (0243)', () => {
     quietLine: 'Take your time. I am still here. I can say that again, make a PDF report, or connect you with our team.',
     lang: 'en-IN', voice: '', rate: 0.9, pitch: 1, pauseMs: 600, patienceSeconds: 12, mayOpen: true, mayReport: true, mayTeam: true, showText: true,
   };
+  // 0246: this app's own row speaks with the natural voice (as it did before the choice existed); a save without the
+  // field keeps it.
+  const HOME = { ...DEFAULTS, voiceSource: 'natural' };
 
   it('a fresh platform reads his tab 08, for anyone, with no session', async () => {
     const r = await call(null, 'GET', '/v1/human-assistant');
     expect(r.statusCode, r.body).toBe(200);
-    expect(r.json()).toEqual(DEFAULTS);
+    expect(r.json()).toEqual(HOME);
     expect(r.headers['cache-control']).toBe('no-store');
   });
 
@@ -308,7 +311,7 @@ describe('the human assistant\'s settings (0243)', () => {
     const saved = await call('boss', 'PUT', '/v1/admin/cms/assistant/human', next);
     expect(saved.statusCode, saved.body).toBe(200);
     expect(saved.json()).toMatchObject({ ...next, name: 'Asha' });
-    expect((await call(null, 'GET', '/v1/human-assistant')).json()).toEqual({ ...next, name: 'Asha' });
+    expect((await call(null, 'GET', '/v1/human-assistant')).json()).toEqual({ ...next, name: 'Asha', voiceSource: 'natural' });
     const [audit] = await owner<{ n: number }[]>`select count(*)::int as n from admin_audit where action = 'assistant.human_save' and target_id = 'human'`;
     expect(audit?.n).toBe(1);
     const back = await call('boss', 'PUT', '/v1/admin/cms/assistant/human', DEFAULTS);
@@ -334,7 +337,7 @@ describe('the human assistant\'s settings (0243)', () => {
       expect(r.statusCode, r.body).toBe(400);
       expect((r.json() as { error: string }).error).toMatch(said);
     }
-    expect((await call(null, 'GET', '/v1/human-assistant')).json()).toEqual(DEFAULTS);
+    expect((await call(null, 'GET', '/v1/human-assistant')).json()).toEqual(HOME);
   });
 
   it('each website has her own row: saved for one, the others keep theirs; a website that is not there is 404', async () => {
@@ -350,7 +353,7 @@ describe('the human assistant\'s settings (0243)', () => {
       expect(saved.statusCode, saved.body).toBe(200);
       expect((await call('boss', 'GET', `/v1/admin/cms/assistant/human?website=${site}`)).json()).toMatchObject(theirs);
       // This app's own row, by no website and by its id, is untouched.
-      expect((await call(null, 'GET', '/v1/human-assistant')).json()).toEqual(DEFAULTS);
+      expect((await call(null, 'GET', '/v1/human-assistant')).json()).toEqual(HOME);
       const [home] = await owner<{ id: string }[]>`select id from assistant_websites where home`;
       expect((await call('boss', 'GET', `/v1/admin/cms/assistant/human?website=${home?.id ?? ''}`)).json()).toMatchObject(DEFAULTS);
       const [audit] = await owner<{ n: number }[]>`select count(*)::int as n from admin_audit
@@ -380,6 +383,6 @@ describe('the human assistant\'s settings (0243)', () => {
       expect(w.statusCode, `${who}: ${w.body}`).toBeGreaterThanOrEqual(403);
       expect(w.statusCode).toBeLessThan(500);
     }
-    expect((await call(null, 'GET', '/v1/human-assistant')).json()).toEqual(DEFAULTS);
+    expect((await call(null, 'GET', '/v1/human-assistant')).json()).toEqual(HOME);
   });
 });

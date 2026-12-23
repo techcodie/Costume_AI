@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AskOptions } from '../lib/useAssistant';
-import { latest, ON_SCREEN, STOPPED_LISTENING, TalkController } from '../lib/useTalk';
+import { CANNOT_LISTEN, latest, ON_SCREEN, STOPPED_LISTENING, talkTypeOnly, TalkController } from '../lib/useTalk';
 
 type Results = ({ transcript: string }[] & { isFinal: boolean })[];
 
@@ -521,5 +521,56 @@ describe('what the recogniser heard', () => {
     // A browser that never says whether a result is final gives only final ones.
     expect(latest({ results: [piece('what about silk')] })).toEqual({ text: 'what about silk', final: true });
     expect(latest({ results: [] })).toEqual({ text: '', final: false });
+  });
+});
+
+/*
+ * 0246 · A BROWSER THAT CANNOT LISTEN (Firefox), FOR SOMEBODY NOT SIGNED IN: no recogniser and no clip to stand in.
+ * The human assistant still opens there: she answers aloud what is typed, and nothing tries to listen, so nothing
+ * fails and nothing pauses.
+ */
+describe('typed, where the browser cannot listen (0246)', () => {
+  const deaf = (typeOnly: boolean): { ctl: TalkController; asks: { question: string; opts: AskOptions }[]; states: string[] } => {
+    vi.stubGlobal('SpeechRecognition', undefined);
+    vi.stubGlobal('webkitSpeechRecognition', undefined);
+    const asks: { question: string; opts: AskOptions }[] = [];
+    const states: string[] = [];
+    const ctl = new TalkController((st) => states.push(st.mode), () => undefined, () => undefined, () => (question, opts) => { asks.push({ question, opts }); },
+      { serverVoice: () => false }, { typeOnly: () => typeOnly });
+    return { ctl, asks, states };
+  };
+
+  it('knows a browser that can only answer what is typed: no recogniser, and a voice', () => {
+    expect(talkTypeOnly()).toBe(false);
+    vi.stubGlobal('SpeechRecognition', undefined);
+    vi.stubGlobal('webkitSpeechRecognition', undefined);
+    expect(talkTypeOnly()).toBe(true);
+    vi.stubGlobal('speechSynthesis', undefined);
+    expect(talkTypeOnly()).toBe(false);
+  });
+
+  it('answers a typed question aloud and waits for the next, never trying to listen', async () => {
+    const { ctl, asks, states } = deaf(true);
+    ctl.start();
+    ctl.dispatch({ type: 'speak', text: 'Hello, I am Meera.' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(synth.spoken.map((u) => u.text)).toEqual(['Hello, I am Meera.']);
+    synth.finish();
+    expect(ctl.state).toEqual({ mode: 'listening', turn: 1, quiet: 0 });
+    ctl.dispatch({ type: 'heard', text: 'what sizes do you stock' });
+    expect(asked(asks, 0).question).toBe('what sizes do you stock');
+    asked(asks, 0).opts.onSettled({ kind: 'reply', entryId: 'e1', spoken: 'Sizes 6 to 18.' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(synth.spoken.map((u) => u.text)).toEqual(['Hello, I am Meera.', 'Sizes 6 to 18.']);
+    synth.finish();
+    expect(ctl.state).toEqual({ mode: 'listening', turn: 2, quiet: 0 });
+    expect(states).not.toContain('paused');
+    expect(FakeRecognition.all).toHaveLength(0);
+  });
+
+  it('without the typed mode, the same browser pauses with the line that says why', () => {
+    const { ctl } = deaf(false);
+    ctl.start();
+    expect(ctl.state).toEqual({ mode: 'paused', turn: 0, problem: CANNOT_LISTEN });
   });
 });

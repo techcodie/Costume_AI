@@ -61,6 +61,20 @@ export interface TalkExtras {
   listenLang?: () => string;
   /** Where the browser cannot listen: a clip recorder, for a signed-in member (lib/clip-ear.ts); null for anybody else. */
   ear?: () => ClipEar | null;
+  /**
+   * 0246 · where the browser can neither listen nor record, the person types and the voice answers aloud: listening
+   * is then not tried at all, so it never fails, and a typed line is asked and said as a heard one is.
+   */
+  typeOnly?: () => boolean;
+}
+
+/**
+ * 0246 · whether the voice can only answer what is typed: no recogniser, no clip to stand in for one, and a voice to
+ * speak with. Read in the browser only.
+ */
+export function talkTypeOnly(ear = false): boolean {
+  return recognitionCtor() === null && !(ear && clipEarAvailable())
+    && typeof window.speechSynthesis !== 'undefined' && typeof window.SpeechSynthesisUtterance !== 'undefined';
 }
 
 /** Why Talk cannot run here, or null. Read in the browser only. `ear`: a recorded clip may stand in for listening. */
@@ -188,6 +202,7 @@ export class TalkController {
         this.listenByClip(ear);
         return;
       }
+      if (this.extras.typeOnly?.() === true) return;
       this.dispatch({ type: 'micFailed', problem: CANNOT_LISTEN });
       return;
     }
@@ -338,6 +353,8 @@ export interface Talk {
   unsupported: string | null;
   /** A clip is being recorded in place of the browser's recogniser: "Done speaking" sends it now. */
   recording: boolean;
+  /** 0246 · on, and the person types while the voice answers aloud: this browser cannot listen (TalkOptions.typeIfDeaf). */
+  typeOnly: boolean;
   /** Talk on. `opening`: a line said first (the human assistant's greeting), then it listens. False where it cannot. */
   start: (opening?: string) => boolean;
   end: () => void;
@@ -364,6 +381,8 @@ export interface TalkOptions {
   listenLang?: string;
   /** A signed-in member: where the browser cannot listen, a recorded clip stands in (lib/clip-ear.ts). */
   ear?: boolean;
+  /** 0246 · where the browser cannot listen and no clip stands in, start anyway: typed lines are answered aloud. */
+  typeIfDeaf?: boolean;
 }
 
 export function useTalk(ask: Ask, opts: TalkOptions = {}): Talk {
@@ -375,6 +394,8 @@ export function useTalk(ask: Ask, opts: TalkOptions = {}): Talk {
   const [hearing, setHearing] = useState<string | null>(null);
   const [unsupported, setUnsupported] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
+  const [typeOnly, setTypeOnly] = useState(false);
+  const typeOnlyNow = useRef(false);
   const askNow = useRef(ask);
   askNow.current = ask;
   const ear = useRef<ClipEar | null>(null);
@@ -387,6 +408,7 @@ export function useTalk(ask: Ask, opts: TalkOptions = {}): Talk {
     }, {
       command: (said) => now.current.command?.(said) ?? null,
       listenLang: () => now.current.listenLang ?? 'en-IN',
+      typeOnly: () => typeOnlyNow.current,
       ear: () => {
         if (now.current.ear !== true || !clipEarAvailable()) return null;
         if (ear.current === null) ear.current = new ClipEar(setRecording);
@@ -399,9 +421,12 @@ export function useTalk(ask: Ask, opts: TalkOptions = {}): Talk {
 
   const start = useCallback((opening?: string): boolean => {
     const why = talkUnsupported(now.current.ear === true);
-    setUnsupported(why);
+    const typing = why === CANNOT_LISTEN && now.current.typeIfDeaf === true && talkTypeOnly(now.current.ear === true);
+    typeOnlyNow.current = typing;
+    setTypeOnly(typing);
+    setUnsupported(typing ? null : why);
     setNote(null);
-    if (why !== null) return false;
+    if (why !== null && !typing) return false;
     ctl.current?.start();
     if (opening !== undefined && opening.trim() !== '') ctl.current?.dispatch({ type: 'speak', text: opening });
     return true;
@@ -425,6 +450,6 @@ export function useTalk(ask: Ask, opts: TalkOptions = {}): Talk {
 
   return {
     state, on: state.mode !== 'off', hearing: state.mode === 'listening' ? hearing : null, note, serverVoice, unsupported, recording,
-    start, end, hush, resume, say, speak, doneSpeaking,
+    typeOnly: typeOnly && state.mode !== 'off', start, end, hush, resume, say, speak, doneSpeaking,
   };
 }

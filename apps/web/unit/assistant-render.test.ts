@@ -69,10 +69,10 @@ const buttons = (html: string): { words: string; label: string | null }[] =>
   });
 
 const noop = (): void => undefined;
-function talkIn(state: TalkState, more: Partial<Pick<Talk, 'hearing' | 'note' | 'unsupported' | 'serverVoice' | 'recording'>> = {}): Talk {
+function talkIn(state: TalkState, more: Partial<Pick<Talk, 'hearing' | 'note' | 'unsupported' | 'serverVoice' | 'recording' | 'typeOnly'>> = {}): Talk {
   return {
     state, on: state.mode !== 'off', hearing: more.hearing ?? null, note: more.note ?? null, unsupported: more.unsupported ?? null,
-    serverVoice: more.serverVoice ?? false, recording: more.recording ?? false,
+    serverVoice: more.serverVoice ?? false, recording: more.recording ?? false, typeOnly: more.typeOnly ?? false,
     start: () => true, end: noop, hush: noop, resume: noop, say: () => false, speak: noop, doneSpeaking: noop,
   };
 }
@@ -212,6 +212,8 @@ describe('her panel', () => {
     expect(privacyLine(true, true, 'OpenAI')).toBe(`${CLIP_NOTE} ${VOICE_BY_OPENAI} ${OWN_FILE_NOT_SENT}`);
     // Not by clip: as Talk always said.
     expect(privacyLine(false, false, 'OpenAI')).toBe(TALK_NOTE);
+    // 0246: typed only, nothing is listened to, and the line says nothing about listening.
+    expect(privacyLine(false, false, 'OpenAI', true)).toBe('Answers are read in your browser’s own voice.');
     expect(privacyLine(false, true, 'OpenAI')).toBe(`${TALK_LISTENS_NOTE} ${VOICE_BY_OPENAI} ${OWN_FILE_NOT_SENT}`);
   });
 

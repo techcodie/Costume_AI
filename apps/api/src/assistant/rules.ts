@@ -145,8 +145,13 @@ export function applyOptions<A extends { history: AssistantTurn[]; file: unknown
     next = { ...next, file: undefined };
   }
   if (extra === undefined) return { a: next, extra, refusedFile };
-  // The page's own text is the item from the page (`from`); a visitor's saved file is the other kind with no item id.
-  const items = extra.items.filter((it) => (it.from === 'page' ? options.pageFirst : it.id !== null || options.visitorFiles));
+  // The page's own text is the item from the page (`from`); a visitor's saved file is the other kind with no item id,
+  // and a voice note's words (0246, `voice`) answer to the "Voice notes" switch instead.
+  const items = extra.items.filter((it) => {
+    if (it.from === 'page') return options.pageFirst;
+    if (it.id !== null) return true;
+    return it.voice === true ? options.voiceNotes : options.visitorFiles;
+  });
   // "Only this page" needs the page: without it the library is read, as when a server asks with no page.
   const libraryOff = extra.libraryOff && options.pageFirst;
   return { a: next, extra: items.length === 0 && !libraryOff ? undefined : { items, libraryOff }, refusedFile };
@@ -168,6 +173,8 @@ export interface RulesPageInput {
   /** Answers are written by AI now: the switch is on and the month's cap is not reached. */
   writes: boolean;
   lanes: string[];
+  /** 0246: who may send a voice note on this website, and how long one may be. */
+  voice: { forVisitors: boolean; forMembers: boolean; maxMinutes: number };
 }
 
 /** The admin's steps, one a line, and the facts of this website's chat for the person reading, in plain words. */
@@ -203,6 +210,13 @@ export function rulesPage(r: RulesPageInput): AssistantRulesPage {
     const more = r.home && !signedIn && r.prefs.memberFileMB > r.prefs.visitorFileMB ? ` (signed in, up to ${r.prefs.memberFileMB} MB)` : '';
     add('files', `You may add a PDF, a Word file (.docx) or a text file to your chat, up to ${mb} MB${more}. It is read for your chat only. Scanned pages, photos, ZIP files and videos are not read.`);
   }
+
+  // 0246: a voice note, when tab 09's switch is on and this person is one the website takes them from.
+  const voiceFor = signedIn ? r.voice.forMembers : r.voice.forVisitors;
+  if (r.options.voiceNotes && voiceFor) {
+    add('voice', `You can send a voice note of up to ${r.voice.maxMinutes} minute${r.voice.maxMinutes === 1 ? '' : 's'}: its words are written out and answered like a typed question.`);
+  } else if (r.options.voiceNotes && r.home && !signedIn && r.voice.forMembers) add('voice', 'Signed in, you can send a voice note.');
+  else add('voice', 'Voice notes are not taken in this chat.');
 
   // 0248: a link pasted in the chat is read, that one page only (assistant/pasted-turn.ts), when the switch is on.
   add('links', r.options.pastedLinks

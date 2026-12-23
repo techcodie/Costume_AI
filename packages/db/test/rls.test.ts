@@ -269,6 +269,9 @@ describe('the enforcement flags themselves', () => {
       assistant_menu_links: 'name', assistant_rules: 'rules_text',
       // 0248 · share settings and the demo page, its tutorials, its requests (each also a lead), and pages pasted in a chat.
       assistant_share: 'layout', assistant_tutorials: 'url', assistant_demo_requests: 'phone', assistant_chat_links: 'url',
+      // 0246 · a website's voice-note limits: functions only. It has no text column, so its policy reads a number as
+      // text, which can never be an organisation's id.
+      assistant_voice_notes: '(max_mb)::text',
     };
     const TWO_PARTY: Record<string, [string, string]> = {
       lead_applications: ['poster_org_id', 'applicant_org_id'],

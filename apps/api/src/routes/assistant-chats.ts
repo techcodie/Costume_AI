@@ -17,6 +17,12 @@
  *
  * Expired chats, with their files, are deleted when the API boots and once a day after, in this process (live has
  * no queue server); a file a stopped server left half read is read again at boot.
+ *
+ * 0246 · A VOICE NOTE is a chat file too (assistant/voice-notes.ts): checked against the website's voice-note limits
+ * and who may send one (an anonymous visitor only when the website allows it), then turned into words in the
+ * background by the transcription service. It counts as one of the website's questions for the day (another
+ * website's; this app's own corner has no daily count, as its answers have none) and against its monthly cap, which
+ * is checked before the service is asked and charged with what it cost after.
  */
 import { randomUUID } from 'node:crypto';
 
@@ -30,10 +36,14 @@ import {
   type FileHit,
 } from '../assistant/chats.js';
 import type {
-  AssistantChat, AssistantChatFile, AssistantChatFileStarted, AssistantChatPrefs, AssistantChatsState, AssistantChatSummary,
+  AssistantChat, AssistantChatFile, AssistantChatFileStarted, AssistantChatPrefs, AssistantChatsState, AssistantChatsVoiceState, AssistantChatSummary,
+  AssistantVoicePrefs,
 } from '../assistant/chats-contract.js';
 import type { AssistantReply, AssistantWritten } from '../assistant/contract.js';
 import type { EngineItem } from '../assistant/engine.js';
+import {
+  VOICE_CAP, VOICE_DAY, VOICE_DEFAULTS, VOICE_OFF, voiceAllowed, voiceTooBig, voiceTooLong, tooLong, type VoicePrefs,
+} from '../assistant/voice-notes.js';
 import { originAllowed, originOfUrl, PUBLIC_ID, requestOrigin } from '../assistant/websites.js';
 import { LoginThrottle, type ThrottleConfig } from '../auth/throttle.js';
 import type { Storage } from '../storage.js';
@@ -78,6 +88,14 @@ async function one<T>(rows: Promise<{ v: T }[]>): Promise<T> {
 
 const prefsOf = async (sql: postgres.Sql, websiteId: string): Promise<AssistantChatPrefs> =>
   (await one(sql<{ v: AssistantChatPrefs | null }[]>`select app.assistant_chat_prefs(${websiteId}::uuid) as v`)) ?? DEFAULT_PREFS;
+
+/** 0246: a website's voice-note limits, his defaults when it has none. */
+const voicePrefsOf = async (sql: postgres.Sql, websiteId: string): Promise<VoicePrefs> =>
+  (await one(sql<{ v: VoicePrefs | null }[]>`select app.assistant_voice_prefs(${websiteId}::uuid) as v`)) ?? VOICE_DEFAULTS;
+
+/** 0246: whether the website's monthly cap (0245) is reached. */
+const capReached = async (sql: postgres.Sql, websiteId: string): Promise<boolean> =>
+  (await one(sql<{ v: { capReached: boolean } }[]>`select app.assistant_outputs(${websiteId}::uuid) as v`)).capReached;
 
 export function createAssistantChats(options: {
   sql: postgres.Sql;
@@ -225,7 +243,11 @@ export function registerAssistantChats(app: FastifyInstance, orgRoute: OrgRouteW
     const latest = chats.find((c) => c.pageKey === pageKey) ?? null;
     const current = latest === null ? null
       : await one(sql<{ v: AssistantChat | null }[]>`select app.assistant_chat_get(${latest.id}::uuid, ${w.at.websiteId}::uuid, ${w.owner.user}::uuid, ${w.owner.visitor}::text) as v`);
-    const out: AssistantChatsState = {
+    const voice = await voicePrefsOf(sql, w.at.websiteId);
+    // 0246's who-may-send, and 0247's "Voice notes" switch (tab 09): both must allow it.
+    const voiceOn = voiceAllowed(voice, w.owner.user !== null) && await optionOn(sql, w.at.websiteId, 'voiceNotes');
+    const out: AssistantChatsState & AssistantChatsVoiceState = {
+      voiceNotes: { on: voiceOn, maxMB: voice.maxMB, maxMinutes: voice.maxMinutes },
       prefs: {
         chatsPer: prefs.chatsPer, filesOn: prefs.filesOn, answerFrom: prefs.answerFrom, look: prefs.look,
         maxFileMB: w.owner.user === null ? prefs.visitorFileMB : prefs.memberFileMB,
@@ -242,8 +264,6 @@ export function registerAssistantChats(app: FastifyInstance, orgRoute: OrgRouteW
   app.post('/v1/chats/:site/files', async (request, reply) => {
     const w = await who(request, reply);
     if (!w.ok) return w.refused;
-    // 0247: the website's "Visitors' files" switch (tab 09).
-    if (!(await optionOn(sql, w.at.websiteId, 'visitorFiles'))) return reply.code(403).send({ error: FILES_OFF });
     const gate = fileGate.check(null, Date.now());
     if (!gate.ok) return reply.code(429).header('retry-after', String(gate.retryAfterSeconds)).send({ error: BUSY(gate.retryAfterSeconds) });
     const b = obj(request.body);
@@ -256,8 +276,22 @@ export function registerAssistantChats(app: FastifyInstance, orgRoute: OrgRouteW
     const kind: ChatFileKind | null = chatFileKind(name);
     if (kind === null) return reply.code(400).send({ error: FILE_KINDS_LINE });
     const prefs = await prefsOf(sql, w.at.websiteId);
-    const mb = w.owner.user === null ? prefs.visitorFileMB : prefs.memberFileMB;
-    if (size > mb * 1024 * 1024) return reply.code(413).send({ error: TOO_BIG(mb) });
+    // 0246: a voice note, by the website's voice-note rules: who may send one, how big and how long, and the month.
+    const declared = typeof b['seconds'] === 'number' && Number.isFinite(b['seconds']) && b['seconds'] >= 0 ? b['seconds'] : null;
+    // 0247: tab 09's switches, "Voice notes" for a voice note and "Visitors' files" for any other file.
+    if (!(await optionOn(sql, w.at.websiteId, kind === 'voice' ? 'voiceNotes' : 'visitorFiles'))) {
+      return reply.code(403).send({ error: kind === 'voice' ? VOICE_OFF : FILES_OFF });
+    }
+    if (kind === 'voice') {
+      const voice = await voicePrefsOf(sql, w.at.websiteId);
+      if (!voiceAllowed(voice, w.owner.user !== null)) return reply.code(403).send({ error: VOICE_OFF });
+      if (size > voice.maxMB * 1024 * 1024) return reply.code(413).send({ error: voiceTooBig(voice.maxMB) });
+      if (tooLong(declared, voice.maxMinutes)) return reply.code(413).send({ error: voiceTooLong(voice.maxMinutes) });
+      if (await capReached(sql, w.at.websiteId)) return reply.code(429).send({ error: VOICE_CAP });
+    } else {
+      const mb = w.owner.user === null ? prefs.visitorFileMB : prefs.memberFileMB;
+      if (size > mb * 1024 * 1024) return reply.code(413).send({ error: TOO_BIG(mb) });
+    }
     const presignAt = options.storage.presignUploadAt;
     if (presignAt === undefined) return reply.code(503).send({ error: 'Files cannot be added here just now.' });
     const rawChat = b['chatId'];
@@ -276,6 +310,11 @@ export function registerAssistantChats(app: FastifyInstance, orgRoute: OrgRouteW
     const file = await one(sql<{ v: AssistantChatFile | null }[]>`select app.assistant_chat_file_add(${fileId}::uuid, ${chat.id}::uuid, ${w.at.websiteId}::uuid,
       ${w.owner.user}::uuid, ${w.owner.visitor}::text, ${pageKeyOf(path)}::text, ${name}::text, ${kind}::text, ${size}::bigint, ${storageKey}::text) as v`);
     if (file === null) return reply.code(404).send({ error: NO_CHAT });
+    if (kind === 'voice' && declared !== null) {
+      const seconds = Math.min(7200, Math.round(declared));
+      await sql`select app.assistant_chat_voice_seconds(${fileId}::uuid, ${seconds}::integer)`;
+      file.seconds = seconds;
+    }
     const { id, pageKey, title, createdAt, updatedAt, expiresAt } = chat;
     const out: AssistantChatFileStarted = { chat: { id, pageKey, title, createdAt, updatedAt, expiresAt }, file, upload: { url: presignAt.call(options.storage, storageKey).url } };
     return reply.code(201).send(out);
@@ -303,12 +342,22 @@ export function registerAssistantChats(app: FastifyInstance, orgRoute: OrgRouteW
       return { ...fileOut(f), status: 'failed', reason: why };
     };
     if (head === null) return fail('The file did not arrive. Add it again.');
-    if (head.size > mb * 1024 * 1024) {
+    const voice = f.kind === 'voice' ? await voicePrefsOf(sql, w.at.websiteId) : null;
+    const limitMB = voice === null ? mb : voice.maxMB;
+    if (head.size > limitMB * 1024 * 1024) {
       await options.storage.delete(f.storageKey).catch((err: unknown) => request.log.warn({ err }, 'an oversized chat file could not be deleted'));
-      return fail(TOO_BIG(mb));
+      return fail(voice === null ? TOO_BIG(mb) : voiceTooBig(limitMB));
+    }
+    if (voice !== null) {
+      // The money is about to be spent: the month first, then (another website's) the day, which this note uses up one of.
+      if (await capReached(sql, w.at.websiteId)) return fail(VOICE_CAP);
+      if (!w.at.home) {
+        const counted = await one(sql<{ v: { ok: boolean } }[]>`select app.assistant_site_count(${w.at.websiteId}::uuid) as v`);
+        if (!counted.ok) return fail(VOICE_DAY);
+      }
     }
     await sql`select app.assistant_chat_file_mark(${f.id}::uuid, 'reading', 0, ${null}::integer, 0, ${null}::text)`;
-    reader.read({ id: f.id, kind: f.kind, storageKey: f.storageKey });
+    reader.read({ id: f.id, kind: f.kind, storageKey: f.storageKey, name: f.name, websiteId: w.at.websiteId });
     return { ...fileOut(f), status: 'reading' } satisfies AssistantChatFile;
   });
 
@@ -360,6 +409,21 @@ export function registerAssistantChats(app: FastifyInstance, orgRoute: OrgRouteW
     const site = websiteOf(request);
     if (!site.ok) return reply.code(404).send({ error: NO_WEBSITE });
     return callJson<AssistantChatPrefs>(tx, request, reply, (sp) => sp`select app.cms_assistant_chat_prefs(${site.id}::uuid) as v`);
+  }));
+
+  /* 0246 · the website's voice notes, beside its files: the largest and longest, and who may send one. */
+  const voicePath = '/v1/admin/cms/assistant/voice-notes';
+  app.get(voicePath, orgRoute(async ({ tx, request, reply }) => {
+    const site = websiteOf(request);
+    if (!site.ok) return reply.code(404).send({ error: NO_WEBSITE });
+    return callJson<AssistantVoicePrefs>(tx, request, reply, (sp) => sp`select app.cms_assistant_voice_prefs(${site.id}::uuid) as v`);
+  }));
+  app.put(voicePath, orgRoute(async ({ tx, request, reply }) => {
+    const site = websiteOf(request);
+    if (!site.ok) return reply.code(404).send({ error: NO_WEBSITE });
+    const body = obj(request.body);
+    return call(tx, request, reply, async (sp) => one(sp<{ v: AssistantVoicePrefs }[]>`select app.cms_assistant_voice_prefs_save(${site.id}::uuid,
+      ${JSON.stringify(body)}::text::jsonb) as v`));
   }));
 
   app.put(prefsPath, orgRoute(async ({ tx, request, reply }) => {

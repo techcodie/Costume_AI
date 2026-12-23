@@ -35,6 +35,7 @@ import {
   type AssistantReply, type AssistantRulesAdmin, type AssistantRulesPage, type AssistantVisibility,
 } from '../assistant/contract.js';
 import type { ConfigSnapshot } from '../assistant/config.js';
+import { VOICE_DEFAULTS, type VoicePrefs } from '../assistant/voice-notes.js';
 import { applyOptions, FILES_OFF, linkedVisit, linkTest, rulesPage, visibleTo, withLinks, type Extra, type RulesRead } from '../assistant/rules.js';
 import type { OrgTx } from '../org-context.js';
 import { call, callJson, idOf, NO_WEBSITE, obj, outputsOf, websiteOf, type Answered, type Asked, type Snapshot } from './assistant.js';
@@ -184,6 +185,7 @@ export async function rulesPageFor(sql: postgres.ISql, websiteId: string | null,
     select app.assistant_chat_prefs(${rules.websiteId}::uuid) as v`;
   if (prefs === undefined) throw new Error('impossible: a select of one function returned no row');
   const outputs = await outputsOf(sql, rules.websiteId);
+  const [voice] = await sql<{ v: VoicePrefs | null }[]>`select app.assistant_voice_prefs(${rules.websiteId}::uuid) as v`;
   return rulesPage({
     text: rules.text,
     options: rules.options,
@@ -194,6 +196,7 @@ export async function rulesPageFor(sql: postgres.ISql, websiteId: string | null,
     idleSeconds: snapshot.settings.idleSeconds,
     writes: outputs.aiAnswers && !outputs.capReached,
     lanes: snapshot.lanes.map((l) => l.name),
+    voice: voice?.v ?? VOICE_DEFAULTS,
   });
 }
 

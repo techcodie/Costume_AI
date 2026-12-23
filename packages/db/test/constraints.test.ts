@@ -13558,6 +13558,11 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['assistant_menu_links', 'reason', 'assistant_menu_links_reason_short'],
     ['assistant_menu_links', 'position', 'assistant_menu_links_position_valid'],
     ['assistant_rules', 'rules_text', 'assistant_rules_text_short'],
+    // 0246 · voice notes and her voice per website: every column these CHECKs read is NOT NULL but `seconds`, decided first.
+    ['human_assistant', 'voice_source', 'human_assistant_voice_source_valid'],
+    ['assistant_voice_notes', 'max_mb', 'assistant_voice_notes_mb_range'],
+    ['assistant_voice_notes', 'max_minutes', 'assistant_voice_notes_minutes_range'],
+    ['assistant_chat_files', 'kind', 'assistant_chat_files_seconds_iff_voice'],
     // 0245 · a website's answers and letterhead: every column its CHECKs read is NOT NULL but `ai_month`, decided first.
     ['assistant_outputs', 'long_as', 'assistant_outputs_long_as_valid'],
     ['assistant_outputs', 'long_pages', 'assistant_outputs_long_pages_range'],
@@ -16631,6 +16636,17 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'assistant_items_visibility_valid', 'assistant_menu_links_not_itself', 'assistant_menu_links_name_usable',
       'assistant_menu_links_reason_short', 'assistant_menu_links_position_valid', 'assistant_rules_text_short',
       /*
+       * 0246 · voice notes and her voice per website. Four, and 0244's `assistant_chat_files_kind_valid` made again
+       *   with 'voice' (same name, already listed below).
+       * `human_assistant_voice_source_valid`, `assistant_voice_notes_mb_range` and `_minutes_range` are over NOT NULL
+       *   columns (pinned in LOAD_BEARING), so each is total. `assistant_chat_files_seconds_iff_voice` opens on its own
+       *   `seconds IS NULL` arm (a length not known), and its other arm guards `seconds IS NOT NULL` before reading the
+       *   NOT NULL `kind` and the range.
+       * Each has a refusal test in the 0246 block.
+       */
+      'human_assistant_voice_source_valid', 'assistant_voice_notes_mb_range', 'assistant_voice_notes_minutes_range',
+      'assistant_chat_files_seconds_iff_voice',
+      /*
        * 0245 · a website's answers and letterhead. Seven.
        * `long_as_valid`, `long_pages_range`, `lines_short`, `accent_hex`, `paper_valid` and `cap_range` are over NOT
        *   NULL columns (pinned in LOAD_BEARING), so each is total. `ai_counted` is over the nullable `ai_month`: its
@@ -19513,6 +19529,71 @@ describe('saved chats, a visitor\'s files and their passages (0244): every CHECK
   });
 });
 
+describe('voice notes and her voice per website (0246): every CHECK refuses its bad row, by name', () => {
+  let home = '';
+  let chat = '';
+  const HASH = 'c'.repeat(64);
+  beforeAll(async () => {
+    home = (await sql<{ id: string }[]>`select id from assistant_websites where home`)[0]?.id ?? '';
+    chat = (await sql<{ id: string }[]>`insert into assistant_chats (website_id, visitor_hash, page_key, title, expires_at)
+      values (${home}::uuid, ${HASH}, '/voice-check', 'Voice check', now() + interval '1 day') returning id`)[0]?.id ?? '';
+  });
+  afterAll(async () => {
+    await sql`delete from assistant_chats where title like 'Voice check%'`;
+    await sql`delete from assistant_voice_notes where website_id = ${home}::uuid`;
+  });
+
+  async function refusedBy(name: string, run: () => Promise<unknown>): Promise<void> {
+    let caught: unknown;
+    try {
+      await run();
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught, `the row was ACCEPTED — ${name} did not refuse it`).toBeDefined();
+    const e = caught as { code?: string; constraint_name?: string; message?: string };
+    expect(e.code, `expected 23514 from ${name}, got ${e.code}: ${e.message}`).toBe('23514');
+    expect(e.constraint_name, 'refused, but by a different constraint').toBe(name);
+  }
+
+  it('her voice is the browser\'s or the natural one, and nothing else', async () => {
+    await refusedBy('human_assistant_voice_source_valid', () => sql`update human_assistant set voice_source = 'robot' where website_id = ${home}::uuid`);
+    await refusedBy('human_assistant_voice_source_valid', () => sql`update human_assistant set voice_source = '' where website_id = ${home}::uuid`);
+  });
+
+  const limits = (mb: number, minutes: number) => () => sql`insert into assistant_voice_notes (website_id, max_mb, max_minutes, for_visitors, for_members)
+    values (${home}::uuid, ${mb}, ${minutes}, false, true)`;
+  it.each([
+    ['assistant_voice_notes_mb_range', 0, 10],
+    ['assistant_voice_notes_mb_range', 26, 10],
+    ['assistant_voice_notes_minutes_range', 5, 0],
+    ['assistant_voice_notes_minutes_range', 5, 61],
+  ] as [string, number, number][])('%s refuses %d MB and %d minutes', async (name, mb, minutes) => { await refusedBy(name, limits(mb, minutes)); });
+
+  it('the defaults are read with no row, and a save the functions check is kept', async () => {
+    const [read] = await sql<{ v: unknown }[]>`select app.assistant_voice_prefs(${home}::uuid) as v`;
+    expect(read?.v).toEqual({ maxMB: 5, maxMinutes: 10, forVisitors: false, forMembers: true });
+    await limits(25, 60)();
+    const [kept] = await sql<{ v: unknown }[]>`select app.assistant_voice_prefs(${home}::uuid) as v`;
+    expect(kept?.v).toEqual({ maxMB: 25, maxMinutes: 60, forVisitors: false, forMembers: true });
+  });
+
+  const file = (kind: string, seconds: number | null) => () => {
+    const id = randomUUID();
+    return sql`insert into assistant_chat_files (id, chat_id, page_key, name, kind, bytes, storage_key, status, reason, pages_done, pages_total, passages, seconds)
+      values (${id}::uuid, ${chat}::uuid, '/voice-check', ${kind === 'voice' ? 'note.wav' : 'a.pdf'}, ${kind}, 10, ${`assistant-chats/${home}/${id}`},
+        'waiting', null, 0, null, 0, ${seconds}::integer)`;
+  };
+  it('a voice note is a kind of file, and only a voice note has a length, from 0 to two hours', async () => {
+    await file('voice', null)();
+    await file('voice', 42)();
+    await refusedBy('assistant_chat_files_kind_valid', file('audio', null));
+    await refusedBy('assistant_chat_files_seconds_iff_voice', file('pdf', 42));
+    await refusedBy('assistant_chat_files_seconds_iff_voice', file('voice', -1));
+    await refusedBy('assistant_chat_files_seconds_iff_voice', file('voice', 7201));
+  });
+});
+
 describe('the human assistant (0243): one row per website with his defaults, and every CHECK refuses its bad row, by name', () => {
   let home = '';
   beforeAll(async () => {
@@ -19543,7 +19624,8 @@ describe('the human assistant (0243): one row per website with his defaults, and
   };
 
   it('the home website has her row, his tab 08 field for field, and it is the only row a website has', async () => {
-    expect(await her(home)).toEqual(DEFAULTS);
+    // 0246: this app's own website keeps the natural voice it had; every other website starts on the browser's.
+    expect(await her(home)).toEqual({ ...DEFAULTS, voiceSource: 'natural' });
     const [c] = await sql<{ rows: number; sites: number }[]>`
       select (select count(*)::int from human_assistant) as rows, (select count(*)::int from assistant_websites) as sites`;
     expect(c?.rows, 'every website has exactly one row').toBe(c?.sites);
@@ -19552,7 +19634,7 @@ describe('the human assistant (0243): one row per website with his defaults, and
   it('a website added later has her row from the moment it is made, and loses it with the website', async () => {
     const id = await website('Human check added');
     expect(id).not.toBe('');
-    expect(await her(id)).toEqual(DEFAULTS);
+    expect(await her(id)).toEqual({ ...DEFAULTS, voiceSource: 'browser' });
     await sql`delete from assistant_websites where id = ${id}::uuid`;
     const [c] = await sql<{ n: number }[]>`select count(*)::int as n from human_assistant where website_id = ${id}::uuid`;
     expect(c?.n, 'her row outlived its website').toBe(0);
@@ -19598,7 +19680,7 @@ describe('the human assistant (0243): one row per website with his defaults, and
 
   it('a NULL in any column is refused by NOT NULL, never let through to a CHECK', async () => {
     for (const column of ['name', 'greeting', 'quiet_line', 'lang', 'voice', 'rate', 'pitch', 'pause_ms', 'patience_seconds',
-      'may_open', 'may_report', 'may_team', 'show_text']) {
+      'may_open', 'may_report', 'may_team', 'show_text', 'voice_source']) {
       await expect(sql.unsafe(`update human_assistant set "${column}" = NULL where website_id = $1::uuid`, [home]), column)
         .rejects.toMatchObject({ code: '23502', column_name: column });
     }

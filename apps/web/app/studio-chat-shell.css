@@ -85,6 +85,13 @@
   flex: none; padding: 5px 10px; border: 0; border-radius: 999px; cursor: pointer; font: 600 11px var(--sv-fb);
   color: var(--sv-ac); background: color-mix(in srgb, var(--sv-ac) 10%, #fff);
 }
+/* 0246 · a voice note's words, under it, on "Show the words". */
+.sv-shell-file[data-kind='voice'] { flex-wrap: wrap; }
+.sv-shell-words {
+  flex-basis: 100%; margin: 0 0 2px 23px; max-height: 96px; overflow-y: auto; white-space: pre-wrap;
+  font: 400 12px/1.5 var(--sv-fb); color: #2b2850;
+}
+.sv-shell[data-theme='dark'] .sv-shell-words { color: #ecebf7; }
 
 /*
  * ── THE HUMAN ASSISTANT IN EACH SIZE ──

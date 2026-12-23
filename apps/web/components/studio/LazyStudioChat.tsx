@@ -22,6 +22,7 @@ import '../../app/studio-chat-shell.css';
    "h". */
 import '../../app/studio-assistant-answer.css';
 import '../../app/studio-assistant-rules.css';
+import '../../app/studio-voice-notes.css';
 
 import { useEffect, useRef, useState, type ComponentProps, type ComponentType } from 'react';
 

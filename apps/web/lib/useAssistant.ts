@@ -32,9 +32,13 @@ import type { AssistantChatAsk, AssistantChatLine, AssistantChatSummary, Assista
 import { useChatsBridge } from './assistant-chats';
 import { afterReply, attachProblem, formatBytes, isAssistantConfig, isAssistantReply, mimeOf, saysOff } from './assistant-chat';
 import { linkReadOf } from './assistant-share';
+import { isVoiceName, questionOf, VOICE_OFF } from './voice-notes';
 import { mediaOf, NO_MEDIA, type ShownMedia } from './assistant-media';
 import { assistantRoutes, useAssistantSite } from './assistant-site';
 import { newId } from './new-id';
+
+/** 0246: the chat's line when a voice note is on its way. */
+const VOICE_SENT = 'Your voice note is on its way. Its words will be asked as your question once they are heard.';
 
 export type ConfigRead =
   | { status: 'loading' }
@@ -311,6 +315,18 @@ export function useAssistant(path: string, typing: () => boolean): {
     /* In the shell a file goes into the chat: read once, in the background, and searched for every question after.
        Its type is checked as before; its size against the website's own limit for this person (0244). */
     if (chats !== null) {
+      /* 0246: a voice note goes into the chat by the website's voice-note rules (lib/voice-notes.ts, the store). */
+      if (isVoiceName(file.name)) {
+        if (chats.voiceNotes?.on !== true) {
+          setEntries((e) => [...e, { id: newId(), kind: 'note', text: VOICE_OFF, problem: 'type' }]);
+          return;
+        }
+        setEntries((e) => [...e, { id: newId(), kind: 'line', text: VOICE_SENT }]);
+        void chats.addFile(file).then((refused) => {
+          if (refused !== null) setEntries((e) => [...e, { id: newId(), kind: 'note', text: refused, problem: 'type' }]);
+        });
+        return;
+      }
       if (attachProblem({ name: file.name, size: 0 }, config.maxFileMB)?.kind === 'type') {
         setEntries((e) => [...e, { id: newId(), kind: 'note', text: `${file.name}: ${config.messages.fileType}`, problem: 'type' }]);
         return;
@@ -423,6 +439,17 @@ export function useAssistant(path: string, typing: () => boolean): {
   }, [config, attached, laneId, path, stopIdle, armIdle, chatAt, home, chats]);
 
   const touched = useCallback((): void => { if (armed.current) armIdle(); }, [armIdle]);
+
+  /* 0246: a voice note sent in this visit is a question spoken: once its words are back, they are asked, once. */
+  const heard = chats?.heard ?? null;
+  const askedNotes = useRef(new Set<string>());
+  const askNow = useRef(ask);
+  askNow.current = ask;
+  useEffect(() => {
+    if (heard === null || askedNotes.current.has(heard.id)) return;
+    askedNotes.current.add(heard.id);
+    askNow.current(questionOf(heard.text));
+  }, [heard]);
 
   /* The human assistant's line, or a command spoken to her, in the chat: never a question to the library. */
   const voiced = useCallback((by: 'her' | 'person', name: string, text: string): void => {

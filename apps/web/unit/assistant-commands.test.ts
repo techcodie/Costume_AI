@@ -87,6 +87,17 @@ describe("in a website's frame (0242), only that website's menus", () => {
     expect(commandOf('open delivery', SITE)).toEqual({ kind: 'open', place: { name: 'Delivery', href: 'https://shop.example.com/delivery' } });
   });
 
+  // 0246: his tab 08's own example, on a website's menus, as it is said in English, Hinglish and Hindi.
+  it('takes a visitor to its size chart however it is said', () => {
+    const SHOP = placesFrom([], [{ path: 'Size chart', href: 'https://shop.example.com/sizes' }, { path: 'Delivery', href: 'https://shop.example.com/delivery' }]);
+    const sizes = { kind: 'open', place: { name: 'Size chart', href: 'https://shop.example.com/sizes' } };
+    for (const said of ['take me to the size chart', 'Take me to size chart.', 'open the size chart', 'size chart kholo', 'size chart pe le chalo', 'size chart खोलो', 'Meera, size chart dikhao please']) {
+      expect(commandOf(said, SHOP, { name: 'Meera' }), said).toEqual(sizes);
+    }
+    expect(commandOf('take me to the returns page', SHOP)).toMatchObject({ kind: 'noPlace' });
+    expect(commandOf('what is on the size chart for kurtas', SHOP)).toMatchObject({ kind: 'ask' });
+  });
+
   it("never offers this app's own pages there", () => {
     expect(SITE.every((p) => p.href.startsWith('https://shop.example.com/'))).toBe(true);
     expect(SITE).toHaveLength(3);

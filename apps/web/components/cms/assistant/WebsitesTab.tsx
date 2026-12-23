@@ -24,6 +24,7 @@ import { Btn, Chip, Note, Sw } from '../bits';
 import { cx, dS, fmt } from '../format';
 import { ConfirmBox, Modal, useLayer } from '../layer';
 import { ChatPrefsCards } from './ChatPrefsCards';
+import { VoiceNotesCard } from './VoiceNotesCard';
 import { atWebsite, byPosition, embedLine, originsText, PATH, readOrigins, siteApi } from './model';
 import { type TabProps, type Write } from './parts';
 
@@ -433,6 +434,9 @@ export function WebsitesTab({ s, write, pick }: TabProps & { pick: (id: string) 
       </div>
       <div style={{ marginTop: 14 }}>
         <ChatPrefsCards key={w.id} websiteId={w.id} home={w.home} write={write} />
+      </div>
+      <div style={{ marginTop: 14 }}>
+        <VoiceNotesCard key={w.id} websiteId={w.id} home={w.home} write={write} />
       </div>
       <div style={{ marginTop: 14 }}>
         <SiteMap key={w.id} w={w} s={s} write={write} />

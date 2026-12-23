@@ -42,6 +42,8 @@ import type { AssistantMessages, AssistantShare } from '../../lib/assistant-cont
 import { mediaLine, sourceMark } from '../../lib/assistant-media';
 import type { CareContacts } from '../../lib/care';
 import { useAssistantSite } from '../../lib/assistant-site';
+import { useChatsBridge } from '../../lib/assistant-chats';
+import { VOICE_ACCEPT } from '../../lib/voice-notes';
 import { STUDIO_CHAT_EVENT } from '../../lib/studio-chat-event';
 import { heard, hearingProblem, recognitionCtor, type Recognition } from '../../lib/speech';
 import { openFromAssistant } from '../../lib/assistant-navigate';
@@ -60,6 +62,7 @@ import { AssistantPictures } from './AssistantPictures';
 import { AssistantRules } from './AssistantRules';
 import { HumanButton, HumanPanel, useHuman, VoiceChooser } from './HumanAssistant';
 import { StudioIcon, WhatsAppIcon } from './StudioIcon';
+import { VoiceNoteButton } from './VoiceNoteButton';
 
 /* His `CHIPS`, asked of the helper word for word — the corner's chips while the assistant is off. */
 const CHIPS: readonly [string, StudioIconName][] = [['Pricing & credits', 'calc'], ['Image generation', 'image'], ['Closet & looks', 'shirt'], ['Team & storage', 'users'], ['Find a tailor', 'send'], ['Book a demo', 'cal']];
@@ -252,6 +255,7 @@ export function StudioChat({ page, pageName, me, care, shell }: {
   const [question, setQuestion] = useState('');
   const [listening, setListening] = useState(false);
   const [voiceProblem, setVoiceProblem] = useState<string | null>(null);
+  const chatsBridge = useChatsBridge();
   /* The typing microphone where the browser has no recogniser: a clip, for a signed-in member. */
   const clip = useRef(clipTyping(setListening));
   useEffect(() => () => clip.current.dispose(), []);
@@ -282,7 +286,7 @@ export function StudioChat({ page, pageName, me, care, shell }: {
   const human = useHuman({
     ask: assistant.ask, voiced: assistant.voiced, entries: assistant.entries,
     opening: on === null ? '' : fillBot(on.config.opening.text, on.config.bot).trim(), quick: on === null ? [] : on.quick.map((q) => q.text),
-    contactHref: on === null ? '' : on.config.contactHref, ready: on !== null, path, push, signedIn: me !== null,
+    contactHref: on === null ? '' : on.config.contactHref, demoHref: shareFrom(on?.config.share).demoHref, ready: on !== null, path, push, signedIn: me !== null,
     serverVoice, pieceChars: serverService.pieceChars, openCorner,
     ...(site === null ? {} : { site: { publicId: site.publicId, follow: site.follow } }),
   });
@@ -390,6 +394,9 @@ export function StudioChat({ page, pageName, me, care, shell }: {
   const opening = on === null ? '' : fillBot(on.config.opening.text, on.config.bot).trim();
   const lanes = on === null ? [] : on.config.lanes;
   const attached = on === null ? null : assistant.attached;
+  /* 0246: voice notes, where the website lets this person send them: in the picker, and "Record a voice note". */
+  const voiceNotes = chatsBridge?.voiceNotes ?? null;
+  const voiceOn = on !== null && voiceNotes !== null && voiceNotes.on;
 
   return (
     <div className={`sv-chat sv-own${open ? ' sv-open' : ''}${on === null ? '' : ' sv-asst'}`} data-chat="" data-testid="ai-helper-root"
@@ -474,13 +481,19 @@ export function StudioChat({ page, pageName, me, care, shell }: {
         <form className={`sv-cin${typing ? ' sv-typing' : ''}`} data-cin="" onSubmit={(e) => { e.preventDefault(); send(question); }}>
           {on === null ? (
             <button type="button" className="sv-ca" title="Attach" data-act="Attach" aria-label="Attach" disabled><StudioIcon n="plus" s={17} sw={2} /></button>
-          ) : on.config.visitorFiles === false ? null : (
+          ) : (
             <>
-              <button type="button" className="sv-ca" title="Attach a file" aria-label="Attach a file" onClick={() => picker.current?.click()} data-testid="assistant-attach">
-                <StudioIcon n="plus" s={17} sw={2} />
-              </button>
-              <input ref={picker} type="file" accept={ATTACH_ACCEPT} hidden data-testid="assistant-file"
-                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) assistant.attach(f); }} />
+              {/* 0247: "Visitors' files" off takes away the picker; a voice note answers to its own switch (0246). */}
+              {on.config.visitorFiles === false ? null : (
+                <>
+                  <button type="button" className="sv-ca" title="Attach a file" aria-label="Attach a file" onClick={() => picker.current?.click()} data-testid="assistant-attach">
+                    <StudioIcon n="plus" s={17} sw={2} />
+                  </button>
+                  <input ref={picker} type="file" accept={voiceOn ? `${ATTACH_ACCEPT},${VOICE_ACCEPT}` : ATTACH_ACCEPT} hidden data-testid="assistant-file"
+                    onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) assistant.attach(f); }} />
+                </>
+              )}
+              {voiceOn && voiceNotes !== null ? <VoiceNoteButton maxMinutes={voiceNotes.maxMinutes} onFile={assistant.attach} onProblem={setVoiceProblem} /> : null}
             </>
           )}
           <input ref={input} placeholder={on === null ? 'Ask Costume AI anything…' : site !== null ? 'Ask a question…' : 'Ask about costumes, sizes, scenes…'} data-ci=""

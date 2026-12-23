@@ -11,17 +11,27 @@
  *
  * Every failure ends as a file that says why, in the visitor's words. A server that stops mid-read leaves the file
  * 'reading'; the next boot reads it again from the start (`resume`), clearing what the first start wrote.
+ *
+ * 0246 · A VOICE NOTE is heard instead of read: its bytes go once to the transcription service the voice mode's clips
+ * use (transcription/clip.ts), and its words are its passages, all on page 1. Before the service is asked, the
+ * website's monthly cap (0245) is checked; after it answers, what it cost is added to that month, whatever became of
+ * the note. Its length (the service's, or a WAV header's) is kept, and a note longer than the website allows fails
+ * with that line. Every failure is one plain line: never a silent drop, never "reading" for ever.
  */
 import type postgres from 'postgres';
 
 import { DOCX_TYPE, ExtractTimeout, extractPdfPages, extractText, toPassages, zipEntry } from '../research/extract.js';
 import type { Storage } from '../storage.js';
+import { transcribeClip } from '../transcription/clip.js';
+import { readTranscribeConfig, type TranscribeConfig } from '../transcription/config.js';
 import { pagePassages } from './chats.js';
 import { clean, docxPages, NO_TEXT, NOT_UTF8, txtPages, UNREADABLE } from './files.js';
 import { dropFurniture, dropRepeats } from './furniture.js';
+import { tooLong, VOICE_CAP, VOICE_DEFAULTS, VOICE_FAILED, VOICE_NO_WORDS, voiceTooLong, voiceTypeOf, wavSeconds, type VoicePrefs } from './voice-notes.js';
 
-export type ChatFileKind = 'pdf' | 'word' | 'txt';
-export interface ReadJob { id: string; kind: ChatFileKind; storageKey: string }
+export type ChatFileKind = 'pdf' | 'word' | 'txt' | 'voice';
+/** 0246: a voice note's job names its file and website, for the type the service is told and the website's limits. */
+export interface ReadJob { id: string; kind: ChatFileKind; storageKey: string; name?: string; websiteId?: string }
 
 /** A big book may take minutes: the reader gives up after fifteen. */
 const READ_TIME_MS = 15 * 60_000;
@@ -44,8 +54,13 @@ export interface ChatReader {
 
 class Failed extends Error {}
 
-export function createChatReader(options: { sql: postgres.Sql; storage: Storage; log: (line: string) => void }): ChatReader {
+export function createChatReader(options: {
+  sql: postgres.Sql; storage: Storage; log: (line: string) => void;
+  /** 0246: how voice notes are heard; the environment's (TRANSCRIBE_PROVIDER …), read at each note, unless a test says. */
+  transcribe?: () => TranscribeConfig;
+}): ChatReader {
   const { sql, storage, log } = options;
+  const transcribeConfig = options.transcribe ?? (() => readTranscribeConfig(process.env));
   const queue: ReadJob[] = [];
   const queued = new Set<string>();
   let running: Promise<void> | null = null;
@@ -92,6 +107,36 @@ export function createChatReader(options: { sql: postgres.Sql; storage: Storage;
     }
   }
 
+  /**
+   * A voice note's words, as one page: the website's cap first, then the service, then what it cost and how long the
+   * note was. A note the service heard nothing in is said to be empty, not failed.
+   */
+  async function heardOf(job: ReadJob, bytes: Uint8Array): Promise<string[]> {
+    const website = job.websiteId;
+    if (website === undefined) throw new Error('impossible: a voice note was queued without its website');
+    const [o] = await sql<{ v: { capReached: boolean } }[]>`select app.assistant_outputs(${website}::uuid) as v`;
+    if (o?.v.capReached === true) throw new Failed(VOICE_CAP);
+    const config = transcribeConfig();
+    if (config.unavailable !== null) {
+      log(`assistant voice note ${job.id}: transcription is not set up (${config.unavailable})`);
+      throw new Failed(VOICE_FAILED);
+    }
+    const heard = await transcribeClip(config, bytes, voiceTypeOf(job.name ?? '') ?? 'audio/webm', null);
+    if (heard.kind === 'failed') {
+      log(`assistant voice note ${job.id}: the speech service could not hear it (${heard.status ?? 'no answer'}: ${heard.reason})`);
+      throw new Failed(VOICE_FAILED);
+    }
+    // The money left when the words arrived: counted against the website's month, a NULL as a call with no price.
+    await sql`select app.assistant_ai_spent(${website}::uuid, ${heard.costUsd}::numeric)`;
+    const seconds = heard.seconds ?? wavSeconds(bytes);
+    if (seconds !== null) await sql`select app.assistant_chat_voice_seconds(${job.id}::uuid, ${Math.min(7200, Math.round(seconds))}::integer)`;
+    const [p] = await sql<{ v: VoicePrefs | null }[]>`select app.assistant_voice_prefs(${website}::uuid) as v`;
+    const maxMinutes = (p?.v ?? VOICE_DEFAULTS).maxMinutes;
+    if (tooLong(seconds, maxMinutes)) throw new Failed(voiceTooLong(maxMinutes));
+    if (heard.text.trim() === '') throw new Failed(VOICE_NO_WORDS);
+    return [heard.text];
+  }
+
   async function run(job: ReadJob): Promise<void> {
     await mark(job.id, 'reading', 0, null, 0, null);
     await sql`select app.assistant_chat_chunks_clear(${job.id}::uuid)`;
@@ -101,13 +146,13 @@ export function createChatReader(options: { sql: postgres.Sql; storage: Storage;
     } catch {
       throw new Failed(MISSING);
     }
-    const pages = await pagesOf(job, bytes);
+    const pages = job.kind === 'voice' ? await heardOf(job, bytes) : await pagesOf(job, bytes);
     const total = pages.length;
     const furnished = dropFurniture(pages.map(clean));
     // A PDF's lines end where the page ran out of width: run together first (as the library's reader does), then cut.
     const bodies = job.kind === 'pdf' ? furnished.pages.map((p) => toPassages(p).join('\n')) : furnished.pages;
     const { kept } = dropRepeats(bodies.flatMap((b, i) => pagePassages(b).map((text) => ({ text, page: i + 1 }))));
-    if (kept.length === 0) throw new Failed(job.kind === 'pdf' ? SCANNED : NO_TEXT);
+    if (kept.length === 0) throw new Failed(job.kind === 'pdf' ? SCANNED : job.kind === 'voice' ? VOICE_NO_WORDS : NO_TEXT);
     for (let from = 0; from < kept.length; from += BATCH) {
       const batch = kept.slice(from, from + BATCH);
       await sql`select app.assistant_chat_chunks_put(${job.id}::uuid, ${from}::integer, ${sql.array(batch.map((p) => p.page))}::integer[], ${sql.array(batch.map((p) => p.text))}::text[])`;

@@ -91,6 +91,8 @@ export interface EngineItem {
   boost?: number;
   /** 0244: 'page' for the visible text of the page the question was asked on; 0248: 'link' for a page whose link was pasted in the chat. */
   from?: 'page' | 'link';
+  /** 0246: a voice note's words, kept with the chat. Tab 09's "Voice notes" switch governs it, not "Visitors' files". */
+  voice?: true;
   /** 0248: where the source opens, for a pasted page its own address. */
   href?: string;
 }

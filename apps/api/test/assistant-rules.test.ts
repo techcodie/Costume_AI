@@ -159,6 +159,14 @@ describe('answer options', () => {
     expect(o.extra?.items.map((i) => i.title)).toEqual(['This page']);
   });
 
+  it('a voice note\'s words answer to "Voice notes", not to "Visitors\' files"', () => {
+    const note: EngineItem = { id: null, projectId: null, title: 'Voice note, 0:42 · hem.m4a', places: ['all'], passages: ['Take the hem up two inches.'], pages: null, voice: true };
+    expect(applyOptions(off('visitorFiles'), asked, { items: [page, saved, note], libraryOff: false }).extra?.items.map((i) => i.title))
+      .toEqual(['This page', 'Voice note, 0:42 · hem.m4a']);
+    expect(applyOptions(off('voiceNotes'), asked, { items: [page, saved, note], libraryOff: false }).extra?.items.map((i) => i.title))
+      .toEqual(['This page', saved.title]);
+  });
+
   it('this page first off: the page is not read, and "only this page" falls back to the library', () => {
     const o = applyOptions(off('pageFirst'), asked, { items: [page, saved], libraryOff: true });
     expect(o.extra).toEqual({ items: [saved], libraryOff: false });
@@ -169,7 +177,8 @@ describe('answer options', () => {
 describe('"How this chat works"', () => {
   const input = (over: Partial<RulesPageInput>): RulesPageInput => ({
     text: 'Opens the chat.\n\n  Picks a lane.  \n', options: DEFAULT_OPTIONS, audience: 'visitor', home: true, restricted: {},
-    prefs: { keepDays: 30, visitorFileMB: 5, memberFileMB: 50, answerFrom: 'first' }, idleSeconds: 25, writes: false, lanes: ['Ask anything'], ...over,
+    prefs: { keepDays: 30, visitorFileMB: 5, memberFileMB: 50, answerFrom: 'first' }, idleSeconds: 25, writes: false, lanes: ['Ask anything'],
+    voice: { forVisitors: false, forMembers: true, maxMinutes: 10 }, ...over,
   });
   const fact = (r: ReturnType<typeof rulesPage>, key: string): string => r.facts.find((f) => f.key === key)?.text ?? `(no ${key} fact)`;
 
@@ -207,6 +216,14 @@ describe('"How this chat works"', () => {
   it('suggestions off leaves out the line that promises them', () => {
     expect(rulesPage(input({})).facts.map((f) => f.key)).toContain('visit');
     expect(rulesPage(input({ options: { ...DEFAULT_OPTIONS, menuSuggestions: false } })).facts.map((f) => f.key)).not.toContain('visit');
+  });
+
+  it('voice notes: who may send one, how long, and the switch', () => {
+    expect(fact(rulesPage(input({ audience: 'member' })), 'voice')).toBe('You can send a voice note of up to 10 minutes: its words are written out and answered like a typed question.');
+    expect(fact(rulesPage(input({})), 'voice')).toBe('Signed in, you can send a voice note.');
+    expect(fact(rulesPage(input({ home: false })), 'voice')).toBe('Voice notes are not taken in this chat.');
+    expect(fact(rulesPage(input({ home: false, voice: { forVisitors: true, forMembers: true, maxMinutes: 1 } })), 'voice')).toContain('up to 1 minute:');
+    expect(fact(rulesPage(input({ audience: 'member', options: { ...DEFAULT_OPTIONS, voiceNotes: false } })), 'voice')).toBe('Voice notes are not taken in this chat.');
   });
 
   it('pasted links: on, the page is read and its links are not; off, a link is not opened', () => {

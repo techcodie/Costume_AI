@@ -11,6 +11,9 @@
  *
  * "Hear her" reads her greeting in the browser's voice with what is on the form, saved or not, so a change is heard
  * before it is saved. The server's natural voice, when it is on, is tested in Settings ▸ Feature flags.
+ *
+ * 0246 · HER VOICE ON THIS WEBSITE: the browser's own (free), or the natural voice (a speech service, a little per
+ * answer), which is used where the platform's switch is on and for people signed in to this app.
  */
 import { useEffect, useId, useRef, useState } from 'react';
 
@@ -18,6 +21,7 @@ import { getJson, send, type Load } from '../api';
 import { Btn, Empty, Note, Sw } from '../bits';
 import { cx } from '../format';
 import { useLayer } from '../layer';
+import type { AssistantVoiceSource } from '../../../lib/assistant-contract';
 import { fillName, HUMAN_DEFAULTS, LANG_NAMES, type HumanSettings } from '../../../lib/human-assistant';
 import { Speaker } from '../../../lib/speaker';
 import { atWebsite } from './model';
@@ -32,6 +36,7 @@ interface Draft {
   name: string; greeting: string; quietLine: string; lang: HumanSettings['lang']; voice: string;
   rate: number; pitch: number; pauseMs: string; patienceSeconds: string;
   mayOpen: boolean; mayReport: boolean; mayTeam: boolean; showText: boolean;
+  voiceSource: AssistantVoiceSource;
 }
 
 /** Her fields, and only hers: what the server read back carries `updatedAt` too, which a save does not send. */
@@ -39,7 +44,14 @@ const draftOf = (s: HumanSettings): Draft => ({
   name: s.name, greeting: s.greeting, quietLine: s.quietLine, lang: s.lang, voice: s.voice, rate: s.rate, pitch: s.pitch,
   pauseMs: String(s.pauseMs), patienceSeconds: String(s.patienceSeconds),
   mayOpen: s.mayOpen, mayReport: s.mayReport, mayTeam: s.mayTeam, showText: s.showText,
+  voiceSource: s.voiceSource ?? 'browser',
 });
+
+/** 0246: her two voices, in words an admin reads. */
+const VOICE_SOURCES: readonly [AssistantVoiceSource, string][] = [
+  ['browser', 'The browser’s own voice (free)'],
+  ['natural', 'The natural voice (a speech service, costs a little per answer)'],
+];
 const same = (a: Draft, b: Draft): boolean => (Object.keys(a) as (keyof Draft)[]).every((k) => a[k] === b[k]);
 
 /** The draft as the API takes it; a sentence for a number that is not one. */
@@ -206,6 +218,18 @@ export function HumanAssistantTab({ website }: { website: string }): React.React
           {slider('rate', 'Speed', 0.6, 1.2)}
           {slider('pitch', 'Pitch', 0.8, 1.2)}
           {number('pauseMs', 'Pause between sentences (milliseconds, 0 to 3000)')}
+          <label className={cx('fl')} id={`${id}-source-h`}>Her voice on this website</label>
+          <div role="radiogroup" aria-labelledby={`${id}-source-h`} style={{ display: 'grid', gap: 4, marginTop: 4 }} data-testid="cms-ha-source">
+            {VOICE_SOURCES.map(([value, label]) => (
+              <label key={value} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+                <input type="radio" name={`${id}-source`} checked={v.voiceSource === value} onChange={() => set('voiceSource', value)} data-h={`voiceSource-${value}`} /> {label}
+              </label>
+            ))}
+          </div>
+          <p className={cx('sub')} style={{ margin: '2px 0 0' }} data-testid="cms-ha-source-note">
+            The natural voice speaks only where it is switched on in Settings ▸ Feature flags, and only to people signed in to this app.
+            Everyone else, including visitors on another website, hears the browser’s voice.
+          </p>
           <p style={{ marginTop: 10 }}>
             <Btn c="vi" onClick={hear} disabled={hearing} testId="cms-ha-hear">{hearing ? 'Speaking…' : 'Hear her'}</Btn>
           </p>
