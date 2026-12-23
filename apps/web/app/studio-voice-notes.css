@@ -1,0 +1,20 @@
+/*
+ * 0246 · "Record a voice note" in the chat's question box (components/studio/VoiceNoteButton.tsx). While it records,
+ * a bar covers the question box: how long, the most it may run, Cancel and Stop and send.
+ */
+.sv-cin { position: relative; }
+.sv-vrec {
+  position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 10px 12px 12px;
+  background: #fff; color: #2b2850; font: 500 13px var(--sv-fb);
+}
+.sv-vrec-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: #8a2222; animation: sv-vrec-beat 1.2s ease-in-out infinite; }
+.sv-vrec-time { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sv-vrec-time small { font: 400 12px var(--sv-fb); color: #55536e; }
+.sv-vrec button { flex: none; padding: 8px 12px; border: 0; border-radius: 999px; cursor: pointer; font: 600 12px var(--sv-fb); }
+.sv-vrec-cancel { color: #55536e; background: #f3f2fa; }
+.sv-vrec-send { color: #fff; background: var(--sv-ac); }
+.sv-vrec button:focus-visible { outline: 2px solid var(--sv-ac); outline-offset: 2px; }
+.sv-shell[data-theme='dark'] .sv-vrec { background: #17162a; color: #ecebf7; }
+.sv-shell[data-theme='dark'] .sv-vrec-time small { color: #b5b3d3; }
+@keyframes sv-vrec-beat { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .sv-vrec-dot { animation: none; } }

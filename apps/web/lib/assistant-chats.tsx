@@ -16,8 +16,10 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
 import type {
-  AssistantChat, AssistantChatFile, AssistantChatFileStarted, AssistantChatLine, AssistantChatsState, AssistantChatSummary, AssistantLook,
+  AssistantChat, AssistantChatFile, AssistantChatFileStarted, AssistantChatLine, AssistantChatsState, AssistantChatsVoiceState, AssistantChatSummary, AssistantLook,
+  AssistantVoiceNotesFor,
 } from './assistant-chats-contract';
+import { durationOf, isVoiceName, VOICE_OFF, voiceFileLine, voiceTooBigLine, voiceTooLongLine } from './voice-notes';
 
 export type ChatSize = 'corner' | 'side' | 'full';
 
@@ -37,6 +39,10 @@ export interface ChatsBridge {
   addFile: (file: File) => Promise<string | null>;
   /** The largest file this person may add (a visitor's or a member's, as the website set it). */
   maxFileMB: number;
+  /** 0246: whether this person may send voice notes here, and the website's largest and longest; null before 0246. */
+  voiceNotes: AssistantVoiceNotesFor | null;
+  /** 0246: the words of the last voice note sent in this visit, once they are back: the chat asks what it says. */
+  heard: { id: string; text: string } | null;
 }
 
 const Bridge = createContext<ChatsBridge | null>(null);
@@ -152,6 +158,7 @@ export function byPage(chats: readonly AssistantChatSummary[]): { pageKey: strin
 
 /** How far a file has been read, in words. */
 export function fileLine(f: AssistantChatFile): string {
+  if (f.kind === 'voice') return voiceFileLine(f);
   switch (f.status) {
     case 'waiting': return 'Sending…';
     case 'reading': return f.pagesTotal === null ? 'Reading…' : `Reading page ${Math.min(f.pagesDone + 1, f.pagesTotal)} of ${f.pagesTotal}`;
@@ -170,7 +177,7 @@ export const FILE_KINDS_LINE = 'Add a PDF, a Word file (.docx) or a text file. S
 
 export interface ChatStore {
   status: 'loading' | 'ready' | 'unread';
-  state: AssistantChatsState | null;
+  state: (AssistantChatsState & Partial<AssistantChatsVoiceState>) | null;
   chatId: string | null;
   opened: ChatsBridge['opened'];
   files: AssistantChatFile[];
@@ -181,6 +188,8 @@ export interface ChatStore {
   saved: (chat: AssistantChatSummary) => void;
   addFile: (file: File) => Promise<string | null>;
   textHref: (fileId: string) => string;
+  /** 0246: see ChatsBridge.heard. */
+  heard: ChatsBridge['heard'];
 }
 
 async function json<T>(r: Response | null): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
@@ -197,7 +206,7 @@ async function json<T>(r: Response | null): Promise<{ ok: true; value: T } | { o
  */
 export function useChatStore(base: string, path: string, visitor: string | null): ChatStore {
   const [status, setStatus] = useState<ChatStore['status']>('loading');
-  const [state, setState] = useState<AssistantChatsState | null>(null);
+  const [state, setState] = useState<ChatStore['state']>(null);
   const [chatId, setChatId] = useState<string | null>(null);
   const [opened, setOpened] = useState<ChatsBridge['opened']>({ token: 0, lines: [] });
   const [files, setFiles] = useState<AssistantChatFile[]>([]);
@@ -206,6 +215,9 @@ export function useChatStore(base: string, path: string, visitor: string | null)
   chatNow.current = chatId;
   const pageNow = useRef<string | null>(null);
   pageNow.current = state?.pageKey ?? null;
+  /* 0246: voice notes sent in this visit, whose words the chat asks once they are back (never a note of an old chat). */
+  const toAsk = useRef(new Set<string>());
+  const [heard, setHeard] = useState<ChatStore['heard']>(null);
 
   const headers = useCallback((extra?: Record<string, string>): Record<string, string> => ({
     ...(visitor === null ? {} : { 'x-assistant-visitor': visitor }), ...extra,
@@ -226,7 +238,7 @@ export function useChatStore(base: string, path: string, visitor: string | null)
     setFiles([]);
     void (async () => {
       const r = await fetch(`${base}?path=${encodeURIComponent(path)}`, { cache: 'no-store', headers: headers() }).catch(() => null);
-      const got = await json<AssistantChatsState>(r);
+      const got = await json<AssistantChatsState & Partial<AssistantChatsVoiceState>>(r);
       if (!live) return;
       if (!got.ok) { setStatus('unread'); return; }
       setState(got.value);
@@ -248,7 +260,15 @@ export function useChatStore(base: string, path: string, visitor: string | null)
           const r = await fetch(`${base}/files/${encodeURIComponent(id)}`, { cache: 'no-store', headers: headers() }).catch(() => null);
           const got = await json<AssistantChatFile>(r);
           if (!live) return;
-          if (got.ok) setFiles((fs) => fs.map((f) => (f.id === got.value.id ? got.value : f)));
+          if (!got.ok) continue;
+          setFiles((fs) => fs.map((f) => (f.id === got.value.id ? got.value : f)));
+          const note = got.value;
+          if (note.status !== 'reading' && note.status !== 'waiting' && toAsk.current.delete(note.id) && note.status === 'ready') {
+            const words = await fetch(`${base}/files/${encodeURIComponent(note.id)}/text`, { cache: 'no-store', headers: headers() })
+              .then(async (t) => (t.ok ? t.text() : null)).catch(() => null);
+            /* Not gated on `live`: showing the note's new status re-runs this effect, and the words are still this note's. */
+            if (words !== null && words.trim() !== '') setHeard({ id: note.id, text: words.trim() });
+          }
         }
       })();
     }, 1500);
@@ -279,13 +299,24 @@ export function useChatStore(base: string, path: string, visitor: string | null)
   }, []);
 
   const addFile = useCallback(async (file: File): Promise<string | null> => {
-    if (!FILE_KINDS.test(file.name)) return `${file.name}: ${FILE_KINDS_LINE}`;
-    const limit = state?.prefs.maxFileMB ?? 5;
-    if (file.size > limit * 1024 * 1024) return `${file.name} is larger than ${limit} MB, the most this chat takes.`;
-    if (file.size === 0) return `${file.name} is empty.`;
+    /* 0246: a voice note, by the website's voice-note rules; its length read here, and checked again by the server. */
+    const voice = isVoiceName(file.name) ? state?.voiceNotes ?? null : null;
+    let seconds: number | null = null;
+    if (isVoiceName(file.name)) {
+      if (voice === null || !voice.on) return VOICE_OFF;
+      if (file.size > voice.maxMB * 1024 * 1024) return voiceTooBigLine(file.name, voice.maxMB);
+      if (file.size === 0) return `${file.name} is empty.`;
+      seconds = await durationOf(file);
+      if (seconds !== null && seconds > voice.maxMinutes * 60) return voiceTooLongLine(voice.maxMinutes);
+    } else {
+      if (!FILE_KINDS.test(file.name)) return `${file.name}: ${FILE_KINDS_LINE}`;
+      const limit = state?.prefs.maxFileMB ?? 5;
+      if (file.size > limit * 1024 * 1024) return `${file.name} is larger than ${limit} MB, the most this chat takes.`;
+      if (file.size === 0) return `${file.name} is empty.`;
+    }
     const r = await fetch(`${base}/files`, {
       method: 'POST', headers: headers({ 'content-type': 'application/json' }),
-      body: JSON.stringify({ chatId: chatNow.current, path, name: file.name, type: file.type, size: file.size }),
+      body: JSON.stringify({ chatId: chatNow.current, path, name: file.name, type: file.type, size: file.size, ...(seconds === null ? {} : { seconds }) }),
     }).catch(() => null);
     const got = await json<AssistantChatFileStarted>(r);
     if (!got.ok) return got.error;
@@ -300,11 +331,12 @@ export function useChatStore(base: string, path: string, visitor: string | null)
     }
     const done = await fetch(`${base}/files/${encodeURIComponent(started.file.id)}/uploaded`, { method: 'POST', headers: headers() }).catch(() => null);
     const marked = await json<AssistantChatFile>(done);
+    if (marked.ok && marked.value.kind === 'voice' && marked.value.status === 'reading') toAsk.current.add(marked.value.id);
     setFiles((fs) => fs.map((f) => (f.id === started.file.id ? (marked.ok ? marked.value : { ...f, status: 'failed', reason: marked.error }) : f)));
     return null;
   }, [base, headers, path, saved, state]);
 
   const textHref = useCallback((fileId: string): string => `${base}/files/${encodeURIComponent(fileId)}/text`, [base]);
 
-  return { status, state, chatId, opened, files, chats, openChat, newChat, removeChat, saved, addFile, textHref };
+  return { status, state, chatId, opened, files, chats, openChat, newChat, removeChat, saved, addFile, textHref, heard };
 }

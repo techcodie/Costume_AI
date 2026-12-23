@@ -21,6 +21,7 @@ import '../../app/studio-chat-shell.css';
    it loaded, and a key typed into the page meanwhile was put back: "oilcloth" typed as the page opened kept only
    "h". */
 import '../../app/studio-assistant-answer.css';
+import '../../app/studio-voice-notes.css';
 
 import { useEffect, useRef, useState, type ComponentProps, type ComponentType } from 'react';
 

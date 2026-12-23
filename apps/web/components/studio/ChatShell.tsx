@@ -120,6 +120,34 @@ function Chats({ store }: { store: ChatStore }): React.ReactElement {
   );
 }
 
+/** 0246: a voice note's words, shown under it on "Show the words" and hidden again on "Hide the words". */
+function VoiceWords({ f, store, visitor }: { f: AssistantChatFile; store: ChatStore; visitor: string | null }): React.ReactElement {
+  const [words, setWords] = useState<string | null>(null);
+  const [shown, setShown] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const toggle = async (): Promise<void> => {
+    if (shown) { setShown(false); return; }
+    setProblem(null);
+    if (words === null) {
+      const r = await fetch(store.textHref(f.id), { cache: 'no-store', headers: visitor === null ? {} : { 'x-assistant-visitor': visitor } }).catch(() => null);
+      const text = r !== null && r.ok ? await r.text().catch(() => null) : null;
+      if (text === null) { setProblem('The words of this voice note could not be fetched. Try again.'); return; }
+      setWords(text.trim());
+    }
+    setShown(true);
+  };
+  const id = `chat-voice-words-${f.id}`;
+  return (
+    <>
+      <button type="button" onClick={() => void toggle()} aria-expanded={shown} aria-controls={id} data-testid="chat-voice-words-toggle">
+        {shown ? 'Hide the words' : 'Show the words'}
+      </button>
+      {shown && words !== null ? <p id={id} className="sv-shell-words" data-testid="chat-voice-words">{words}</p> : null}
+      {problem === null ? null : <small className="sv-shell-bad" role="alert">{problem}</small>}
+    </>
+  );
+}
+
 function Files({ store, visitor }: { store: ChatStore; visitor: string | null }): React.ReactElement | null {
   const [problem, setProblem] = useState<string | null>(null);
   if (store.files.length === 0) return null;
@@ -140,16 +168,16 @@ function Files({ store, visitor }: { store: ChatStore; visitor: string | null })
   return (
     <div className="sv-shell-files" data-testid="chat-files">
       {store.files.map((f) => (
-        <div key={f.id} className="sv-shell-file" data-testid="chat-file" data-status={f.status} data-file-id={f.id}>
-          <StudioIcon n="file" s={15} />
+        <div key={f.id} className="sv-shell-file" data-testid="chat-file" data-status={f.status} data-file-id={f.id} data-kind={f.kind}>
+          <StudioIcon n={f.kind === 'voice' ? 'wave' : 'file'} s={15} />
           <span>
             <b>{f.name}</b>
             <small data-testid="chat-file-line" role={f.status === 'failed' ? 'alert' : undefined}>{fileLine(f)}</small>
             {f.status === 'reading' && f.pagesTotal !== null ? <progress max={f.pagesTotal} value={f.pagesDone} aria-hidden="true" /> : null}
           </span>
-          {f.status === 'ready' ? (
+          {f.status !== 'ready' ? null : f.kind === 'voice' ? <VoiceWords f={f} store={store} visitor={visitor} /> : (
             <button type="button" onClick={() => void download(f)} data-testid="chat-file-text">Get the text</button>
-          ) : null}
+          )}
         </div>
       ))}
       {problem === null ? null : <small className="sv-shell-bad" role="alert">{problem}</small>}
@@ -183,7 +211,8 @@ export function ChatShell(props: Props): React.ReactElement {
   const bridge = useMemo<ChatsBridge | null>(() => (visitor === null || store.status === 'unread' ? null : {
     chatId: store.chatId, opened: store.opened, visitor, readPage, saved: store.saved, addFile: store.addFile,
     maxFileMB: store.state?.prefs.maxFileMB ?? 5,
-  }), [visitor, store.status, store.chatId, store.opened, readPage, store.saved, store.addFile, store.state]);
+    voiceNotes: store.state?.voiceNotes ?? null, heard: store.heard,
+  }), [visitor, store.status, store.chatId, store.opened, readPage, store.saved, store.addFile, store.state, store.heard]);
 
   const onKeyDown = (e: React.KeyboardEvent): void => {
     if (e.key !== 'Escape' || e.defaultPrevented || size === 'corner') return;
