@@ -181,6 +181,8 @@ export function AnswerTools({ reply, bot, question, member, pdfRoute }: {
   const [team, setTeam] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
   const pdf = usePdf(pdfRoute, reply.written?.pdf ?? null);
   if (reply.kind !== 'answer') return null;
+  // 0247: an answer from members-only or staff-only material is not offered for sharing.
+  if (reply.restricted === true) return <p className="sv-ans-mark" data-testid="assistant-restricted">This answer uses material that is not for everyone, so it cannot be shared.</p>;
   const text = reply.people === undefined ? shareText(reply, window.location.origin) : reply.text;
   const sendTeam = (): void => {
     if (team === 'sending' || team === 'sent') return;

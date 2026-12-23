@@ -8,7 +8,8 @@
  *   - NO SESSION IS NEEDED. catchAll answers a signed-out caller 401, and a visitor on the About pages has no
  *     session; the API lets these two paths through without a token (routes/auth.ts isPublicAuthPath). A signed-in
  *     member's session goes along when there is one, and a visitor's random id (`x-assistant-visitor`), only so a
- *     question can be saved in its asker's chat (0244, lib/assistant-chats-contract.ts); neither changes the answer.
+ *     question can be saved in its asker's chat (0244, lib/assistant-chats-contract.ts). Since 0247 the session also
+ *     says who is asking — a member, or staff — and the API, not this proxy, decides from it what may be searched.
  *     The forwarded-for headers go along, as the account route's public calls send them, so the API sees who is
  *     asking.
  *   - NO `projectId` IS ADDED. catchAll adds the session's production; the assistant's `projectId` names a library

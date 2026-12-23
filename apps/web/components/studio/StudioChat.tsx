@@ -56,6 +56,7 @@ import { QUOTED_LINE } from '../../lib/assistant-document';
 import { AnswerTools, ExactMarker, openAnswerPdf, PeopleAnswer, pdfRouteOf, WrittenAnswer } from './AssistantAnswer';
 import { SaveChat } from './AssistantDocument';
 import { AssistantPictures } from './AssistantPictures';
+import { AssistantRules } from './AssistantRules';
 import { HumanButton, HumanPanel, useHuman, VoiceChooser } from './HumanAssistant';
 import { StudioIcon, WhatsAppIcon } from './StudioIcon';
 
@@ -441,7 +442,7 @@ export function StudioChat({ page, pageName, me, care, shell }: {
         <form className={`sv-cin${typing ? ' sv-typing' : ''}`} data-cin="" onSubmit={(e) => { e.preventDefault(); send(question); }}>
           {on === null ? (
             <button type="button" className="sv-ca" title="Attach" data-act="Attach" aria-label="Attach" disabled><StudioIcon n="plus" s={17} sw={2} /></button>
-          ) : (
+          ) : on.config.visitorFiles === false ? null : (
             <>
               <button type="button" className="sv-ca" title="Attach a file" aria-label="Attach a file" onClick={() => picker.current?.click()} data-testid="assistant-attach">
                 <StudioIcon n="plus" s={17} sw={2} />
@@ -466,6 +467,8 @@ export function StudioChat({ page, pageName, me, care, shell }: {
         </form>
         )}
         {on === null || human.open ? null : <HumanButton human={human} />}
+        {/* 0247: the website's rules, and what this chat really does. */}
+        {on === null || human.open ? null : <AssistantRules site={site} path={path} />}
         {on === null ? null : <HumanPanel human={human} serverService={serverService.service} />}
       </div>
       <button type="button" className="sv-clau" data-copen="" aria-expanded={open} disabled={!settled} onClick={launch} data-testid="ai-helper-toggle">

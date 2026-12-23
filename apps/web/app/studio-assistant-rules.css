@@ -1,0 +1,30 @@
+/* "How this chat works" (0247; components/studio/AssistantRules.tsx): a small link under the chat's input, and the
+   website's rules drawn over the chat window, which scrolls when they are long. */
+.sv-rules-row { display: flex; justify-content: center; margin: -6px 14px 10px; }
+.sv-rules-link {
+  font: 500 10.5px var(--sv-fb); color: #6b6a85; background: none; border: 0; padding: 2px 6px; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 2px; text-decoration-color: #c9c7e0;
+}
+.sv-rules-link:hover { color: var(--sv-ac); text-decoration-color: currentColor; }
+.sv-rules-link:focus-visible, .sv-rules button:focus-visible, .sv-rules h3:focus-visible { outline: 2px solid var(--sv-ac); outline-offset: 2px; }
+
+.sv-rules {
+  position: absolute; inset: 0; z-index: 6; overflow-y: auto; padding: 18px 20px 22px; background: #fff;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.sv-rules-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.sv-rules-top h3 { margin: 0; font: 400 26px/1.1 'Instrument Serif', 'Georgia', serif; color: #1d1a3d; }
+.sv-rules-top button, .sv-rules-note button {
+  font: 600 11.5px var(--sv-fb); padding: 5px 11px; border-radius: 999px; cursor: pointer; flex: none;
+  background: #fff; color: #3f3d56; border: 1px solid #dcdaf0;
+}
+.sv-rules-top button:hover, .sv-rules-note button:hover { border-color: var(--sv-ac); color: var(--sv-ac); }
+.sv-rules h4 { margin: 12px 0 4px; font: 500 10px var(--sv-fm); letter-spacing: .14em; text-transform: uppercase; color: #8b88ad; }
+.sv-rules-steps, .sv-rules-facts { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.sv-rules-steps li, .sv-rules-facts li { font: 400 12.5px/1.5 var(--sv-fb); color: #2b2850; overflow-wrap: anywhere; }
+.sv-rules-facts li::marker { color: var(--sv-ac); }
+.sv-rules-note { margin: 8px 0 0; font: 400 12px/1.5 var(--sv-fb); color: #55536e; }
+
+.sv-shell[data-theme='dark'] .sv-rules { background: #17162a; }
+.sv-shell[data-theme='dark'] .sv-rules-top h3, .sv-shell[data-theme='dark'] .sv-rules-steps li, .sv-shell[data-theme='dark'] .sv-rules-facts li { color: #ecebf8; }
+.sv-shell[data-theme='dark'] .sv-rules-link, .sv-shell[data-theme='dark'] .sv-rules-note { color: #b5b3d3; }
