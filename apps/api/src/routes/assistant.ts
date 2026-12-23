@@ -43,7 +43,7 @@ import type { AssistantChats } from './assistant-chats.js';
 import type { OrgTx } from '../org-context.js';
 import { notePictures, replyMedia } from './assistant-media.js';
 import { cms, isReply } from './cms.js';
-import { addedAs, audienceOf, BAD_VISIBILITY, rulesOf, shapeAnswered, shapeAsk, visibilityOf, withRules, type AudienceOf } from './assistant-rules.js';
+import { addedAs, audienceOf, BAD_VISIBILITY, isHome, rulesOf, shapeAnswered, shapeAsk, visibilityOf, withRules, type AudienceOf } from './assistant-rules.js';
 import { isRestricted, type RulesRead } from '../assistant/rules.js';
 
 /** Everything the engine reads, in one statement (app.assistant_snapshot); `stocked` is ConfigSnapshot's. */
@@ -392,13 +392,17 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
     // The website's LIVE rows, published or not: Try it is how an admin checks a setup before publishing it.
     const read = await call(tx, request, reply, async (sp) => {
       await sp`select app.require_cms('Content')`;
+      const rules = await rulesOf(sp, site.id);
       return {
         s: snapshotOf((await sp<SnapshotRow[]>`select app.assistant_snapshot(${site.id}::uuid, ${a.projectId}::uuid, true) as v`)[0]),
-        rules: await rulesOf(sp, site.id),
+        rules,
+        home: await isHome(sp, rules.websiteId),
       };
     });
     if (isReply(read)) return read;
-    const shaped = shapeAsk(read.rules, customerIs, read.s, a, undefined);
+    // Another website's customers are all visitors (routes/assistant-sites.ts), so Try it asks as one there too.
+    const asWho = read.home ? customerIs : 'visitor';
+    const shaped = shapeAsk(read.rules, asWho, read.s, a, undefined);
     const found = await answer(shaped.s, shaped.a, null);
     if (!found.ok) return reply.code(found.status).send({ error: found.error });
     const { r, linked } = shapeAnswered(found, shaped.s.menus, shaped.shaping);
@@ -407,7 +411,7 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
     const composed = await written(sql, s, shaped.a, r, site.id, sealer, request.log, read.rules.restricted);
     const tried: AssistantTryReply & Composed = {
       ...composed,
-      trace: { ...toTrace(r.outcome, r.lane, r.page, s.menus), customerIs, hidden: shaped.shaping.hidden, linked },
+      trace: { ...toTrace(r.outcome, r.lane, r.page, s.menus), customerIs: asWho, hidden: shaped.shaping.hidden, linked },
     };
     // As a customer would get it: with the quoted notes' pictures (routes/assistant-media.ts). Read in his own
     // transaction, not a second connection, inside a savepoint so a failure leaves the transaction whole.

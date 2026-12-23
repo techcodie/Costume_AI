@@ -197,8 +197,8 @@ export async function rulesPageFor(sql: postgres.ISql, websiteId: string | null,
   });
 }
 
-/** Whether a website is this app's own. */
-async function isHome(sql: postgres.ISql, websiteId: string): Promise<boolean> {
+/** Whether a website is this app's own: the only one where a person can be signed in. */
+export async function isHome(sql: postgres.ISql, websiteId: string): Promise<boolean> {
   const [row] = await sql<{ v: string }[]>`select app.assistant_home()::text as v`;
   return row?.v === websiteId;
 }

@@ -38,6 +38,9 @@ import { Btn, Empty, Note, Tabs } from '../bits';
 import { cx } from '../format';
 import { useLayer } from '../layer';
 import { AddDataTab } from './AddDataTab';
+import { AnswerOptionsTab } from './AnswerOptionsTab';
+import { CustomerRulesTab } from './CustomerRulesTab';
+import { MenuLinksTab } from './MenuLinksTab';
 import { ChatTab, type TryRequest } from './ChatTab';
 import { HumanAssistantTab } from './HumanAssistantTab';
 import { LetterheadTab } from './LetterheadTab';
@@ -61,6 +64,10 @@ const TABS = [
   { k: 'letter', l: 'Answers and letterhead' },
   // The client's assistant v2, tab 08 (22 December): her own settings, one row per website (0243).
   { k: 'human', l: 'Human assistant' },
+  // The client's assistant v2, tabs 09–11 (0247): answer options, customer rules, menu links.
+  { k: 'rag', l: 'Answer options' },
+  { k: 'rules', l: 'Customer rules' },
+  { k: 'links', l: 'Menu links' },
 ] as const;
 type Tab = (typeof TABS)[number]['k'];
 const isTab = (k: string | undefined): k is Tab => TABS.some((t) => t.k === k);
@@ -169,6 +176,9 @@ export function Assistant({ initialTab }: { initialTab?: string }): React.ReactE
         <section className={cx('as-view')} hidden={tab !== 'sites'} data-testid="cms-as-view-sites"><WebsitesTab {...props} pick={pick} /></section>
         <section className={cx('as-view')} hidden={tab !== 'letter'} data-testid="cms-as-view-letter"><LetterheadTab website={s.website.id} /></section>
         <section className={cx('as-view')} hidden={tab !== 'human'} data-testid="cms-as-view-human"><HumanAssistantTab website={s.website.id} /></section>
+        <section className={cx('as-view')} hidden={tab !== 'rag'} data-testid="cms-as-view-rag"><AnswerOptionsTab {...props} openLetterhead={() => setTab('letter')} /></section>
+        <section className={cx('as-view')} hidden={tab !== 'rules'} data-testid="cms-as-view-rules"><CustomerRulesTab {...props} /></section>
+        <section className={cx('as-view')} hidden={tab !== 'links'} data-testid="cms-as-view-links"><MenuLinksTab {...props} /></section>
       </div>
     </div>
   );

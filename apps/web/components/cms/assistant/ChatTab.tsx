@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { pageMark } from '../../../lib/assistant-chat';
 import { mediaLine, mediaOf, sourceMark } from '../../../lib/assistant-media';
-import type { AssistantAsk, AssistantFile, AssistantReply, AssistantReplyKind, AssistantTryReply } from '../../../lib/assistant-contract';
+import type { AssistantAudience, AssistantFile, AssistantReply, AssistantReplyKind, AssistantTryAsk, AssistantTryReply } from '../../../lib/assistant-contract';
 import { send } from '../api';
 import { Btn, Chip } from '../bits';
 import { cx, fmt } from '../format';
@@ -46,6 +46,10 @@ function fileNote(f: AssistantReply['file']): string | null {
 
 const score = (n: number): string => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
+/** 0247 · his tab 01 "Customer is": who the question is asked as. The server decides it for real customers. */
+const CUSTOMERS: readonly [AssistantAudience, string][] = [['visitor', 'A visitor'], ['member', 'A member'], ['staff', 'Staff (internal)']];
+const AS_WHO: Readonly<Record<AssistantAudience, string>> = { visitor: 'a visitor', member: 'a signed-in member', staff: 'staff' };
+
 export function ChatTab({ s, tryReq }: TabProps & { tryReq: TryRequest | null }): React.ReactElement {
   const { toast } = useLayer();
   const pages = byPosition(s.pages);
@@ -56,6 +60,7 @@ export function ChatTab({ s, tryReq }: TabProps & { tryReq: TryRequest | null })
   const [pageId, setPageId] = useState<string | null>(() => homePage(s.pages)?.id ?? null);
   const [laneId, setLaneId] = useState<string | null>(() => lanes[0]?.id ?? null);
   const [projectId, setProjectId] = useState<string | null>(() => s.projects[0]?.id ?? null);
+  const [customerIs, setCustomerIs] = useState<AssistantAudience>('visitor');
   const page = pages.find((p) => p.id === pageId) ?? homePage(s.pages);
   const lane = lanes.find((l) => l.id === laneId) ?? lanes[0] ?? null;
   const project = s.projects.find((p) => p.id === projectId) ?? s.projects[0] ?? null;
@@ -149,8 +154,9 @@ export function ChatTab({ s, tryReq }: TabProps & { tryReq: TryRequest | null })
     setFile(null);
     setBusy(true);
     const mine = chatNo.current;
-    const body: AssistantAsk = {
+    const body: AssistantTryAsk = {
       question: q,
+      customerIs,
       ...(lane === null ? {} : { laneId: lane.id }),
       ...(page === null ? {} : { path: page.match }),
       ...(project === null ? {} : { projectId: project.id }),
@@ -247,7 +253,19 @@ export function ChatTab({ s, tryReq }: TabProps & { tryReq: TryRequest | null })
       <Hb n="01" t="Chatbot" line="Try it as a customer · your library" />
       <div className={cx('as-chat')}>
         <aside className={cx('card as-t1')} data-card>
-          <h3>Customer is on</h3>
+          <h3>Customer is</h3>
+          {s.website.home ? (
+            <select aria-label="Who the customer is" value={customerIs} data-testid="cms-as-customer"
+              onChange={(e) => { const c = CUSTOMERS.find(([k]) => k === e.target.value); if (c !== undefined) { setCustomerIs(c[0]); openChat(page?.id ?? null); } }}>
+              {CUSTOMERS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select>
+          ) : <p data-testid="cms-as-customer-fixed">A visitor</p>}
+          <p className={cx('sub')} style={{ marginTop: 6 }}>
+            {s.website.home
+              ? 'Items marked for members or staff in Add data are left out for anyone who may not see them. On the site, who is who comes from their sign-in, never from a choice like this one.'
+              : 'Every visitor of another website is asked as a visitor: that website cannot show us who is signed in there.'}
+          </p>
+          <h3 style={{ marginTop: 12 }}>Customer is on</h3>
           <select aria-label="Page the customer is on" value={page?.id ?? ''} data-testid="cms-as-cpage"
             onChange={(e) => { setPageId(e.target.value); openChat(e.target.value); }}>
             {pages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -323,6 +341,14 @@ function Trace({ rep, s }: { rep: AssistantTryReply; s: TabProps['s'] }): React.
         <b>Lane:</b> {t.lane}<br />
         <b>Page:</b> {t.page ?? 'none'}<br />
         <b>Words searched:</b> <span data-testid="cms-as-trace-words">{t.words.length > 0 ? t.words.join(', ') : 'none'}</span>
+        {t.customerIs === undefined ? null : (
+          <><br /><b>Asked as:</b> <span data-testid="cms-as-trace-who" data-hidden={t.hidden ?? 0}>{AS_WHO[t.customerIs]} · {(t.hidden ?? 0) === 0
+            ? 'nothing was left out'
+            : `${fmt(t.hidden ?? 0)} item${t.hidden === 1 ? '' : 's'} left out before the search`}</span></>
+        )}
+        {t.linked === undefined || t.linked.length === 0 ? null : (
+          <><br /><b>Added by menu links:</b> <span data-testid="cms-as-trace-linked">{t.linked.join(', ')}</span></>
+        )}
       </div>
       {note === null ? null : (
         <div className={cx('as-trace')} data-testid="cms-as-trace-kind"><Chip t={note[0]} tone={note[1]} /> {note[2]}</div>

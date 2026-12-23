@@ -1,0 +1,19 @@
+/*
+ * SIR'S ASSISTANT v2, TABS 09–11 (0247; components/cms/assistant/AnswerOptionsTab.tsx, CustomerRulesTab.tsx,
+ * MenuLinksTab.tsx): the answer options' calm list with its grey name tags, and the menu links' rows and form. In the
+ * CMS's own colours and fonts, as app/cms-assistant.css is.
+ */
+.cms-as-optlist{list-style:none;margin:0;padding:0}
+.cms-as-opt{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 2px;border-bottom:1px solid var(--cms-ln)}
+.cms-as-opt:last-child{border-bottom:0}
+.cms-as-opt-line{font:500 13px/1.5 var(--cms-fb);color:#2f2b22;min-width:0;overflow-wrap:anywhere}
+.cms-as-tag{display:inline-block;font:500 10px var(--cms-fm);letter-spacing:.03em;color:var(--cms-mu);background:#f1eee6;border-radius:4px;padding:1px 6px;margin-left:2px;white-space:nowrap}
+.cms-as-linkform{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cms-as-linkwide{grid-column:1 / -1}
+.cms-as-links{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.cms-as-link{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;background:#fff;border-radius:8px;padding:9px 11px;box-shadow:inset 0 0 0 1px var(--cms-ln)}
+.cms-as-link-main{min-width:0;overflow-wrap:anywhere}
+.cms-as-link-main b{display:block;font:700 13px var(--cms-fb);margin-bottom:4px}
+.cms-as-link-pair{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font:500 12px var(--cms-fb);color:var(--cms-mu)}
+.cms-as-link-pair .cms-as-chip{margin:0}
+@media (max-width:900px){.cms-as-linkform{grid-template-columns:1fr}.cms-as-opt{align-items:flex-start}}
