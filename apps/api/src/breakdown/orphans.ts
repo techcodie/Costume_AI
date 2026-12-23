@@ -99,9 +99,10 @@ export function resolveSceneKey<S extends Resolvable>(
  *
  * `scene-ref` carries a {@link SceneRef} in `body.at`; `scene-key` carries a
  * derived key in `body.sceneKey`. The two orphan differently and a reader has
- * to be able to tell which they are looking at.
+ * to be able to tell which they are looking at. `costume-key` names no scene:
+ * it is a garment choice, which only the re-parse preview reports.
  */
-export type ReferenceShape = 'scene-ref' | 'scene-key';
+export type ReferenceShape = 'scene-ref' | 'scene-key' | 'costume-key';
 
 /**
  * THE KINDS WHOSE REPLAY SILENTLY DECLINES AN UNRESOLVABLE SCENE.

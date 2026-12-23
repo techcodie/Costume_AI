@@ -61,8 +61,11 @@
  */
 import { createHash } from 'node:crypto';
 
-import type { BreakdownScene } from '../breakdown/types.js';
 import { breakdownKeyOf, type SceneDto } from '../scene-dto.js';
+
+/** What the derivation reads of a scene. A stored scene has it, and so does one only just parsed (reparse-preview.ts). */
+type CostumeScene = Pick<SceneDto, 'id' | 'fingerprint' | 'slug' | 'body' | 'timeOfDay' | 'timeOfDayRaw'>
+  & { characters: readonly { cue: string; speaking: boolean }[]; metadata: unknown };
 
 export const COSTUME_RULES = [
   'costume.split.wardrobe_line.v1',
@@ -196,7 +199,7 @@ const WARDROBE_LINE =
 /** Story-time markers that mean a night has passed. */
 const DAY_MARKER = /\b(the next (?:day|morning)|next morning|days? later|weeks? later|months? later|years? later)\b/i;
 
-function garmentsOf(scene: BreakdownScene<SceneDto>): Garment[] {
+function garmentsOf(scene: CostumeScene): Garment[] {
   const meta = scene.metadata as { garments?: unknown } | null;
   const raw = meta?.garments;
   if (!Array.isArray(raw)) return [];
@@ -214,8 +217,8 @@ const norm = (s: string) => s.trim().toUpperCase();
  * Returns the rule that split them, or null for continuity.
  */
 function splitRule(
-  previous: BreakdownScene<SceneDto>,
-  current: BreakdownScene<SceneDto>,
+  previous: CostumeScene,
+  current: CostumeScene,
   character: string,
 ): CostumeRule | null {
   // 1. The writer wrote it down. Checked against THIS scene's text only —
@@ -265,13 +268,13 @@ export interface UserBoundaries {
 export const NO_USER_BOUNDARIES: UserBoundaries = { splits: new Map(), joins: new Map() };
 
 export function deriveCostumes(
-  scenes: readonly BreakdownScene<SceneDto>[],
+  scenes: readonly CostumeScene[],
   user: UserBoundaries = NO_USER_BOUNDARIES,
 ): Costume[] {
   /** character -> the span currently being extended */
   const open = new Map<string, Costume>();
   /** character -> the scene that span was last seen in */
-  const lastScene = new Map<string, BreakdownScene<SceneDto>>();
+  const lastScene = new Map<string, CostumeScene>();
   const out: Costume[] = [];
 
   for (const scene of scenes) {

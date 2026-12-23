@@ -31,11 +31,13 @@ import { PARSER_VERSION, type Scene } from '@costume/screenplay-parser';
 
 import { applyOperations } from './breakdown/apply.js';
 import { orphanedOperations, type OrphanedOperation } from './breakdown/orphans.js';
-import { readLog } from './breakdown/store.js';
-import type { MergeableScene } from './breakdown/types.js';
+import type { MergeableScene, Operation, SceneRef } from './breakdown/types.js';
+import { deriveCostumes } from './budget/costumes.js';
+import { userBoundaries } from './budget/service.js';
 import type { OrgTx } from './org-context.js';
 import { parseWithinCeiling, storedHeadingHints } from './persist.js';
 import { matchScenes } from './reparse.js';
+import { breakdownKeyOf, loadBreakdown } from './scene-dto.js';
 
 /**
  * A PARSED SCENE AS THE REPLAY SEES IT, before anything is persisted.
@@ -52,7 +54,7 @@ import { matchScenes } from './reparse.js';
  * from a column at read time and is not part of a parse result. None is read by
  * the replay.
  */
-function asMergeable(scene: Scene): MergeableScene {
+function asMergeable(scene: Scene): MergeableScene & Scene {
   return {
     ...scene,
     /*
@@ -102,11 +104,21 @@ export interface ReparsePreview {
   };
 
   /**
-   * Analyses whose scene would be DROPPED. They survive as rows — nothing
-   * deletes them since 0021 — but they stop matching anything and become
-   * invisible, which is worth saying before rather than after.
+   * Analyses that have a scene now and would have none after. They survive as rows —
+   * nothing deletes them since 0021 — but they stop matching anything and
+   * become invisible, which is worth saying before rather than after.
+   *
+   * By KEY, not by `dropped`: a scene matched by its heading or its place keeps
+   * its approval and not its fingerprint, and the analysis is on the fingerprint.
    */
   analysesLosingTheirScene: number;
+
+  /**
+   * EVERY saved row that would lose its scene or costume, per table, the
+   * analyses above included: outfit looks, garment choices, costumes, budget
+   * lines, scene palettes. Only tables with something to lose are listed.
+   */
+  recordsLosingTheirScene: { table: string; rows: number }[];
 
   /**
    * OPERATIONS THAT WOULD STOP APPLYING — ENUMERATED, NOT COUNTED.
@@ -120,16 +132,102 @@ export interface ReparsePreview {
    * A number is a claim; the list is the evidence. Same rule the failing-test
    * report follows, for the same reason.
    *
-   * These are not conflicts. `merge`, `add` and `approve` already report
-   * `scene_not_found` on the breakdown; these are the four kinds — plus story
-   * day — whose replay declines an unresolvable scene in silence. Nothing here
-   * is deleted by a re-parse: the log is append-only and every entry survives,
-   * pointing at an identity no current scene has.
+   * Every kind: the ones whose replay declines an unresolvable scene in
+   * silence, the merges, additions and approvals that would turn into conflicts,
+   * and the garment choices whose costume would be a different one. An edit that
+   * already does not apply is not listed: this re-parse is not what loses it.
+   * Nothing here is deleted by a re-parse: the log is append-only and every
+   * entry survives, pointing at an identity no current scene has.
    */
   operationsLosingTheirScene: OrphanedOperation[];
 
   /** Stated in the response so a renderer cannot present this as a dry run of the write. */
   writes: 'nothing';
+}
+
+/**
+ * Every key a saved row can hold for this breakdown: its scenes, the parsed
+ * scenes a merge covers (undo it and their analyses are back), and its costumes
+ * by extent and by where they begin.
+ */
+async function identities(
+  tx: OrgTx, scriptId: string,
+  scenes: Parameters<typeof deriveCostumes>[0] & Parameters<typeof userBoundaries>[2],
+  parsed: readonly { fingerprint: string }[], log: readonly Operation[],
+): Promise<Set<string>> {
+  const costumes = deriveCostumes(scenes, await userBoundaries(tx, scriptId, scenes, log));
+  return new Set([
+    ...scenes.map(breakdownKeyOf), ...parsed.map((s) => `p:${s.fingerprint}`), ...costumes.flatMap((c) => [c.id, c.changeKey]),
+  ]);
+}
+
+/**
+ * Current rows holding any of these keys, per table.
+ *
+ * The tables are read from the catalogue and not listed here: some forty hold
+ * such a key, and one added later and left off a list would be lost in silence.
+ * A workshop's private rows are left out: a member may not read them (0115).
+ *
+ * ponytail: a row naming neither a script nor a project is counted for the whole
+ * organisation, so the same script in a second production can count its rows too.
+ * Join each such table to its parent if that ever misleads.
+ */
+async function recordsKeyedOn(
+  tx: OrgTx, scriptId: string, keys: string[],
+): Promise<{ table: string; rows: number }[]> {
+  if (keys.length === 0) return [];
+  const columns = await tx<{ table: string; column: string; many: boolean }[]>`
+    select c.table_name as table, c.column_name as column, c.udt_name = '_text' as many
+    from information_schema.columns c join information_schema.tables t using (table_schema, table_name)
+    where c.table_schema = 'public' and t.table_type = 'BASE TABLE'
+      and c.column_name ~ '_keys?$' and c.udt_name in ('text', '_text')
+      and has_table_privilege(format('%I.%I', c.table_schema, c.table_name), 'SELECT')
+      and not exists (select 1 from pg_policies p where p.tablename = c.table_name and p.qual like '%current_vendor()%')
+    order by 1, 2`;
+  const out: { table: string; rows: number }[] = [];
+  for (const table of new Set(columns.map((c) => c.table))) {
+    const holds = columns.filter((c) => c.table === table).map((c) => (c.many
+      ? tx`r.${tx(c.column)} && ${tx.array(keys)}::text[]` : tx`r.${tx(c.column)} = any(${tx.array(keys)}::text[])`));
+    const [found] = await tx<{ n: number }[]>`
+      select count(*)::int as n from ${tx(table)} r join scripts s on s.id = ${scriptId}::uuid
+      where (${holds.reduce((a, b) => tx`${a} or ${b}`)})
+        and coalesce((to_jsonb(r) ->> 'is_current')::boolean, true)
+        and coalesce(to_jsonb(r) ->> 'script_id', ${scriptId}) = ${scriptId}
+        and coalesce(to_jsonb(r) ->> 'project_id', s.project_id::text) = s.project_id::text`;
+    if (found !== undefined && found.n > 0) out.push({ table, rows: found.n });
+  }
+  return out;
+}
+
+type Replayed = Pick<ReturnType<typeof applyOperations<MergeableScene>>, 'scenes' | 'conflicts'>;
+
+/** The live edits that apply to the breakdown now and would not after, in log order. */
+function operationsLosing(
+  now: Replayed & { log: readonly Operation[] }, after: Replayed, lostKeys: ReadonlySet<string>,
+): OrphanedOperation[] {
+  const { log } = now;
+  const already = new Set([...orphanedOperations(log, now.scenes), ...now.conflicts].map((o) => o.seq));
+  const undone = new Set(log.flatMap((o) => (o.body.kind === 'undo' ? [o.body.undoes] : [])));
+  const conflicts = new Map(after.conflicts.map((c) => [c.seq, c]));
+  const nameOf = (ref: SceneRef): string => (ref.displayNumber === null ? ref.slug : `${ref.displayNumber} ${ref.slug}`);
+
+  const loud = log.flatMap((op): OrphanedOperation[] => {
+    const base = { seq: op.seq, kind: op.body.kind, createdBy: op.createdBy, createdAt: op.createdAt };
+    const conflict = conflicts.get(op.seq);
+    if (conflict !== undefined) {
+      return [{
+        ...base, reference: 'scene-ref', says: conflict.message,
+        pointsAt: conflict.targets.map((t) => t.fingerprint).join(' '), named: conflict.targets.map(nameOf).join(', '),
+      }];
+    }
+    if (op.body.kind !== 'choose_garment' || undone.has(op.seq) || !lostKeys.has(op.body.costumeKey)) return [];
+    return [{
+      ...base, reference: 'costume-key', says: 'chooses a garment for this costume', pointsAt: op.body.costumeKey, named: op.body.item,
+    }];
+  });
+  return [...orphanedOperations(log, after.scenes), ...loud]
+    .filter((o) => !already.has(o.seq))
+    .sort((a, b) => a.seq - b.seq);
 }
 
 export async function previewReparse(
@@ -181,29 +279,15 @@ export async function previewReparse(
         where script_id = ${input.scriptId}::uuid)::text as looks`;
 
   /*
-   * Analyses attached to a scene that would be dropped. Keyed `p:<fingerprint>`
-   * since 0021, so this is a fingerprint lookup and not a row-id one — the same
-   * key the read path uses, or this would count the wrong thing.
+   * WHAT WOULD STOP MATCHING — both breakdowns as the read path sees them, the
+   * stored one and the one the re-parse WOULD produce, each with the log
+   * replayed. Everything saved is keyed on an identity derived from these.
    */
-  /*
-   * WHICH OPERATIONS WOULD STOP APPLYING — against the breakdown the re-parse
-   * WOULD produce, which is parse + replayed log and not the bare parse.
-   *
-   * Enumerated, never counted: "3 operations would be orphaned" is a number a
-   * designer cannot act on, and the decision it feeds — accept this re-parse or
-   * not — turns entirely on which three.
-   */
-  const log = await readLog(tx, input.scriptId);
-  const wouldBe = applyOperations(result.scenes.map(asMergeable), log);
-  const orphanedOps = orphanedOperations(log, wouldBe.scenes);
-
-  const droppedKeys = droppedScenes.map((s) => `p:${s.fingerprint}`);
-  const [orphaned] = droppedKeys.length === 0
-    ? [{ n: '0' }]
-    : await tx<{ n: string }[]>`
-        select count(*)::text as n from scene_analyses
-        where script_id = ${input.scriptId}::uuid and is_current
-          and breakdown_key = any(${droppedKeys})`;
+  const now = await loadBreakdown(tx, input.scriptId);
+  const after = applyOperations(result.scenes.map(asMergeable), now.log);
+  const keysAfter = await identities(tx, input.scriptId, after.scenes, result.scenes, now.log);
+  const lost = [...await identities(tx, input.scriptId, now.scenes, existing, now.log)].filter((key) => !keysAfter.has(key));
+  const recordsLosing = await recordsKeyedOn(tx, input.scriptId, lost);
 
   return {
     scriptId: input.scriptId,
@@ -220,8 +304,9 @@ export async function previewReparse(
       tags: Number(counts?.tags ?? 0),
       looks: Number(counts?.looks ?? 0),
     },
-    analysesLosingTheirScene: Number(orphaned?.n ?? 0),
-    operationsLosingTheirScene: orphanedOps,
+    analysesLosingTheirScene: recordsLosing.find((r) => r.table === 'scene_analyses')?.rows ?? 0,
+    recordsLosingTheirScene: recordsLosing,
+    operationsLosingTheirScene: operationsLosing(now, after, new Set(lost)),
     writes: 'nothing',
   };
 }
