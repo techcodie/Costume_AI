@@ -256,8 +256,7 @@ test('on another website, the chat\'s prompt opens its demo page, the visitor bo
       await demo.click();
       const tabPage = await opened;
       await expect(tabPage).toHaveURL(`${WEB_ORIGIN}/embed/${site.publicId}/demo`);
-      const page = tabPage.getByTestId('demo-page');
-      await expect(page).toHaveAttribute('data-site', 'website');
+      await expect(tabPage.getByTestId('demo-page')).toHaveAttribute('data-site', 'website');
       await expect(tabPage.getByTestId('demo-heading')).toHaveText(`See ${name} with us`);
       await expect(tabPage.getByTestId('demo-tutorial')).toHaveCount(1);
       await expect(tabPage.getByTestId('demo-tutorial-link')).toHaveAttribute('href', 'https://vimeo.com/123456');
