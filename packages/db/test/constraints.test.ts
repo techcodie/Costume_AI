@@ -13629,6 +13629,26 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['human_assistant', 'pitch', 'human_assistant_pitch_range'],
     ['human_assistant', 'pause_ms', 'human_assistant_pause_range'],
     ['human_assistant', 'patience_seconds', 'human_assistant_patience_range'],
+    // 0248 · share settings, the demo page, tutorials, demo requests and a chat's pasted pages: bare predicates over NOT NULL columns.
+    ['assistant_share', 'team_email', 'assistant_share_email_shape'],
+    ['assistant_share', 'team_whatsapp', 'assistant_share_whatsapp_shape'],
+    ['assistant_share', 'buttons', 'assistant_share_buttons_valid'],
+    ['assistant_share', 'layout', 'assistant_share_layout_usable'],
+    ['assistant_share', 'demo_heading', 'assistant_share_demo_text_usable'],
+    ['assistant_share', 'demo_intro', 'assistant_share_demo_text_usable'],
+    ['assistant_share', 'demo_slots', 'assistant_share_demo_slots_valid'],
+    ['assistant_tutorials', 'title', 'assistant_tutorials_title_usable'],
+    ['assistant_tutorials', 'duration', 'assistant_tutorials_duration_shape'],
+    ['assistant_tutorials', 'menu', 'assistant_tutorials_menu_short'],
+    ['assistant_tutorials', 'url', 'assistant_tutorials_url_video'],
+    ['assistant_tutorials', 'description', 'assistant_tutorials_description_short'],
+    ['assistant_tutorials', 'position', 'assistant_tutorials_position_valid'],
+    ['assistant_demo_requests', 'website_name', 'assistant_demo_requests_website_name_usable'],
+    ['assistant_demo_requests', 'name', 'assistant_demo_requests_name_usable'],
+    ['assistant_demo_requests', 'slot', 'assistant_demo_requests_slot_usable'],
+    ['assistant_chat_links', 'url', 'assistant_chat_links_url_shape'],
+    ['assistant_chat_links', 'title', 'assistant_chat_links_title_usable'],
+    ['assistant_chat_links', 'text', 'assistant_chat_links_text_bounded'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -13651,6 +13671,24 @@ describe('the NOT NULLs these constraints silently depend on', () => {
    */
   it('every CHECK in the schema has been audited for the NULL hole', async () => {
     const AUDITED = new Set([
+      /*
+       * 0248 · share settings, the demo page, tutorials, demo requests and a chat's pasted pages. Twenty-two.
+       * Every bare predicate reads a NOT NULL column (pinned in LOAD_BEARING above). `email_shape` and
+       * `whatsapp_shape` open on `= ''`, which is total over a NOT NULL text. `buttons_valid` and `demo_slots_valid`
+       * call IMMUTABLE functions that begin `p IS NOT NULL` and refuse a NULL element inside NOT EXISTS, so each is
+       * TRUE or FALSE. Of the demo requests, `reachable` is `num_nonnulls(...) >= 1`, total by construction, and
+       * `email_shape`, `phone_shape`, `interest_usable` and `note_usable` read nullable columns and open on their own
+       * `IS NULL` arm. The cms_leads names below are unchanged; 0248 only widened their IN lists. Each has a refusal
+       * test at the end of this file.
+       */
+      'assistant_share_email_shape', 'assistant_share_whatsapp_shape', 'assistant_share_buttons_valid',
+      'assistant_share_layout_usable', 'assistant_share_demo_text_usable', 'assistant_share_demo_slots_valid',
+      'assistant_tutorials_title_usable', 'assistant_tutorials_duration_shape', 'assistant_tutorials_menu_short',
+      'assistant_tutorials_url_video', 'assistant_tutorials_description_short', 'assistant_tutorials_position_valid',
+      'assistant_demo_requests_website_name_usable', 'assistant_demo_requests_name_usable', 'assistant_demo_requests_reachable',
+      'assistant_demo_requests_email_shape', 'assistant_demo_requests_phone_shape', 'assistant_demo_requests_slot_usable',
+      'assistant_demo_requests_interest_usable', 'assistant_demo_requests_note_usable',
+      'assistant_chat_links_url_shape', 'assistant_chat_links_title_usable', 'assistant_chat_links_text_bounded',
       /*
        * 0243 · the human assistant. Nine, every one over a NOT NULL column (pinned in LOAD_BEARING above), so each is
        * total: `length(btrim(...))` of a non-NULL text is never NULL, IN over a non-NULL text is TRUE or FALSE, and
@@ -19691,6 +19729,126 @@ describe('who sees what, menu links and a website\'s rules (0247): every CHECK a
       expect(await audience(await made('rules-gone-member@test', false, true))).toBe('visitor');
     } finally {
       await sql`delete from users where email like 'rules-%@test'`;
+    }
+  });
+});
+
+describe('share settings, the demo page and pasted pages (0248): every CHECK refuses its bad row, by name', () => {
+  let home = '';
+  let chat = '';
+  beforeAll(async () => {
+    home = (await sql<{ id: string }[]>`select id from assistant_websites where home`)[0]?.id ?? '';
+    expect(home, '0242 made no home website').not.toBe('');
+    await sql`select app.assistant_share_row(${home}::uuid)`;
+    chat = (await sql<{ id: string }[]>`insert into assistant_chats (website_id, visitor_hash, page_key, title, expires_at)
+      values (${home}::uuid, ${'c'.repeat(64)}, '/share-check', 'Share check', now() + interval '1 day') returning id`)[0]?.id ?? '';
+    expect(chat).not.toBe('');
+  });
+  afterAll(async () => {
+    await sql`delete from assistant_chats where title like 'Share check%'`;
+    await sql`delete from assistant_tutorials where title like 'Share check%'`;
+    await sql`delete from cms_leads where origin_kind = 'demo_request'`;
+    await sql`delete from assistant_demo_requests where name like 'Share check%'`;
+    await sql`delete from assistant_share where website_id = ${home}::uuid`;
+  });
+  const share = (column: string, value: string, cast: string) => () =>
+    sql.unsafe(`update assistant_share set "${column}" = $1::${cast} where website_id = $2::uuid`, [value, home]);
+  const tutorial = (over: Record<string, string | number>) => () => sql`insert into assistant_tutorials ${sql({
+    website_id: home, title: 'Share check tutorial', duration: '3:20', menu: 'Projects', url: 'https://www.youtube.com/watch?v=abcdefghijk',
+    description: 'One line.', position: 0, ...over,
+  })}`;
+  const request = (over: Record<string, string | null>) => () => sql`insert into assistant_demo_requests ${sql({
+    website_id: home, website_name: 'Costume AI', name: 'Share check visitor', email: 'visitor@example.test', phone: null,
+    slot: 'Monday morning', interest: null, note: null, ...over,
+  })}`;
+  const linkRow = (over: Record<string, string>) => () => {
+    const r = { url: 'https://pages.example/a', title: 'A page', text: 'Some words.', ...over };
+    return sql`insert into assistant_chat_links (chat_id, url, title, text, read_at) values (${chat}::uuid, ${r.url}, ${r.title}, ${r.text}, now())`;
+  };
+
+  it('the defaults row is written once and every good value is accepted', async () => {
+    const [r] = await sql<{ buttons: string[]; layout: string; demo_heading: string }[]>`
+      select buttons, layout, demo_heading from assistant_share where website_id = ${home}::uuid`;
+    expect(r?.buttons).toEqual(['team', 'whatsapp', 'email', 'copy']);
+    expect(r?.layout).toContain('{text}');
+    expect(r?.demo_heading).toBe('Book a demo');
+    await share('team_email', 'team@example.test', 'text')();
+    await share('team_whatsapp', '+919876543210', 'text')();
+    await share('buttons', '{copy,team}', 'text[]')();
+    await share('demo_slots', '{"Monday morning","Tuesday 4 pm"}', 'text[]')();
+    await share('buttons', '{}', 'text[]')();
+    await tutorial({ title: 'Share check vimeo', url: 'https://vimeo.com/123456', duration: '' })();
+    await request({ email: null, phone: '+91 98765 43210' })();
+    await linkRow({})();
+  });
+
+  it('a bad team address, number, button, layout, heading or slot list is refused', async () => {
+    for (const v of ['nobody', 'a@b', 'two words@example.test']) await expectCheckViolation('assistant_share_email_shape', share('team_email', v, 'text'));
+    for (const v of ['9876543210', '+91 98765 43210', '+0123456789', '+12']) {
+      await expectCheckViolation('assistant_share_whatsapp_shape', share('team_whatsapp', v, 'text'));
+    }
+    for (const v of ['{fax}', '{copy,copy}', '{copy,NULL}']) await expectCheckViolation('assistant_share_buttons_valid', share('buttons', v, 'text[]'));
+    await expectCheckViolation('assistant_share_layout_usable', share('layout', '{title} {link}', 'text'));
+    await expectCheckViolation('assistant_share_layout_usable', share('layout', `{text}${'x'.repeat(2000)}`, 'text'));
+    await expectCheckViolation('assistant_share_demo_text_usable', share('demo_heading', '  ', 'text'));
+    await expectCheckViolation('assistant_share_demo_text_usable', share('demo_intro', 'i'.repeat(1001), 'text'));
+    for (const v of ['{"Monday","monday"}', '{""}', '{" Monday"}', '{NULL}', `{${Array.from({ length: 13 }, (_, i) => `s${i}`).join(',')}}`]) {
+      await expectCheckViolation('assistant_share_demo_slots_valid', share('demo_slots', v, 'text[]'));
+    }
+  });
+
+  it('a tutorial with no title, a wrong duration, a long menu, a non-video address, a long description or a bad position is refused', async () => {
+    await expectCheckViolation('assistant_tutorials_title_usable', tutorial({ title: ' ' }));
+    await expectCheckViolation('assistant_tutorials_duration_shape', tutorial({ duration: 'three minutes' }));
+    await expectCheckViolation('assistant_tutorials_duration_shape', tutorial({ duration: '3:75' }));
+    await expectCheckViolation('assistant_tutorials_menu_short', tutorial({ menu: ' Projects' }));
+    await expectCheckViolation('assistant_tutorials_menu_short', tutorial({ menu: 'm'.repeat(161) }));
+    for (const url of ['http://www.youtube.com/watch?v=abcdefghijk', 'https://example.com/video.mp4', 'https://www.youtube.com/watch?v=a b',
+      'https://vimeo.com.evil.example/1']) {
+      await expectCheckViolation('assistant_tutorials_url_video', tutorial({ url }));
+    }
+    await expectCheckViolation('assistant_tutorials_description_short', tutorial({ description: 'd'.repeat(201) }));
+    await expectCheckViolation('assistant_tutorials_description_short', tutorial({ description: 'two\nlines' }));
+    await expectCheckViolation('assistant_tutorials_position_valid', tutorial({ position: -1 }));
+  });
+
+  it('a demo request with no website name, no name, no way to reach them, a bad address or number, or a blank slot is refused', async () => {
+    await expectCheckViolation('assistant_demo_requests_website_name_usable', request({ website_name: ' ' }));
+    await expectCheckViolation('assistant_demo_requests_name_usable', request({ name: '' }));
+    await expectCheckViolation('assistant_demo_requests_reachable', request({ email: null, phone: null }));
+    await expectCheckViolation('assistant_demo_requests_email_shape', request({ email: 'nobody' }));
+    await expectCheckViolation('assistant_demo_requests_phone_shape', request({ email: null, phone: 'call me' }));
+    await expectCheckViolation('assistant_demo_requests_slot_usable', request({ slot: '  ' }));
+    await expectCheckViolation('assistant_demo_requests_interest_usable', request({ interest: ' ' }));
+    await expectCheckViolation('assistant_demo_requests_note_usable', request({ note: '' }));
+  });
+
+  it('a pasted page that is not https, has no title, or no text is refused', async () => {
+    await expectCheckViolation('assistant_chat_links_url_shape', linkRow({ url: 'http://pages.example/b' }));
+    await expectCheckViolation('assistant_chat_links_url_shape', linkRow({ url: 'https://pages.example/a b' }));
+    await expectCheckViolation('assistant_chat_links_title_usable', linkRow({ url: 'https://pages.example/c', title: ' ' }));
+    await expectCheckViolation('assistant_chat_links_text_bounded', linkRow({ url: 'https://pages.example/d', text: '   ' }));
+  });
+
+  it('Leads accepts a demo request from the demo page, and the request function lands one', async () => {
+    const before = Number((await sql<{ n: string }[]>`select count(*)::text as n from cms_leads where kind = 'demo_request'`)[0]?.n ?? '-1');
+    await sql`select app.assistant_share_row(${home}::uuid)`;
+    await sql`update assistant_share set demo_slots = '{}' where website_id = ${home}::uuid`;
+    const [made] = await sql<{ v: { id: string } }[]>`
+      select app.assistant_demo_request(${home}::uuid, ${sql.json({ name: 'Share check lead', email: 'lead@example.test', slot: 'Any weekday' })}) as v`;
+    const id = made?.v.id ?? '';
+    expect(id).not.toBe('');
+    const after = Number((await sql<{ n: string }[]>`select count(*)::text as n from cms_leads where kind = 'demo_request'`)[0]?.n ?? '-1');
+    expect(after).toBe(before + 1);
+    const leads = await sql<{ kind: string; source: string; origin_kind: string; email: string }[]>`
+      select kind, source, origin_kind, email from cms_leads where origin_id = ${id}::uuid`;
+    expect(leads).toEqual([{ kind: 'demo_request', source: 'demo_page', origin_kind: 'demo_request', email: 'lead@example.test' }]);
+  });
+
+  it('a NULL in the share row is refused by NOT NULL, never let through to a CHECK', async () => {
+    for (const column of ['team_email', 'team_whatsapp', 'buttons', 'layout', 'demo_heading', 'demo_intro', 'demo_slots']) {
+      await expect(sql.unsafe(`update assistant_share set "${column}" = NULL where website_id = $1::uuid`, [home]), column)
+        .rejects.toMatchObject({ code: '23502', column_name: column });
     }
   });
 });

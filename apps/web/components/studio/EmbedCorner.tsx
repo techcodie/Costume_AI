@@ -109,7 +109,9 @@ export function EmbedCorner({ siteId, path, host }: { siteId: string; path: stri
       setTimeout(() => { if (waiting.current.delete(id)) resolve(null); }, 1000);
     }),
     layout: (size, side, accent) => { tell({ type: 'costumeai:layout', size, side, accent }); },
-  }), [siteId, hostPath, tell, visitor, hostLook]);
+    // 0248: the website's page, for a shared answer's {link}.
+    hostPage: origin === null ? null : `${origin}${hostPath}`,
+  }), [siteId, hostPath, tell, visitor, hostLook, origin]);
 
   if (check.state !== 'ok') {
     return (

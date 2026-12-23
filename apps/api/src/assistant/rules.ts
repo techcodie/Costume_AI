@@ -204,6 +204,11 @@ export function rulesPage(r: RulesPageInput): AssistantRulesPage {
     add('files', `You may add a PDF, a Word file (.docx) or a text file to your chat, up to ${mb} MB${more}. It is read for your chat only. Scanned pages, photos, ZIP files and videos are not read.`);
   }
 
+  // 0248: a link pasted in the chat is read, that one page only (assistant/pasted-turn.ts), when the switch is on.
+  add('links', r.options.pastedLinks
+    ? 'You can paste a link to a web page: the chat reads that one page for your question, and never the pages it links to.'
+    : 'A link pasted in the chat is not opened.');
+
   add('keep', `Chats are kept for ${r.prefs.keepDays} day${r.prefs.keepDays === 1 ? '' : 's'} after the last message, then deleted with their files. ${signedIn
     ? 'Signed in, your chats follow you to any device.' : 'Your chats stay in this browser.'}`);
 

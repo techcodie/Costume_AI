@@ -9,7 +9,7 @@
  *   - a question answered from a note seeded through the admin API is quoted with [1], [1] names the note, and
  *     pressing [1] goes to it;
  *   - the first on-topic search that finds nothing brings no prompt; the second in a row brings "Talk to our team"
- *     and "Book a demo", to the contact page with ?type=team and ?type=demo;
+ *     to the contact page with ?type=team, and "Book a demo", to the demo page (0248);
  *   - a quiet visitor is offered the team or a demo after the admin's seconds of silence;
  *   - an attached .txt goes with the next question only, is read, and is quoted as the visitor's own file;
  *   - a file of the wrong type, and one over the limit, are refused in the browser: the next question carries
@@ -130,7 +130,9 @@ test('the second search in a row that finds nothing offers the team and a demo, 
   await expect(team).toHaveText(cfg().messages.team);
   await expect(team).toHaveAttribute('href', withType(cfg().contactHref, 'team'));
   await expect(demo).toHaveText(cfg().messages.demo);
-  await expect(demo).toHaveAttribute('href', withType(cfg().contactHref, 'demo'));
+  // 0248: "Book a demo" opens Costume AI's demo page (assistant-share.spec.ts books one).
+  expect(cfg().share?.demoHref).toBe('/demo');
+  await expect(demo).toHaveAttribute('href', '/demo');
 });
 
 test('a visitor who goes quiet after an answer is offered the team or a demo', async ({ page }) => {

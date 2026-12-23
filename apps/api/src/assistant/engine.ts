@@ -89,8 +89,10 @@ export interface EngineItem {
    * the same words its passage wins. Absent for the library.
    */
   boost?: number;
-  /** 0244: 'page' for the visible text of the page the question was asked on; absent for anything else. */
-  from?: 'page';
+  /** 0244: 'page' for the visible text of the page the question was asked on; 0248: 'link' for a page whose link was pasted in the chat. */
+  from?: 'page' | 'link';
+  /** 0248: where the source opens, for a pasted page its own address. */
+  href?: string;
 }
 
 /** The page of an item's `at`-th passage, or null when the item names no pages. */
@@ -292,7 +294,8 @@ function numbered(used: readonly UsedPassage[]): { cited: { used: UsedPassage; s
     if (at === undefined) {
       at = sources.length + 1;
       seen.set(key, at);
-      sources.push({ n: at, title: u.item.title, itemId: u.item.id, ...(u.page === null ? {} : { page: u.page }), ...(u.item.from === undefined ? {} : { from: u.item.from }) });
+      sources.push({ n: at, title: u.item.title, itemId: u.item.id, ...(u.page === null ? {} : { page: u.page }), ...(u.item.href === undefined ? {} : { href: u.item.href }),
+        ...(u.item.from === undefined ? {} : { from: u.item.from }) });
     }
     cited.push({ used: u, source: at });
   }

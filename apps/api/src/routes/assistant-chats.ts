@@ -56,7 +56,9 @@ interface At { websiteId: string; home: boolean }
 
 /** What a question route needs from the chats: things to quote first, and a way to keep the question and its reply. */
 export type ChatTurn =
-  | { ok: true; extra: { items: EngineItem[]; libraryOff: boolean } | undefined; save: (reply: AssistantReply & AssistantWritten) => Promise<AssistantChatSummary | null> }
+  | { ok: true; extra: { items: EngineItem[]; libraryOff: boolean } | undefined; save: (reply: AssistantReply & AssistantWritten) => Promise<AssistantChatSummary | null>;
+      /** 0248: whose chat this is and which (null: one this question starts), for the pages pasted in it; null with no chat. */
+      chat: { id: string | null; owner: Owner } | null }
   | { ok: false; status: number; error: string };
 
 export interface AssistantChats {
@@ -103,7 +105,7 @@ export function createAssistantChats(options: {
     async begin(request, body, at, asked) {
       const wantsChat = Object.prototype.hasOwnProperty.call(body, 'chatId');
       const page = pageItem(body['page']);
-      if (!wantsChat && page === null) return { ok: true, extra: undefined, save: async () => null };
+      if (!wantsChat && page === null) return { ok: true, extra: undefined, save: async () => null, chat: null };
       const rawChat = body['chatId'];
       const chatId = rawChat === null || rawChat === undefined ? null : idOf(rawChat);
       if (wantsChat && rawChat !== null && chatId === null) return { ok: false, status: 404, error: NO_CHAT };
@@ -132,7 +134,7 @@ export function createAssistantChats(options: {
         if (fresh === null) throw new Error('impossible: a chat just started is not its owner\'s');
         return fresh;
       };
-      return { ok: true, extra: items.length === 0 && !extra.libraryOff ? undefined : extra, save };
+      return { ok: true, extra: items.length === 0 && !extra.libraryOff ? undefined : extra, save, chat: owner === null ? null : { id: chatId, owner } };
     },
   };
 }

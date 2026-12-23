@@ -10126,3 +10126,62 @@ export const assistantRules = pgTable('assistant_rules', {
   updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
   updatedAt,
 });
+
+/**
+ * 0248 · SHARE AND THE DEMO PAGE (the client's assistant v2, tabs 13 and 15): one row per website once its admin saves
+ * the tab (none reads as the defaults), the demo page's video tutorials in their order, and a visitor's demo request,
+ * which is also a lead in cms_leads. Functions only; the CHECKs are in the migration and proved in constraints.test.ts.
+ */
+export const assistantShare = pgTable('assistant_share', {
+  websiteId: uuid('website_id').primaryKey().references(() => assistantWebsites.id, { onDelete: 'cascade' }),
+  teamEmail: text('team_email').notNull(),
+  teamWhatsapp: text('team_whatsapp').notNull(),
+  buttons: text('buttons').array().notNull(),
+  layout: text('layout').notNull(),
+  demoHeading: text('demo_heading').notNull(),
+  demoIntro: text('demo_intro').notNull(),
+  demoSlots: text('demo_slots').array().notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt,
+});
+
+/** 0248 · a video on the demo page: YouTube or Vimeo, never an upload. Its identity is its id; `position` is only its order. */
+export const assistantTutorials = pgTable('assistant_tutorials', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  websiteId: uuid('website_id').notNull().references(() => assistantWebsites.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  duration: text('duration').notNull(),
+  menu: text('menu').notNull(),
+  url: text('url').notNull(),
+  description: text('description').notNull(),
+  position: integer('position').notNull(),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('assistant_tutorials_order').on(t.websiteId, t.position, t.createdAt, t.id),
+]);
+
+/** 0248 · a visitor's request from a website's demo page; the website is kept by name too, for after it is removed. */
+export const assistantDemoRequests = pgTable('assistant_demo_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  websiteId: uuid('website_id').references(() => assistantWebsites.id, { onDelete: 'set null' }),
+  websiteName: text('website_name').notNull(),
+  name: text('name').notNull(),
+  email: text('email'),
+  phone: text('phone'),
+  slot: text('slot').notNull(),
+  interest: text('interest'),
+  note: text('note'),
+  createdAt,
+});
+
+/** 0248 · a web page a person pasted the link of in a chat, read once, kept with the chat for its later questions. */
+export const assistantChatLinks = pgTable('assistant_chat_links', {
+  chatId: uuid('chat_id').notNull().references(() => assistantChats.id, { onDelete: 'cascade' }),
+  url: text('url').notNull(),
+  title: text('title').notNull(),
+  text: text('text').notNull(),
+  readAt: timestamp('read_at', { withTimezone: true }).notNull(),
+}, (t) => [
+  primaryKey({ name: 'assistant_chat_links_pkey', columns: [t.chatId, t.url] }),
+]);

@@ -5,7 +5,7 @@
  *   - With the website writing with AI, the corner says so; an answer comes as paragraphs naming their sources,
  *     a long one ends with "Keep in chat" / "Get PDF", and the PDF is made by the server on the website's letterhead.
  *   - Copy puts the answer and its sources on the clipboard; WhatsApp opens wa.me with it; a visitor has no
- *     "Send to the team", a member does, and what they send reaches the team's Customer care inbox.
+ *     "Send to our team" (no team address is set), a member does, and what they send reaches the team's Customer care inbox.
  *   - With writing off, the corner says its answers are quoted, and they are.
  *   - A member asking what somebody did gets it counted from the activity log; a name two members share is asked back.
  *

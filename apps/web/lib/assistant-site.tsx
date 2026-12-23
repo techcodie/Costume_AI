@@ -31,6 +31,8 @@ export interface AssistantSite {
   readPage?: () => Promise<{ text: string; title: string } | null>;
   /** The chat's size and side, for the website's page to draw its frame and button so. */
   layout?: (size: ChatSize, side: 'right' | 'left', accent: string | null) => void;
+  /** 0248: the address of the website's page the visitor is on, for a shared answer's {link}; null when not known. */
+  hostPage?: string | null;
 }
 
 const SiteContext = createContext<AssistantSite | null>(null);

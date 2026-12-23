@@ -49,6 +49,8 @@ import { notePictures, replyMedia } from './assistant-media.js';
 import { sealerFor } from '../assistant/answer.js';
 import { answer, call, callJson, idOf, NO_WEBSITE, obj, outputsOf, PDFS_PER_MINUTE, readAsk, sendAnswerPdf, written, type Snapshot } from './assistant.js';
 import type { AssistantChats } from './assistant-chats.js';
+import { withLinks, type PastedLinks } from '../assistant/pasted-turn.js';
+import { demoHrefOf, shareOf } from './assistant-share.js';
 import { isReply } from './cms.js';
 import { humanAssistantOf } from './human-assistant.js';
 import { rulesOf, rulesPageFor, shapeAnswered, shapeAsk } from './assistant-rules.js';
@@ -109,6 +111,8 @@ export function registerAssistantSites(app: FastifyInstance, orgRoute: OrgRouteW
   throttle: ThrottleConfig; publicUrl: string; net: NetDeps; jwtSecret: string;
   /** 0244: saved chats and the page's own text (routes/assistant-chats.ts); absent, every question is answered as before. */
   chats?: AssistantChats;
+  /** 0248: a link pasted in the question, read and quoted (assistant/pasted-turn.ts); absent, a link is only words. */
+  links?: PastedLinks;
 }): void {
   const own = originOfUrl(options.publicUrl) ?? options.publicUrl;
   const sealer = sealerFor(options.jwtSecret);
@@ -316,6 +320,8 @@ export function registerAssistantSites(app: FastifyInstance, orgRoute: OrgRouteW
       human: await humanAssistantOf(sql, a.site.website.id),
       // The menus she may open when asked: this version's, on the website's own address, never this app's pages.
       menus: s.menus.map((m) => ({ path: m.path, href: onWebsite(s.address, m.href) })),
+      // 0248: where shared answers go, and "Book a demo": the website's demo page, under this app's /embed address. Live.
+      share: await shareOf(sql, a.site.website.id, demoHrefOf({ home: false, publicId: a.site.website.publicId }, options.publicUrl)),
     };
     return withCors(reply, a.cors).header('cache-control', 'no-store').send(out);
   });
@@ -352,10 +358,21 @@ export function registerAssistantSites(app: FastifyInstance, orgRoute: OrgRouteW
     // 0244: the page's own text and the visitor's saved files first, and the question and its reply kept in their chat.
     const turn = options.chats === undefined || !options.chats.wanted(b) ? null : await options.chats.begin(request, b, { websiteId: a.site.website.id, home: false }, asked);
     if (turn !== null && !turn.ok) return send(turn.status, turn.error);
-    // 0247: a visitor's question, as this website's switches say (routes/assistant-rules.ts).
+    // 0248: a pasted link's page, read now, and the chat's earlier pages, searched first; a link alone gets one line.
+    const pasted = options.links === undefined ? null : await options.links.take(asked.question, a.site.website.id, turn?.chat ?? null);
+    const linked = pasted?.link === null || pasted === null ? {} : { link: pasted.link };
+    if (pasted !== null && pasted.only !== null) {
+      const said = turn === null ? null : await turn.save(pasted.only);
+      await pasted.keep(said?.id ?? null);
+      return withCors(reply, a.cors).header('cache-control', 'no-store')
+        .send({ ...pasted.only, ...linked, version: s.version, ...(session === null ? {} : { session }), ...(said === null ? {} : { chat: said }) });
+    }
+    const question = pasted === null ? asked : { ...asked, question: pasted.question };
+    // 0247: a visitor's question, as this website's switches say (routes/assistant-rules.ts); the pasted page joins
+    // after them, under its own switch.
     const rules = await rulesOf(sql, a.site.website.id);
-    const shaped = shapeAsk(rules, 'visitor', s, asked, turn?.extra);
-    const found = await answer(shaped.s, shaped.a, fileGate, shaped.extra);
+    const shaped = shapeAsk(rules, 'visitor', s, question, turn?.extra);
+    const found = await answer(shaped.s, shaped.a, fileGate, pasted === null ? shaped.extra : withLinks(shaped.extra, pasted.items));
     if (!found.ok) {
       if (found.retryAfter !== undefined) reply.header('retry-after', String(found.retryAfter));
       return send(found.status, found.error);
@@ -365,6 +382,7 @@ export function registerAssistantSites(app: FastifyInstance, orgRoute: OrgRouteW
     // keeps the reply as it was shown, written or quoted, with its sources.
     const composed = await written(sql, shaped.s, shaped.a, r, a.site.website.id, sealer, request.log, rules.restricted);
     const chat = turn === null ? null : await turn.save(composed);
+    await pasted?.keep(chat?.id ?? null);
     const shown = {
       ...composed,
       visit: composed.visit.map((v) => ({ ...v, href: onWebsite(s.address, v.href) })),
@@ -376,7 +394,7 @@ export function registerAssistantSites(app: FastifyInstance, orgRoute: OrgRouteW
       missing: (err) => request.log.warn({ err }, 'website assistant reply sent without its pictures'),
     });
     return withCors(reply, a.cors).header('cache-control', 'no-store')
-      .send({ ...shown, ...media, version: s.version, ...(session === null ? {} : { session }), ...(chat === null ? {} : { chat }) });
+      .send({ ...shown, ...media, ...linked, version: s.version, ...(session === null ? {} : { session }), ...(chat === null ? {} : { chat }) });
   });
 
   // 0247: "How this chat works" on this website, as its visitors read it, from its published version's settings.

@@ -40,6 +40,8 @@ import {
 } from '../assistant/files.js';
 import { guideNotes } from '../assistant/guides.js';
 import type { AssistantChats } from './assistant-chats.js';
+import { withLinks, type PastedLinks } from '../assistant/pasted-turn.js';
+import { shareOf } from './assistant-share.js';
 import type { OrgTx } from '../org-context.js';
 import { notePictures, replyMedia } from './assistant-media.js';
 import { cms, isReply } from './cms.js';
@@ -299,6 +301,8 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
   chats?: AssistantChats;
   /** 0247: who is asking in this app's corner (routes/assistant-rules.ts); absent, everyone is a visitor. */
   audience?: AudienceOf;
+  /** 0248: a link pasted in the question, read and quoted (assistant/pasted-turn.ts); absent, a link is only words. */
+  links?: PastedLinks;
 }): void {
   const sealer = sealerFor(options.jwtSecret);
   /** PDFs made, across all visitors: each takes a moment of the server's time. */
@@ -319,8 +323,10 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
     const [row] = await sql<SnapshotRow[]>`select app.assistant_snapshot(${null}::uuid, ${null}::uuid, false) as v`;
     const outputs = await outputsOf(sql, null);
     const rules = await rulesOf(sql, null);
+    // 0248: where shared answers go, and Costume AI's own demo page, for "Book a demo".
+    const share = await shareOf(sql, null, '/demo');
     return reply.header('cache-control', 'no-store').send({ ...configOf(snapshotOf(row), path), writes: outputs.aiAnswers && !outputs.capReached,
-      visitorFiles: rules.options.visitorFiles });
+      visitorFiles: rules.options.visitorFiles, share });
   });
 
   app.post('/v1/assistant/chat', { bodyLimit: FILE_BODY_LIMIT }, async (request, reply) => {
@@ -338,10 +344,20 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
     const turn = options.chats === undefined || !options.chats.wanted(body) ? null
       : await options.chats.begin(request, body, { websiteId: await homeWebsite(sql), home: true }, a);
     if (turn !== null && !turn.ok) return reply.code(turn.status).send({ error: turn.error });
-    // 0247: only what this person may see, as the website's switches say (routes/assistant-rules.ts).
+    // 0248: a pasted link's page, read now, and the chat's earlier pages, searched first; a link alone gets one line.
+    const pasted = options.links === undefined ? null : await options.links.take(a.question, await homeWebsite(sql), turn?.chat ?? null);
+    const linked = pasted?.link === null || pasted === null ? {} : { link: pasted.link };
+    if (pasted !== null && pasted.only !== null) {
+      const said = turn === null ? null : await turn.save(pasted.only);
+      await pasted.keep(said?.id ?? null);
+      return reply.header('cache-control', 'no-store').send({ ...pasted.only, ...linked, ...(said === null ? {} : { chat: said }) });
+    }
+    const asked = pasted === null ? a : { ...a, question: pasted.question };
+    // 0247: only what this person may see, as the website's switches say (routes/assistant-rules.ts). The pasted page
+    // joins after the switches: it has its own (`pastedLinks`), and "Visitors' files" is not about it.
     const rules = await rulesOf(sql, null);
-    const shaped = shapeAsk(rules, options.audience === undefined ? 'visitor' : await options.audience(request), s, a, turn?.extra);
-    const found = await answer(shaped.s, shaped.a, fileGate, shaped.extra);
+    const shaped = shapeAsk(rules, options.audience === undefined ? 'visitor' : await options.audience(request), s, asked, turn?.extra);
+    const found = await answer(shaped.s, shaped.a, fileGate, pasted === null ? shaped.extra : withLinks(shaped.extra, pasted.items));
     if (!found.ok) {
       if (found.retryAfter !== undefined) reply.header('retry-after', String(found.retryAfter));
       return reply.code(found.status).send({ error: found.error });
@@ -353,12 +369,13 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
     // keeps the reply as it was shown, written or quoted, with its sources.
     const composed = await written(sql, shaped.s, shaped.a, r, null, sealer, request.log, rules.restricted);
     const chat = turn === null ? null : await turn.save(composed);
+    await pasted?.keep(chat?.id ?? null);
     const media = await replyMedia(composed, {
       talk: obj(request.body)['talk'] === true,
       read: (ids) => notePictures(sql, ids),
       missing: (err) => request.log.warn({ err }, 'assistant reply sent without its pictures'),
     });
-    return reply.header('cache-control', 'no-store').send({ ...composed, ...media, ...(chat === null ? {} : { chat }) });
+    return reply.header('cache-control', 'no-store').send({ ...composed, ...media, ...linked, ...(chat === null ? {} : { chat }) });
   });
 
   // 0245: a reply's answer as a PDF on this app's letterhead (its own website's, tab 07).

@@ -49,6 +49,12 @@
  *   GET  /v1/external/courier/track/awb/<awb>
  *   POST /__fake/shiprocket/next     {path, status, body}: the next call to that path answers so
  *   GET  /__fake/shiprocket/docs/<name>.pdf   the label and manifest a booking links to
+ *
+ * A page whose link is pasted in the chat (0248, apps/api/src/assistant/pasted-link.ts):
+ *
+ *   pages.example /care           an HTML page with a title, a menu, a script and two paragraphs
+ *   pages.example /members        401: it needs a sign-in
+ *   pages.example /brochure.pdf   a PDF: it is not a web page
  */
 import { createServer } from 'node:http';
 import { createHash, createHmac } from 'node:crypto';
@@ -602,6 +608,17 @@ async function handle(req: import('node:http').IncomingMessage, res: import('nod
   // YouTube's oEmbed, for the research box's YouTube link: a title and a channel for any video.
   if (host === 'www.youtube.com' && path === '/oembed') {
     return json(200, { title: 'Dressing the Tudor court', author_name: 'Costume Archive', type: 'video' });
+  }
+  // 0248 · a page whose link a person pastes in the chat: read once by the server, as words, and cited.
+  if (host === 'pages.example') {
+    if (path === '/care') {
+      return send(200, { 'content-type': 'text/html; charset=utf-8' }, `<!doctype html><html><head><title>Fabric care notes</title>
+<script>var tracking = 1;</script></head><body><nav>Home · Shop · Sign in</nav><main><h1>Fabric care notes</h1>
+<p>Qorvelline wool is stored folded with cedar blocks, never on a hanger, so the shoulders keep their line.</p>
+<p>Qorvelline silk is washed cold by hand and dried flat, out of the sun.</p></main><footer>Terms</footer></body></html>`);
+    }
+    if (path === '/members') return send(401, { 'content-type': 'text/html' }, '<p>Sign in to read this.</p>');
+    if (path === '/brochure.pdf') return send(200, { 'content-type': 'application/pdf' }, '%PDF-1.7 not a page');
   }
   return send(404, { 'content-type': 'text/plain' }, `fake-sources: nothing for ${host}${path}`);
 }

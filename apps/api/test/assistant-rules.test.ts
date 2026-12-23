@@ -208,4 +208,9 @@ describe('"How this chat works"', () => {
     expect(rulesPage(input({})).facts.map((f) => f.key)).toContain('visit');
     expect(rulesPage(input({ options: { ...DEFAULT_OPTIONS, menuSuggestions: false } })).facts.map((f) => f.key)).not.toContain('visit');
   });
+
+  it('pasted links: on, the page is read and its links are not; off, a link is not opened', () => {
+    expect(fact(rulesPage(input({})), 'links')).toMatch(/reads that one page .* never the pages it links to/);
+    expect(fact(rulesPage(input({ options: { ...DEFAULT_OPTIONS, pastedLinks: false } })), 'links')).toBe('A link pasted in the chat is not opened.');
+  });
 });

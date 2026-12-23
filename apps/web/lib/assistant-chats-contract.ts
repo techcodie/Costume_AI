@@ -79,7 +79,7 @@ export interface AssistantShown {
   kind: 'answer' | 'greet' | 'notfound' | 'offtopic' | 'confused';
   text: string;
   passages: { text: string; source: number }[];
-  sources: { n: number; title: string; itemId: string | null; page?: number; from?: 'page' }[];
+  sources: { n: number; title: string; itemId: string | null; page?: number; from?: 'page' | 'link' }[];
   visit: { path: string; href: string }[];
   /**
    * 0245: 'ai' when the reply was written by AI from its sources, with its paragraphs and the sources each rests on;
