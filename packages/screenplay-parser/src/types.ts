@@ -860,6 +860,12 @@ export type ParseWarningCode =
    */
   | 'garbled_text_left'
   /**
+   * Scene numbers the script prints and no scene here carries, one warning
+   * each. Raised for a repaired PDF split by heading hints: the script writes
+   * its headings another way too, and the hints do not describe it.
+   */
+  | 'skipped_scene_numbers'
+  /**
    * The INT./EXT. headings found are far fewer than the page count suggests,
    * so the density gate rejected the reading — and no other heading format
    * could take the document, so it stands rather than the whole document

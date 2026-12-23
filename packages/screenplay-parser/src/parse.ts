@@ -28,7 +28,7 @@ import { markTitlePage } from './layout/titlePage.js';
 import { classifyLines, demoteOnScreenTextCues, promoteSluglines } from './layout/classify.js';
 import { assembleScenes, wholeDocumentScene } from './scenes.js';
 import { recogniseNonScreenplay } from './not-a-screenplay.js';
-import { HINTED_CONFIDENCE, promoteHintedHeadings, type HeadingHints } from './heading-hints.js';
+import { HINTED_CONFIDENCE, promoteHintedHeadings, skippedSceneNumbers, type HeadingHints } from './heading-hints.js';
 import { creditJointCues } from './characters.js';
 import { buildShapeCounts, buildTextCounts, computeBodyRightEdge, profileDocument } from './profile.js';
 import { matchNonSplitter } from './rules/nonSplitters.js';
@@ -1020,7 +1020,7 @@ async function parseWith(
 
   const parseMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
 
-  return {
+  const result: ParseResult = {
     sourceFormat: format,
     parserVersion: PARSER_VERSION,
     sourceHash,
@@ -1043,4 +1043,16 @@ async function parseWith(
       classifiedCounts,
     },
   };
+  // Only for a PDF whose text was repaired. Said by the parse and not by the upload, so a re-parse says it too.
+  if (hinted.size > 0 && today !== null) {
+    for (const { number, page } of skippedSceneNumbers(result)) {
+      warn({
+        code: 'skipped_scene_numbers',
+        message: `Scene ${number} is numbered in the script${page === null ? '' : `, on page ${page},`} and is not a scene of its own here.`,
+        ...(page === null ? {} : { page }),
+        severity: 'warn',
+      });
+    }
+  }
+  return result;
 }

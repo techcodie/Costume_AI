@@ -50,6 +50,10 @@ export const WARNING_COPY: Record<ParseWarningCode, WarningCopy> = {
     'Some text in this PDF is garbled and we could not put it right, so we have not guessed: a letter we ' +
     'could not read is shown as \uFFFD, or the words are left as the file gives them. A Final Draft (.fdx) ' +
     'file of the same script reads exactly.',
+  skipped_scene_numbers: (n) =>
+    `${n === 1 ? 'One scene number' : `${n} scene numbers`} in this script ${n === 1 ? 'has' : 'have'} no scene here: ` +
+    'we did not recognise how those headings are written. Their pages are inside the scene before them. ' +
+    'Find them in the script before you schedule from this breakdown.',
   // The parser's declared branch (parse.ts): a Fountain or Final Draft read with no scene heading in it.
   declared_format_no_scene_heading: () =>
     'This file was read as a screenplay-software file (Fountain or Final Draft), and none of its lines ' +

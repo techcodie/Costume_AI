@@ -272,7 +272,8 @@ describe('a repaired PDF that writes its headings two ways', () => {
     expect(created.statusCode, created.body).toBe(202);
     expect(created.json()).toMatchObject({ sceneCount: 10 });
     expect(await calls()).toBe(2);
-    const [script] = await owner`select id, heading_hints from scripts`;
+    const [script] = await owner`select id, heading_hints, warnings from scripts`;
+    expect(JSON.stringify(script?.['warnings'])).not.toContain('skipped_scene_numbers');
     expect(script?.['heading_hints']).toMatchObject({ headingStyles: [{ keyword: 'दृश्य' }, { keyword: '' }] });
     const scenes = await owner`select display_number, int_ext, time_of_day from scenes where script_id = ${script?.['id'] as string} order by scene_index`;
     expect(scenes.map((s) => s['display_number'])).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
@@ -318,10 +319,21 @@ describe('a repaired PDF that writes its headings two ways', () => {
     ['is no use', () => ({ headingHint: { language: 5 } })],
     ['describes the same one again', () => ({ headingHint: one })],
     ['does not come', () => ({ providerError: 'http 500' })],
-  ])('keeps the first answer when the second %s', async (_name, second) => {
+  ])('keeps the first answer when the second %s, and names the scene numbers still missing', async (_name, second) => {
     setFakeJsonPlan({ draws: [{ headingHint: one }, second()] });
-    expect((await upload(twoWays)).json()).toMatchObject({ sceneCount: 6 });
+    const created = await upload(twoWays);
+    expect(created.json()).toMatchObject({ sceneCount: 6 });
     expect(await calls()).toBe(2);
+
+    // As the page reads them, and after a re-parse as well: nothing about the script has been put right by it.
+    const { scriptId } = created.json<{ scriptId: string }>();
+    const missing = async (): Promise<(string | undefined)[]> => (await get(`/v1/scripts/${scriptId}`))
+      .json<{ warnings: { code: string; message: string }[] }>().warnings
+      .filter((w) => w.code === 'skipped_scene_numbers').map((w) => /^Scene (\d+) is numbered/.exec(w.message)?.[1]);
+    expect(await missing()).toEqual(['5', '6', '7', '10']);
+    const reparsed = await app.inject({ method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse?projectId=${projectId}`, headers: headers(), payload: {} });
+    expect(reparsed.statusCode, reparsed.body).toBe(200);
+    expect(await missing()).toEqual(['5', '6', '7', '10']);
   });
 });
 

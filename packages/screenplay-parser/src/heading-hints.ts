@@ -530,6 +530,10 @@ export function headingParts(result: ParseResult): string[] {
     .slice(0, MAX_PARTS).map((p) => p.text);
 }
 
+/** The scenes that carry a printed number, by the line they start on and its value. */
+const numberedScenes = (result: ParseResult): { at: number; n: number }[] =>
+  result.scenes.flatMap((s) => (s.displayNumber === null ? [] : [{ at: s.lineStart, n: numberValue(s.displayNumber) }]));
+
 /**
  * Heading-shaped lines that carry a number the hinted split skipped, where it
  * skipped it: evidence that the script writes headings one more way. Empty when
@@ -539,7 +543,7 @@ export function headingParts(result: ParseResult): string[] {
  * // episode: after 32 and before 3 come 33 onwards, and 1 and 2.
  */
 export function missedHeadings(result: ParseResult, max = 150): HintLine[] {
-  const numbered = result.scenes.flatMap((s) => (s.displayNumber === null ? [] : [{ at: s.lineStart, n: numberValue(s.displayNumber) }]));
+  const numbered = numberedScenes(result);
   if (numbered.length === 0) return [];
   const missed = couldBeHeadings(result).filter(({ id, text }) => {
     const printed = NUMBERED_LINE.exec(text)?.[1];
@@ -550,6 +554,38 @@ export function missedHeadings(result: ParseResult, max = 150): HintLine[] {
     return before < after ? n > before && n < after : n > before || n < after;
   });
   return missed.length < MIN_MAIN_STYLE_MATCHES ? [] : spread(missed, max);
+}
+
+/** A jump longer than this is a number misread, not a run of scenes left out. */
+const MAX_GAP = 50;
+
+/**
+ * The scene numbers a hinted split left out, once `missedHeadings` shows that
+ * it did: those of the lines it names, and any other hole in the numbers found.
+ * In document order, with the page where the line that carries it is known.
+ */
+export function skippedSceneNumbers(result: ParseResult): { number: number; page: number | null }[] {
+  const missed = missedHeadings(result, Infinity);
+  if (missed.length === 0) return [];
+  const numbered = numberedScenes(result);
+  // Per stretch between two numbered scenes: a second episode has a scene 5 of its own.
+  const skipped = new Map<string, { stretch: number; number: number; page: number | null }>();
+  for (const [stretch, { n }] of numbered.entries()) {
+    const next = numbered[stretch + 1]?.n ?? 0;
+    for (let number = n + 1; number < next && next - n <= MAX_GAP; number += 1) {
+      skipped.set(`${stretch}:${number}`, { stretch, number, page: null });
+    }
+  }
+  for (const { id, text } of missed) {
+    const number = numberValue(NUMBERED_LINE.exec(text)?.[1] ?? '');
+    const stretch = numbered.filter(({ at }) => at < id).length - 1;
+    const known = skipped.get(`${stretch}:${number}`);
+    if (known === undefined || known.page === null) {
+      skipped.set(`${stretch}:${number}`, { stretch, number, page: result.lines[id]?.page ?? null });
+    }
+  }
+  return [...skipped.values()].sort((a, b) => a.stretch - b.stretch || a.number - b.number)
+    .map(({ number, page }) => ({ number, page }));
 }
 
 /** Two checked hints about one script as one. The times of day are the first's. */

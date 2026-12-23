@@ -15,10 +15,10 @@ import { FontTables } from '../src/extract/font-tables.js';
 import { looksGarbled, TextRepair } from '../src/extract/pdf-text-repair.js';
 import { appendObjects, PdfObjects, writeValue } from '../src/extract/pdf-objects.js';
 import {
-  hintsFromProposal, isClearlyBetterSplit, mergeHeadingHints, missedHeadings, readHeadingHints, type HeadingHints,
+  hintsFromProposal, isClearlyBetterSplit, mergeHeadingHints, missedHeadings, readHeadingHints, skippedSceneNumbers, type HeadingHints,
 } from '../src/heading-hints.js';
 import { parseScreenplay } from '../src/parse.js';
-import type { ClassifiedLine } from '../src/types.js';
+import type { ClassifiedLine, ParseResult } from '../src/types.js';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'garbled');
 const pdf = async (name: string): Promise<Uint8Array> => new Uint8Array(await readFile(path.join(DIR, `${name}.pdf`)));
@@ -275,11 +275,16 @@ describe('a script whose text was repaired', () => {
     const oneWay = await parseScreenplay(bytes, { headingHints: read1({ ...HINTS, headingStyles: [byKeyword] }) });
     expect(oneWay.scenes.map((s) => s.displayNumber)).toEqual(['1', '2', '3', '4', '8', '9']);
     expect(missedHeadings(oneWay).map((l) => l.text.split('.')[0])).toEqual(['5', '6', '7', '10']);
+    // One warning a number, each with its page: the reader has to find them.
+    const skipped = (result: ParseResult) => result.warnings.filter((w) => w.code === 'skipped_scene_numbers');
+    expect(skipped(oneWay).map((w) => /^Scene (\d+) is numbered/.exec(w.message)?.[1])).toEqual(['5', '6', '7', '10']);
+    expect(skipped(oneWay).every((w) => w.severity === 'warn' && oneWay.lines.some((l) => l.page === w.page && l.text.startsWith(`${/\d+/.exec(w.message)?.[0] ?? ''}. `)))).toBe(true);
 
     const bothWays = mergeHeadingHints(read1(HINTS), read1({ ...HINTS, headingStyles: [{ ...byKeyword, keyword: '', numberPosition: 'before_keyword' }] }));
     const whole = await parseScreenplay(bytes, { headingHints: bothWays });
     expect(whole.scenes).toHaveLength(10);
     expect(missedHeadings(whole)).toEqual([]);
+    expect(skipped(whole)).toEqual([]);
 
     // An episode that starts again at 1 skips nothing, and a number already passed is not one that is missing.
     const numbers = (...n: string[]) => missedHeadings({ ...oneWay, scenes: oneWay.scenes.map((s, i) => ({ ...s, displayNumber: n[i] ?? null })) })
@@ -287,6 +292,15 @@ describe('a script whose text was repaired', () => {
     expect(numbers('5', '6', '7', '8', '1', '12')).toEqual([]);
     expect(numbers('1', '2', '3', '4', '3', '4')).toEqual(['5', '6', '7', '10']);
     expect(numbers()).toEqual([]);
+
+    // A hole no line explains is named beside the ones that do, a jump of hundreds is a misreading, and
+    // without any such line a script that leaves a number out itself is not accused of anything.
+    const holes = (lines: ParseResult['lines'], ...n: string[]) => skippedSceneNumbers({
+      ...oneWay, lines, scenes: oneWay.scenes.map((s, i) => ({ ...s, displayNumber: n[i] ?? null })),
+    }).map((s) => s.number);
+    expect(holes(oneWay.lines, '1', '3', '4', '4', '8', '9')).toEqual([2, 5, 6, 7, 10]);
+    expect(holes(oneWay.lines, '1', '2', '3', '4', '900', '901')).toEqual([5, 6, 7]);
+    expect(holes(oneWay.lines.map((l) => (/^\d+\. /.test(l.text) ? { ...l, text: 'VESNA' } : l)), '1', '3', '4', '4', '8', '9')).toEqual([]);
   });
 
   it('does not take a word for interior or exterior for the word every heading starts with', async () => {
