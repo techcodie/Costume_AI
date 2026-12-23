@@ -355,7 +355,10 @@ export function HumanPanel({ human, serverService }: { human: Human; serverServi
             {talk.hearing !== null || human.heard === null ? null : (
               <p className="sv-ha-heard" data-testid="assistant-human-heard">{`You said: “${human.heard}”`}</p>
             )}
-            {talk.typeOnly ? <p className="sv-ha-heard" role="status" data-testid="assistant-human-type-only">{HER.typeInstead}</p> : null}
+            {/* Kept in view once her line has moved on; while she is still saying it, once is enough. */}
+            {talk.typeOnly && !(human.line ?? '').includes(HER.typeInstead) ? (
+              <p className="sv-ha-heard" role="status" data-testid="assistant-human-type-only">{HER.typeInstead}</p>
+            ) : null}
             <form className="sv-ha-talk" onSubmit={(e) => { e.preventDefault(); send(); }}>
               {talk.typeOnly ? null : talk.recording ? (
                 <button type="button" className="sv-ha-speak" onClick={talk.doneSpeaking} data-testid="assistant-human-done">Done speaking</button>
