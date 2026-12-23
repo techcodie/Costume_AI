@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DnsLookupAll } from '../src/moodboards/link-import/addresses.js';
 import type { NetDeps } from '../src/moodboards/link-import/net.js';
 import { decodeEntities, failedLine, linkIn, PAGE_LIMITS, readableText, readPage, titleOf } from '../src/assistant/pasted-link.js';
+import { linkItem, linkPassages } from '../src/assistant/pasted-turn.js';
 
 /** A DNS stand-in: each name answers with its own address; a name it does not know, with a public one. */
 function dnsByHost(byHost: Record<string, string>): DnsLookupAll {
@@ -192,5 +193,26 @@ describe('reading one page, through the guarded GET', () => {
     expect(failedLine('timeout')).toBe('That page could not be read: it took too long.');
     expect(failedLine('not_page')).toBe('That page could not be read: it is not a web page.');
     expect(failedLine('sign_in')).toBe('That page could not be read: it needs a sign-in.');
+  });
+});
+
+describe('a read page as passages to quote', () => {
+  it('splits block by block, so a heading never runs into the paragraph under it, and leaves heading lines out', () => {
+    const text = readableText('<body><h1>Fabric care notes</h1><p>Qorvelline wool is stored folded with cedar blocks. It is never hung.</p>'
+      + '<h2>Washing</h2><p>Qorvelline silk is washed cold.</p><ul><li>Dry it flat, away from the sun.</li></ul></body>');
+    expect(text.split('\n')).toEqual(['Fabric care notes', 'Qorvelline wool is stored folded with cedar blocks. It is never hung.', 'Washing',
+      'Qorvelline silk is washed cold.', 'Dry it flat, away from the sun.']);
+    expect(linkPassages(text)).toEqual(['Qorvelline wool is stored folded with cedar blocks. It is never hung.', 'Qorvelline silk is washed cold.',
+      'Dry it flat, away from the sun.']);
+  });
+
+  it('keeps a short line that is a sentence, and a long line with no full stop', () => {
+    expect(linkPassages('Open daily.\nStore it folded with cedar blocks and keep it away from damp walls in the monsoon months')).toEqual([
+      'Open daily.', 'Store it folded with cedar blocks and keep it away from damp walls in the monsoon months']);
+  });
+
+  it('is no item at all when the page is only headings', () => {
+    expect(linkItem({ url: 'https://a.example/x', title: 'X', text: 'Home\nShop\nContact us' }, 1)).toBeNull();
+    expect(linkItem({ url: 'https://a.example/x', title: 'Care', text: 'Care\nWash it cold.' }, 1)).toMatchObject({ title: 'Page: Care', passages: ['Wash it cold.'], href: 'https://a.example/x' });
   });
 });

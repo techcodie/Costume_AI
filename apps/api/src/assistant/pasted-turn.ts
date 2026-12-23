@@ -61,9 +61,25 @@ export interface PastedLinks {
 
 interface KeptLink { url: string; title: string; text: string; readAt: string }
 
+/** A line of a page that is a heading or a label rather than a sentence: eight words at most, and no full stop. */
+const HEADING = /^(?:\S+\s+){0,7}\S+$/;
+const ENDS_SENTENCE = /[.!?:;…"”')\]]$/;
+
+/**
+ * A page's passages, block by block. The page reader gives a line per paragraph, heading or list item; sir's `split`
+ * pairs sentences across lines, so a heading would run into the paragraph under it ("Fabric care notes Qorvelline
+ * wool is…"). Each line is split on its own, and a heading or label line is left out: the page's title is already
+ * the citation, and a quote that is only a heading answers nothing.
+ */
+export function linkPassages(text: string): string[] {
+  return text.split('\n').map((line) => line.trim())
+    .filter((line) => line !== '' && !(HEADING.test(line) && !ENDS_SENTENCE.test(line)))
+    .flatMap((line) => pagePassages(line));
+}
+
 /** A page as a thing to quote: "Page: <title>", opening at its address. */
 export function linkItem(page: { url: string; title: string; text: string }, boost: number): EngineItem | null {
-  const passages = pagePassages(page.text).slice(0, PASSAGES_MAX);
+  const passages = linkPassages(page.text).slice(0, PASSAGES_MAX);
   if (passages.length === 0) return null;
   return { id: null, projectId: null, title: `Page: ${page.title}`, places: ['all'], passages, pages: null, boost, from: 'link', href: page.url };
 }
