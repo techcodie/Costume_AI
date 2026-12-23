@@ -4,10 +4,27 @@
  * searches: the bot's answers, its words and its scores are the server's (lib/assistant-contract.ts), and this page
  * only shows them.
  */
-import { ASSISTANT_MESSAGE_KEYS, type AssistantAdminState, type AssistantItem, type AssistantItemKind, type AssistantItemStatus, type AssistantLane, type AssistantMenu, type AssistantMessageKey, type AssistantMessages, type AssistantPage, type AssistantPlaces, type AssistantProject, type AssistantSettings } from '../../../lib/assistant-contract';
+import { ASSISTANT_MESSAGE_KEYS, type AssistantAdminState, type AssistantWebsite, type AssistantItem, type AssistantItemKind, type AssistantItemStatus, type AssistantLane, type AssistantMenu, type AssistantMessageKey, type AssistantMessages, type AssistantPage, type AssistantPlaces, type AssistantProject, type AssistantSettings } from '../../../lib/assistant-contract';
 import { fmt } from '../format';
 
 export const PATH = '/api/admin/cms/assistant';
+
+/**
+ * A route of one website's assistant (0242): every tab reads and writes the website picked above them. The API reads
+ * `?website=` where a row is made or the setup is read; a route that names an existing row by its id ignores it.
+ */
+export const atWebsite = (url: string, websiteId: string): string => `${url}${url.includes('?') ? '&' : '?'}website=${encodeURIComponent(websiteId)}`;
+
+/** The line a website puts on its pages (public/embed.js): this app's address and the website's public id. */
+export const embedLine = (app: string, publicId: string): string => `<script src="${app}/embed.js" data-site="${publicId}" async></script>`;
+
+/** Where a website's own server asks it: this app's address, which forwards to the API (app/api/sites). */
+export const siteApi = (app: string, publicId: string): string => `${app}/api/sites/${publicId}`;
+
+/** Origins as typed, one a line (a comma or a space also separates them); the server checks each and lowercases it. */
+export const readOrigins = (text: string): string[] => text.split(/[\s,]+/).map((x) => x.trim()).filter((x) => x !== '');
+
+export const originsText = (origins: readonly string[]): string => origins.join('\n');
 
 export const MB = 1024 * 1024;
 /** The contract's limit for a file, before encoding. */
@@ -201,9 +218,14 @@ export const STATUS: Readonly<Record<AssistantItemStatus, readonly [string, 'g' 
  */
 export function emptyLibraryLine(s: {
   settings: Pick<AssistantSettings, 'onSite'>; corner: AssistantAdminState['corner']; projects: readonly Pick<AssistantProject, 'id' | 'name'>[];
+  /** The website picked (0242). Another website has no helper to fall back on: its chat simply has nothing to say. */
+  website?: Pick<AssistantWebsite, 'home' | 'name'>;
 }): string | null {
   if (!s.settings.onSite || s.corner.stocked) return null;
   const name = s.projects.find((p) => p.id === s.corner.projectId)?.name;
+  if (s.website !== undefined && !s.website.home) {
+    return `The assistant is on, but nothing in ${name ?? 'the project it answers from'} is searchable yet, so ${s.website.name}’s chat has nothing to answer from. Add data${name === undefined ? '' : ` to ${name}`}.`;
+  }
   // 0232 keeps at least one project and the corner reads the first, so the name is always found; without it, still true.
   if (name === undefined) {
     return 'The assistant is on, but nothing the chat corner answers from is searchable yet, so members still see the help guide. Add data, or add the app’s help guides.';

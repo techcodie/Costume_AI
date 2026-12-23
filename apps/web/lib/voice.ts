@@ -47,11 +47,15 @@ function tier(v: VoiceLike): number {
   return VOICE_TIER.DEVICE;
 }
 
-/** en-IN for an English text, hi-IN for a Hindi one; another English, or another Hindi, next; any other language never. */
-function languageScore(lang: string, hindi: boolean): number | null {
+/**
+ * en-IN for an English text (or the English the human assistant is set to speak, `prefer`), hi-IN for a Hindi one;
+ * another English, or another Hindi, next; any other language never.
+ */
+function languageScore(lang: string, hindi: boolean, prefer: string = 'en-IN'): number | null {
   const l = lang.replace(/_/g, '-').toLowerCase();
   if (hindi) return l === 'hi-in' ? 60 : l === 'hi' || l.startsWith('hi-') ? 55 : null;
-  if (l === 'en-in') return 60;
+  if (l === prefer.toLowerCase()) return 60;
+  if (l === 'en-in') return 45;
   if (l === 'en-gb') return 40;
   if (l === 'en-us') return 38;
   if (l === 'en' || l.startsWith('en-')) return 34;
@@ -66,6 +70,8 @@ export interface VoiceChoice {
    * words go to nobody's server, the browser maker's included (lib/useTalk.ts).
    */
   deviceOnly?: boolean;
+  /** The English the human assistant speaks (her settings, 0243): en-IN unless she is set to en-GB or en-US. */
+  prefer?: 'en-IN' | 'en-GB' | 'en-US';
 }
 
 /**
@@ -75,7 +81,7 @@ export interface VoiceChoice {
  */
 export function voiceScore(v: VoiceLike, choice: VoiceChoice): number | null {
   if (choice.deviceOnly === true && !v.localService) return null;
-  const language = languageScore(v.lang, choice.hindi);
+  const language = languageScore(v.lang, choice.hindi, choice.prefer);
   if (language === null) return null;
   const name = v.name.trim().toLowerCase().replace(/\s*\(.*\)\s*$/, '');
   if (NOVELTY.has(name)) return null;
@@ -257,11 +263,21 @@ export const SERVER_FIRST_PIECE = 240;
 export const SERVER_PIECE = 900;
 
 /** The text cut for the server's voice: a short first piece, then pieces up to SERVER_PIECE. Joined, they are the text. */
-export function serverPieces(text: string): string[] {
+export function serverPieces(text: string, cap: number | null = null): string[] {
   const flat = text.replace(/\s+/g, ' ').trim();
-  const [first] = speechChunks(flat, SERVER_FIRST_PIECE);
+  // The server says how much one request reads (GET /api/speech/voice): every piece fits one request, so the voice
+  // starts after one, and each next piece is asked for while one plays.
+  const most = (n: number): number => (cap === null ? n : Math.max(40, Math.min(n, cap)));
+  const [first] = speechChunks(flat, most(SERVER_FIRST_PIECE));
   if (first === undefined) return [];
-  return [first, ...speechChunks(flat.slice(first.length), SERVER_PIECE)];
+  return [first, ...speechChunks(flat.slice(first.length), most(SERVER_PIECE))];
+}
+
+/** The text a sentence at a time (each cut as speechChunks cuts), for a voice that pauses between sentences. */
+export function sentenceChunks(text: string, max = 180): string[] {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  if (flat === '') return [];
+  return runs(flat.split(' '), SENTENCE_END).flatMap((sentence) => speechChunks(sentence, max));
 }
 
 /* ── what the person is told ──────────────────────────────────────────────────────────────────────────────────── */
@@ -274,6 +290,18 @@ export const VOICE_BY_OPENAI = 'Voice by OpenAI: an AI-generated voice, not a pe
 
 /** Talk says an answer that quotes the visitor's own file on the device only (lib/useTalk.ts): never sent to OpenAI. */
 export const OWN_FILE_NOT_SENT = 'An answer that quotes your own file is never sent to OpenAI.';
+
+/**
+ * The same, for whichever voice the server names (GET /api/speech/voice: OpenAI, or the fake in tests). OpenAI's
+ * words are the ones above, letter for letter.
+ */
+export function voiceByLine(service: string): string {
+  return service === 'OpenAI' ? VOICE_BY_OPENAI
+    : `Voice by ${service}: an AI-generated voice, not a person. Answers read aloud are sent to ${service} to be spoken.`;
+}
+export function ownFileLine(service: string): string {
+  return service === 'OpenAI' ? OWN_FILE_NOT_SENT : `An answer that quotes your own file is never sent to ${service}.`;
+}
 
 /** Said beside "Read answers aloud" while the browser's own voices read: the most natural of them may run on a server. */
 export const BROWSER_VOICE_NOTE = 'Answers are read in your browser’s most natural voice. In Chrome and Edge that voice runs on Google’s or Microsoft’s servers.';

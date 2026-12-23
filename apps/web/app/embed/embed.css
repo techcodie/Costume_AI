@@ -1,0 +1,13 @@
+/*
+ * A WEBSITE'S CHAT CORNER, IN ITS FRAME (0242, app/embed/[siteId]): the app's own corner, unchanged, with its window
+ * filling the frame that public/embed.js draws in the website's page. The frame has the corner's rounded edge and
+ * shadow; the launcher is embed.js's, so the corner's own is not drawn.
+ */
+html:has(.sv-embed), html:has(.sv-embed) body { background: transparent; margin: 0; height: 100%; overflow: hidden; }
+.sv-root.sv-embed { background: transparent; padding: 0; min-height: 0; height: 100%; }
+.sv-embed .sv-chat { position: fixed; inset: 0; gap: 0; align-items: stretch; pointer-events: auto; }
+.sv-embed .sv-chat.sv-open .sv-cwin { width: 100%; height: 100%; border-radius: 0; box-shadow: none; animation: none; }
+.sv-embed .sv-chat .sv-clau { display: none; }
+/* Before the corner is drawn, and when this website's assistant cannot be shown here: one plain line. */
+.sv-embed-say { box-sizing: border-box; height: 100%; display: grid; place-items: center; padding: 24px; background: #fff;
+  font: 500 14px/1.5 'Inter', system-ui, sans-serif; color: #4f4a3e; text-align: center; }

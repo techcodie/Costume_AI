@@ -93,6 +93,12 @@ beforeAll(async () => {
   await owner`update users set admin_role = 'analyst' where id = ${who.analyst.id}`;
   app = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 2, storage: TEST_STORAGE, throttle: { trustedProxyHops: 0 }, publicUrl: 'https://studio.example' });
   await app.ready();
+  // 0245: these tests hold the quoted answers; a website writes with AI by default, held by assistant-outputs.test.ts.
+  const quoted = await as('boss', 'PUT', `${BASE}/outputs`, {
+    aiAnswers: false, longAs: 'ask', longPages: 20, capUsd: 10,
+    letterhead: { company: '', tagline: '', address: '', web: '', accent: '', paper: 'A4', pageNumbers: true, sourcesTable: true, footer: '', signOff: '', confidential: '' },
+  });
+  expect(quoted.statusCode, quoted.body).toBe(200);
   const s = await state();
   const seeded = s.projects.find((p) => p.name === 'CostumeAI Studio');
   if (seeded === undefined) throw new Error('0232 seeds the project CostumeAI Studio');

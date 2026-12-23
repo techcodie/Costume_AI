@@ -26,12 +26,13 @@
  * which the console kept and the site reads.
  */
 import { useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 
 import { AdminHealth } from '../../admin/AdminConsole';
 import { AdminCareSettings } from '../../AdminCareSettings';
 import { AdminOrgs } from '../../AdminOrgs';
 import { Legacy } from '../Legacy';
+import { VoiceStatus } from '../VoiceStatus';
 import { AdminSettings } from '../../AdminSettings';
 import { send, useRead } from '../api';
 import { Btn, Chip, Empty, Nm, Sw, Tabs } from '../bits';
@@ -134,6 +135,8 @@ export function SettingsPage(): React.ReactElement {
   const asked = useSearchParams()?.get('tab') ?? null;
   const [tab, setTab] = useState(() => (asked !== null && SETTINGS_TABS.includes(asked) ? asked : 'roles'));
   const [load, reload] = useRead<SettingsData>('/api/admin/cms/settings');
+  /* Moves when the natural-voice switch does: the voice in use beside it is read again. */
+  const [voiceMoved, setVoiceMoved] = useState(0);
   const s = load.state === 'ok' ? load.value : null;
   const checks: HealthCheck[] = s?.health?.latest ?? [];
   const stateOf = (key: string | undefined): string | null => {
@@ -150,11 +153,17 @@ export function SettingsPage(): React.ReactElement {
     body = (
       <div className={cx('cg')} style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))' }}>
         {s.switches.map((f) => (
-          <div key={f.key} className={cx('li')} style={{ padding: '12px 14px' }} data-switch={f.key}>
-            <div><b>{f.name}</b><small>{f.key === 'signupApproval' ? 'Fills the approval queue with new sign-ups' : !f.on ? 'Turned off: the screens say so' : typeof f.waitsFor === 'string' ? `On, but waits for ${f.waitsFor}, which is off` : 'Live for everyone'}</small></div>
-            <span className={cx('sp')} />
-            <Sw on={f.on} label={f.name} onChange={(on) => { void send(`/api/admin/cms/switches/${f.key}`, 'PUT', { on }).then((r) => { toast(r.error ?? `${f.name} ${on ? 'is on' : 'is off'}`); reload(); }); }} />
-          </div>
+          <Fragment key={f.key}>
+            <div className={cx('li')} style={{ padding: '12px 14px' }} data-switch={f.key}>
+              <div><b>{f.name}</b><small>{f.key === 'signupApproval' ? 'Fills the approval queue with new sign-ups' : !f.on ? 'Turned off: the screens say so' : typeof f.waitsFor === 'string' ? `On, but waits for ${f.waitsFor}, which is off` : 'Live for everyone'}</small></div>
+              <span className={cx('sp')} />
+              <Sw on={f.on} label={f.name} onChange={(on) => {
+                void send(`/api/admin/cms/switches/${f.key}`, 'PUT', { on }).then((r) => { toast(r.error ?? `${f.name} ${on ? 'is on' : 'is off'}`); reload(); if (f.key === 'aiVoice') setVoiceMoved((n) => n + 1); });
+              }} />
+            </div>
+            {/* Beside the natural-voice switch: the voice members hear now, why, and Test voice. */}
+            {f.key === 'aiVoice' ? <VoiceStatus version={voiceMoved} /> : null}
+          </Fragment>
         ))}
       </div>
     );

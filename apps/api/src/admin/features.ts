@@ -71,6 +71,8 @@ export const FEATURE_ROUTES: Readonly<Record<FeatureKey, readonly (readonly [str
   ],
   transcription: [
     ['POST', '/v1/transcripts/:id/transcribe'],
+    // 22 December: a few seconds of speech, for the chat corner's voice mode in a browser that cannot listen itself.
+    ['POST', '/v1/speech/hear'],
   ],
   publicBoards: [
     ['GET', '/v1/leads/board'],

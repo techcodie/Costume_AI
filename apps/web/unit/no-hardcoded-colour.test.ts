@@ -517,6 +517,18 @@ const NOT_A_TOKEN: ReadonlyArray<readonly [string, string]> = [
   ['components/site/Words.tsx', '#7a4100'],
   ['components/site/Words.tsx', '#7c3aed'],
   ['components/site/Words.tsx', '#fff4e5'],
+  /* A STARTING VALUE for an <input type="color">, which takes nothing but a
+     #rrggbb string: what the picker shows when an admin turns "Set the colour"
+     on for the chat on another website. It is the chat's own accent, --sv-ac in
+     studio.css, which embed.js falls back to as well. Nothing in this file is
+     painted with it; the preview reads var(--pv-ac) from cms-assistant.css. */
+  ['components/cms/assistant/ChatPrefsCards.tsx', '#9a2a12'],
+  /* The admin's own letterhead colour, which prints on THEIR company's PDFs,
+     not on any screen of ours. #1b3a5c is placeholder text showing the shape
+     to type; #333333 is the colour picker's value while the typed text is not
+     yet a valid #rrggbb, since the picker accepts nothing else. */
+  ['components/cms/assistant/LetterheadTab.tsx', '#1b3a5c'],
+  ['components/cms/assistant/LetterheadTab.tsx', '#333333'],
 ];
 
 function tsxFiles(dir: string, found: string[] = []): string[] {

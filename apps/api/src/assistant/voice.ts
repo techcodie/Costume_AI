@@ -2,8 +2,8 @@
  * WHAT TALK SAYS FOR A REPLY — sir's 19 December call ("how will voice work?"): the chat corner's Talk asks by voice
  * and hears the answer read out (apps/web/lib/useTalk.ts).
  *
- * The words are the reply's own: an answer's passages, quoted from the library, or the admin's fixed line for every
- * other kind. Nothing is reworded and nothing is added, except one closing sentence when a long answer is cut. What
+ * The words are the reply's own: an answer's passages — quoted from the library, or since 0245 the paragraphs AI wrote
+ * from it when the website's switch is on — or the admin's fixed line for every other kind. Nothing is reworded and nothing is added, except one closing sentence when a long answer is cut. What
  * changes is only what a voice cannot say well: the [n] markers (the screen shows them beside each passage), a web
  * address (read out character by character, it means nothing), and markup a note may carry. A sign that carries
  * meaning in a measurement is said as the word a person reads it as ("< 2 cm" is "less than 2 cm"), never dropped.

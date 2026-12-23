@@ -707,8 +707,10 @@ yet, and reckons under an hour for the whole set.
 
 **Visitor side, signed out, on `/about/innovations`:**
 
-1. The corner opens with the opening line and the quick questions, and says its
-   answers are quoted from the library.
+1. The corner opens with the opening line and the quick questions, and says how
+   its answers are made: quoted from the library, or — with the website's
+   "Write answers with AI" on (0245, Answers and letterhead tab) — written by AI from the
+   library with their sources, quoting the exact passages when AI cannot answer.
 2. A question about the note is answered with `[1]`, and pressing `[1]` goes
    to the note.
 3. After two on-topic questions in a row with no answer, the corner offers
@@ -720,6 +722,51 @@ yet, and reckons under an hour for the whole set.
 
 - Ask by voice, and the answer is said aloud.
 - A quoted note's pictures come with it.
+
+**The human assistant** (**lands with `web/assistant-voice-first`**; the
+client's assistant v2, tab 08; `human-assistant.spec.ts`), in a browser with
+no site data, so the first question is asked:
+
+1. The corner asks "Do you want answers in voice or text?". Voice: her panel
+   opens at the bottom of the chat, she greets by name and listens.
+2. Say "what did I ask", "slower", "stop" (she waits: press Speak), "read the
+   summary" after an answer, "put it in a PDF", and "contact us kholo": each
+   does what it says, and the page she opens has her listening again,
+   without a second greeting.
+3. At 390 px wide, the chooser and her panel stay inside the screen.
+4. Reload: not asked again. Back to chat: the corner opens as a chat from
+   then on, with "Human assistant" one tap away.
+5. In Firefox (no recogniser), signed in: she records a clip, and "Done
+   speaking" sends it.
+6. `/admin` ▸ Assistant ▸ Human assistant: rename her, save, and the corner
+   calls her by the new name. Settings ▸ Feature flags, beside the
+   natural-voice switch: the voice in use and why; Test voice.
+7. With `web/assistant-websites` (0242): pick another website above the tabs
+   and rename her there. On that website's page (its embed line, published),
+   the chat frame calls her by that website's name, this app's corner keeps
+   its own, and "take me to" one of the website's menus takes the website's
+   page there, never the frame. Her settings are live: no publish is needed.
+
+**Saved chats, a visitor's files, the page's own words and three sizes**
+(**lands with `web/assistant-chats`**, 0244; `assistant-chats.spec.ts`), on a
+website's page with its embed line, in a browser with no site data:
+
+1. On a page that says something the library does not, ask about it: the
+   answer quotes "This page", never the footer, a menu or a form field.
+2. Add a PDF of a few pages: it shows "Reading page N of M", then "Ready".
+   Ask about its middle page: the source is "Your file", with that page.
+   "Get the text" downloads its words, page by page.
+3. Go to another page: a chat of its own, and (files on "only the page they
+   were added on") the file is not used there. Come back, and reload: the
+   first page's chat and its file are there.
+4. Side panel and full view: the same conversation; the full view lists the
+   chats by page. Escape goes back to the corner. At 390 px every size is
+   the whole screen. Choose Voice: in the corner her panel is compact, every
+   chip is inside it, and the conversation keeps its room.
+5. Delete a chat in the full view: it and its files are gone.
+6. `/admin` ▸ Assistant ▸ Websites: "Chats and files" and "Look" for the
+   website picked. A colour, a font, square corners, the left side or dark
+   change the preview at once and, saved, the chat on the website.
 
 **The chat, saved as a PDF** (**lands with `web/assistant-voice`**; the
 document the client asked for on the 19 December call):

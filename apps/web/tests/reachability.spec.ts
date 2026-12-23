@@ -832,6 +832,9 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       /* 0233: what a director's link opens is public — the link is its credential — and never offers the sign-in
          form. breakdown-approval.spec.ts opens one with no session, and an unknown one. */
       '/breakdown/approvals/link/[token]',
+      /* 0242: a website's chat corner, which public/embed.js shows in a frame on that website's pages. Public, and it
+         never offers the sign-in form. assistant-websites.spec.ts opens it from another origin, and an unknown one. */
+      '/embed/[siteId]',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...SIGNED_OUT_DESK_GATE, ...SIGNED_OUT_DESK_PRINT, ...EXCEPTIONS,

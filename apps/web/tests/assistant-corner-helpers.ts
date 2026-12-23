@@ -7,13 +7,18 @@
  *
  * The corner is the assistant only while the switch is on AND the library has a searched item: a fresh database has
  * the switch on and the library empty, which leaves the members' helper. A spec that wants the assistant adds a note.
+ *
+ * 0245: a website writes its answers with AI by default. A spec about the corner starts with Costume AI's own
+ * website QUOTING (its "Write answers with AI" off), because that is the shape these specs were written to check;
+ * a spec about written answers turns it on with `setWriting`. `restore` puts the switch back as it was found.
  */
 import { randomBytes } from 'node:crypto';
 
 import { expect, type APIRequestContext, type Browser, type BrowserContext } from '@playwright/test';
 
 import type {
-  AssistantAdminState, AssistantConfig, AssistantItem, AssistantMessages, AssistantNoteInput, AssistantPage, AssistantPageInput, AssistantSettings,
+  AssistantAdminState, AssistantConfig, AssistantItem, AssistantMessages, AssistantNoteInput, AssistantOutputs, AssistantOutputsInput, AssistantPage,
+  AssistantPageInput, AssistantSettings,
 } from '../lib/assistant-contract';
 import { seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
@@ -23,6 +28,26 @@ export interface AssistantAdmin {
   request: APIRequestContext;
   /** The settings and messages as they were before the spec changed anything. */
   before: { settings: AssistantSettings; messages: AssistantMessages };
+  /** Costume AI's own website's answer settings (0245) as they were, put back by `restore`; absent for an admin a
+   *  spec made itself, which changed none. */
+  outputsBefore?: AssistantOutputs;
+}
+
+const OUTPUTS = '/api/admin/cms/assistant/outputs';
+const inputOf = (o: AssistantOutputs, aiAnswers: boolean): AssistantOutputsInput =>
+  ({ aiAnswers, longAs: o.longAs, longPages: o.longPages, capUsd: o.capUsd, letterhead: o.letterhead });
+
+async function outputsRead(request: APIRequestContext, website: string | null): Promise<AssistantOutputs> {
+  const r = await request.get(`${OUTPUTS}${website === null ? '' : `?website=${encodeURIComponent(website)}`}`);
+  expect(r.status(), `the website's answer settings: ${await r.text()}`).toBe(200);
+  return await r.json() as AssistantOutputs;
+}
+
+/** 0245: a website's "Write answers with AI" (Costume AI's own when `website` is null), everything else as it is. */
+export async function setWriting(admin: AssistantAdmin, on: boolean, website: string | null = null): Promise<void> {
+  const now = await outputsRead(admin.request, website);
+  const r = await admin.request.put(`${OUTPUTS}${website === null ? '' : `?website=${encodeURIComponent(website)}`}`, { data: inputOf(now, on) });
+  expect(r.status(), `the website's answer settings: ${await r.text()}`).toBe(200);
 }
 
 /** A platform admin in a browser context of their own, and the assistant's settings as they stood. */
@@ -32,7 +57,10 @@ export async function assistantAdmin(browser: Browser, label: string): Promise<A
   const ctx = await browser.newContext();
   await useSession(ctx, org);
   const state = await adminState(ctx.request);
-  return { ctx, request: ctx.request, before: { settings: state.settings, messages: state.messages } };
+  const outputsBefore = await outputsRead(ctx.request, null);
+  const admin: AssistantAdmin = { ctx, request: ctx.request, before: { settings: state.settings, messages: state.messages }, outputsBefore };
+  await setWriting(admin, false);
+  return admin;
 }
 
 export async function adminState(request: APIRequestContext): Promise<AssistantAdminState> {
@@ -78,6 +106,11 @@ export async function restore(admin: AssistantAdmin, made: { itemIds: string[]; 
   }
   const r = await admin.request.put('/api/admin/cms/assistant/settings', { data: admin.before }).catch(() => null);
   if (r === null || !r.ok()) problems.push('the settings');
+  const was = admin.outputsBefore;
+  if (was !== undefined) {
+    const w = await admin.request.put(OUTPUTS, { data: inputOf(was, was.aiAnswers) }).catch(() => null);
+    if (w === null || !w.ok()) problems.push('the answer settings');
+  }
   await admin.ctx.close();
   expect(problems, 'what the spec changed in the assistant could not all be put back').toEqual([]);
 }

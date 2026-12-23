@@ -28,6 +28,7 @@ import {
   bigint,
   boolean,
   check,
+  customType,
   date,
   foreignKey,
   index,
@@ -9812,9 +9813,52 @@ export const lawReviews = pgTable('law_reviews', {
  * migration and proved in constraints.test.ts.
  */
 
-/** 0232 · one row: his tab 06 Basics, whether the bot is on the site, and his tab 05 lines by key. */
+/**
+ * 0242 · A WEBSITE THE ASSISTANT SERVES (sir's RAG blueprint §11). The first, `home`, is this app ("Costume AI"), with
+ * no address of its own (NULL: the app's, which the API knows). Every other has an origin, the origins allowed to show
+ * it, an opaque public id for the embed line and a secret key kept only as its sha256. Settings, menus, lanes, page
+ * openings and library projects are each a website's.
+ */
+export const assistantWebsites = pgTable('assistant_websites', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  publicId: text('public_id').notNull(),
+  name: text('name').notNull(),
+  address: text('address'),
+  origins: text('origins').array().notNull(),
+  home: boolean('home').notNull(),
+  status: text('status').notNull(),
+  keyHash: text('key_hash'),
+  keyHint: text('key_hint'),
+  keyMadeAt: timestamp('key_made_at', { withTimezone: true }),
+  dailyLimit: integer('daily_limit').notNull(),
+  usageDay: date('usage_day'),
+  usageCount: integer('usage_count').notNull(),
+  position: integer('position').notNull(),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt,
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt,
+}, (t) => [
+  uniqueIndex('assistant_websites_public_id_once').on(t.publicId),
+  uniqueIndex('assistant_websites_name_once').on(sql`lower(btrim(${t.name}))`),
+  uniqueIndex('assistant_websites_one_home').on(t.home).where(sql`${t.home}`),
+]);
+
+/** 0242 · "Publish": a website's settings, lines, menus, lanes and page openings frozen as version N. Never changed. */
+export const assistantWebsiteVersions = pgTable('assistant_website_versions', {
+  websiteId: uuid('website_id').notNull().references(() => assistantWebsites.id, { onDelete: 'cascade' }),
+  version: integer('version').notNull(),
+  config: jsonb('config').notNull(),
+  digest: text('digest').notNull(),
+  publishedBy: uuid('published_by').references(() => users.id, { onDelete: 'set null' }),
+  publishedAt: timestamp('published_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ name: 'assistant_website_versions_pkey', columns: [t.websiteId, t.version] }),
+]);
+
+/** 0232 · his tab 06 Basics, whether the bot is on the site, and his tab 05 lines by key. 0242: one row per website. */
 export const assistantSettings = pgTable('assistant_settings', {
-  key: text('key').primaryKey().default('assistant'),
+  websiteId: uuid('website_id').primaryKey().references(() => assistantWebsites.id, { onDelete: 'cascade' }),
   bot: text('bot').notNull(),
   idleSeconds: integer('idle_seconds').notNull(),
   contactHref: text('contact_href').notNull(),
@@ -9826,14 +9870,46 @@ export const assistantSettings = pgTable('assistant_settings', {
   updatedAt,
 });
 
+/**
+ * 0245 · sir's tab 07 "Output and letterhead", one row per website (made on its first save or first written answer):
+ * whether answers are written from the sources by the model, how a long one is delivered, the PDF's letterhead, and
+ * the month's AI spend against the website's cap. Read and written by functions only.
+ */
+export const assistantOutputs = pgTable('assistant_outputs', {
+  websiteId: uuid('website_id').primaryKey().references(() => assistantWebsites.id, { onDelete: 'cascade' }),
+  aiAnswers: boolean('ai_answers').notNull(),
+  longAs: text('long_as').notNull(),
+  longPages: integer('long_pages').notNull(),
+  company: text('company').notNull(),
+  tagline: text('tagline').notNull(),
+  address: text('address').notNull(),
+  web: text('web').notNull(),
+  accent: text('accent').notNull(),
+  paper: text('paper').notNull(),
+  pageNumbers: boolean('page_numbers').notNull(),
+  sourcesTable: boolean('sources_table').notNull(),
+  footer: text('footer').notNull(),
+  signOff: text('sign_off').notNull(),
+  confidential: text('confidential').notNull(),
+  aiCapUsd: numeric('ai_cap_usd', { precision: 10, scale: 2 }).notNull(),
+  aiMonth: date('ai_month'),
+  aiSpentUsd: numeric('ai_spent_usd', { precision: 14, scale: 6 }).notNull(),
+  aiCalls: integer('ai_calls').notNull(),
+  aiUnpriced: integer('ai_unpriced').notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt,
+});
+
 /** 0232 · every library item belongs to one project; the first by position is the default. */
 export const assistantProjects = pgTable('assistant_projects', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
   position: integer('position').notNull(),
   createdAt,
+  /** 0242 · the website whose library this is. */
+  websiteId: uuid('website_id').notNull().references(() => assistantWebsites.id, { onDelete: 'cascade' }),
 }, (t) => [
-  uniqueIndex('assistant_projects_name_once').on(sql`lower(btrim(${t.name}))`),
+  uniqueIndex('assistant_projects_name_once').on(t.websiteId, sql`lower(btrim(${t.name}))`),
 ]);
 
 /** 0232 · his tab 03: a menu path ("Group › Page"), the keywords that link to it, and an address in this app. */
@@ -9845,7 +9921,11 @@ export const assistantMenus = pgTable('assistant_menus', {
   position: integer('position').notNull(),
   updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
   updatedAt,
-});
+  /** 0242 · the website this is a menu of. */
+  websiteId: uuid('website_id').notNull().references(() => assistantWebsites.id, { onDelete: 'cascade' }),
+}, (t) => [
+  uniqueIndex('assistant_menus_on_website').on(t.websiteId, t.id),
+]);
 
 /** 0232 · a lane reads the items under its menus (and those in all places), or everything. */
 export const assistantLanes = pgTable('assistant_lanes', {
@@ -9856,6 +9936,8 @@ export const assistantLanes = pgTable('assistant_lanes', {
   position: integer('position').notNull(),
   updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
   updatedAt,
+  /** 0242 · the website whose lane this is; its menus are that website's (a trigger refuses another's). */
+  websiteId: uuid('website_id').notNull().references(() => assistantWebsites.id, { onDelete: 'cascade' }),
 });
 
 /** 0232 · his tab 04: what the bot says first on a pathname (`match`), its quick questions, and the page's menu. */
@@ -9863,14 +9945,19 @@ export const assistantPages = pgTable('assistant_pages', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
   match: text('match').notNull(),
-  menuId: uuid('menu_id').references(() => assistantMenus.id, { onDelete: 'set null' }),
+  /** 0242 · a menu of the page's own website: the composite key below, which empties only this column. */
+  menuId: uuid('menu_id'),
   opening: text('opening').notNull(),
   quick: text('quick').array().notNull().default(sql`'{}'::text[]`),
   position: integer('position').notNull(),
   updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
   updatedAt,
+  /** 0242 · the website this page is on. */
+  websiteId: uuid('website_id').notNull().references(() => assistantWebsites.id, { onDelete: 'cascade' }),
 }, (t) => [
-  uniqueIndex('assistant_pages_match_once').on(t.match),
+  uniqueIndex('assistant_pages_match_once').on(t.websiteId, t.match),
+  // ON DELETE SET NULL (menu_id) — the column list is in the migration; drizzle cannot spell it.
+  foreignKey({ name: 'assistant_pages_menu_on_website_fk', columns: [t.websiteId, t.menuId], foreignColumns: [assistantMenus.websiteId, assistantMenus.id] }),
 ]);
 
 /**
@@ -9901,3 +9988,103 @@ export const assistantItems = pgTable('assistant_items', {
   uniqueIndex('assistant_items_source_once').on(t.source).where(sql`${t.source} is not null`),
   index('assistant_items_library').on(t.projectId, t.createdAt.desc()),
 ]);
+
+/** 0244 · a website's choices for saved chats, a visitor's files, where answers come from, and the chat's look. No row: the defaults. */
+export const assistantChatSettings = pgTable('assistant_chat_settings', {
+  websiteId: uuid('website_id').primaryKey().references(() => assistantWebsites.id, { onDelete: 'cascade' }),
+  chatsPer: text('chats_per').notNull(),
+  keepDays: integer('keep_days').notNull(),
+  filesOn: text('files_on').notNull(),
+  answerFrom: text('answer_from').notNull(),
+  visitorFileMb: integer('visitor_file_mb').notNull(),
+  memberFileMb: integer('member_file_mb').notNull(),
+  look: jsonb('look').notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt,
+});
+
+/** 0244 · one saved conversation: a signed-in user's OR a visitor's (the sha256 of their browser's random id), on one page or the whole website. */
+export const assistantChats = pgTable('assistant_chats', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  websiteId: uuid('website_id').notNull().references(() => assistantWebsites.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
+  visitorHash: text('visitor_hash'),
+  pageKey: text('page_key').notNull(),
+  title: text('title').notNull(),
+  createdAt,
+  updatedAt,
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+}, (t) => [
+  index('assistant_chats_expiry').on(t.expiresAt),
+]);
+
+/** 0244 · a chat's lines in order; a bot line keeps what its reply showed. */
+export const assistantChatMessages = pgTable('assistant_chat_messages', {
+  chatId: uuid('chat_id').notNull().references(() => assistantChats.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull(),
+  role: text('role').notNull(),
+  text: text('text').notNull(),
+  sources: jsonb('sources'),
+  createdAt,
+}, (t) => [
+  primaryKey({ name: 'assistant_chat_messages_pkey', columns: [t.chatId, t.position] }),
+]);
+
+/** 0244 · a file a visitor added to a chat, read in the background page by page. */
+export const assistantChatFiles = pgTable('assistant_chat_files', {
+  id: uuid('id').primaryKey(),
+  chatId: uuid('chat_id').notNull().references(() => assistantChats.id, { onDelete: 'cascade' }),
+  pageKey: text('page_key').notNull(),
+  name: text('name').notNull(),
+  kind: text('kind').notNull(),
+  bytes: bigint('bytes', { mode: 'number' }).notNull(),
+  storageKey: text('storage_key').notNull(),
+  status: text('status').notNull(),
+  reason: text('reason'),
+  pagesDone: integer('pages_done').notNull(),
+  pagesTotal: integer('pages_total'),
+  passages: integer('passages').notNull(),
+  createdAt,
+  updatedAt,
+});
+
+/** The full-text vector of a passage: generated by Postgres from its text, never written. */
+const tsvector = customType<{ data: string }>({ dataType: () => 'tsvector' });
+
+/** 0244 · a read file's passages with their pages; `tsv` is generated ('simple') and searched through its GIN index. */
+export const assistantChatChunks = pgTable('assistant_chat_chunks', {
+  fileId: uuid('file_id').notNull().references(() => assistantChatFiles.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull(),
+  pageNo: integer('page_no').notNull(),
+  text: text('text').notNull(),
+  tsv: tsvector('tsv').generatedAlwaysAs(sql`to_tsvector('simple'::regconfig, text)`),
+}, (t) => [
+  primaryKey({ name: 'assistant_chat_chunks_pkey', columns: [t.fileId, t.position] }),
+]);
+
+/**
+ * 0243 · THE HUMAN ASSISTANT (the client's assistant v2, tab 08): the voice at the bottom of the chat corner, her name,
+ * her lines, how she sounds and what she may do. One row per website, as assistant_settings (0242): every website has
+ * one from the moment it is made (a trigger on assistant_websites), and loses it with the website. Every other column
+ * NOT NULL with his default. Functions only: the corner reads app.human_assistant(website), the admin
+ * app.cms_human_assistant*. The CHECKs are in the migration and proved in constraints.test.ts.
+ */
+export const humanAssistant = pgTable('human_assistant', {
+  websiteId: uuid('website_id').primaryKey().references(() => assistantWebsites.id, { onDelete: 'cascade' }),
+  name: text('name').notNull().default('Meera'),
+  greeting: text('greeting').notNull()
+    .default('Hello, I am {name}. Take your time. Ask me anything, or tell me what you would like to do.'),
+  quietLine: text('quiet_line').notNull()
+    .default('Take your time. I am still here. I can say that again, make a PDF report, or connect you with our team.'),
+  lang: text('lang').notNull().default('en-IN'),
+  voice: text('voice').notNull().default(''),
+  rate: numeric('rate', { precision: 3, scale: 2 }).notNull().default('0.9'),
+  pitch: numeric('pitch', { precision: 3, scale: 2 }).notNull().default('1'),
+  pauseMs: integer('pause_ms').notNull().default(600),
+  patienceSeconds: integer('patience_seconds').notNull().default(12),
+  mayOpen: boolean('may_open').notNull().default(true),
+  mayReport: boolean('may_report').notNull().default(true),
+  mayTeam: boolean('may_team').notNull().default(true),
+  showText: boolean('show_text').notNull().default(true),
+  updatedAt,
+});

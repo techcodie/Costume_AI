@@ -14,7 +14,7 @@ import { send } from '../api';
 import { Btn, Chip } from '../bits';
 import { cx } from '../format';
 import { ConfirmBox, useLayer } from '../layer';
-import { byPosition, normalisePath, PATH } from './model';
+import { atWebsite, byPosition, normalisePath, PATH } from './model';
 import { Hb, Unsaved, type TabProps, type Write } from './parts';
 
 /** A menu as typed; the row shows the saved menu until something is typed. */
@@ -100,7 +100,7 @@ export function MenusTab({ s, write }: TabProps): React.ReactElement {
     if (question === '') { toast('Type a question first'); return; }
     const wide = byPosition(s.lanes).find((l) => l.everything);
     setTesting(true);
-    const r = await send<AssistantTryReply>(`${PATH}/try`, 'POST', { question, ...(wide === undefined ? {} : { laneId: wide.id }) });
+    const r = await send<AssistantTryReply>(atWebsite(`${PATH}/try`, s.website.id), 'POST', { question, ...(wide === undefined ? {} : { laneId: wide.id }) });
     setTesting(false);
     if (r.error !== null || r.value === null) { toast(r.error ?? 'No answer came back. Try again.'); return; }
     setTest(r.value);

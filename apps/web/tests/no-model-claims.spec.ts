@@ -36,7 +36,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { addNote, assistantAdmin, restore, setSettings, uniqueWord } from './assistant-corner-helpers';
+import { addNote, assistantAdmin, restore, setSettings, setWriting, uniqueWord } from './assistant-corner-helpers';
 import { expectBreakdown, fixturePath, pageReady, seedLooks, seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 import { MODEL_NOTE } from '../lib/model-marks';
@@ -230,7 +230,14 @@ test.describe('no screen claims the model builds the breakdown', () => {
 
     await page.goto('/research');
     await pageReady(page);
-    await page.getByTestId('research-question').pressSequentially('oilcloth capes');
+    /* The research box can hydrate after the page's own marker: letters typed before it are
+     * dropped by its next render (seen once, the box held only "s"). Type until it holds them all. */
+    const question = page.getByTestId('research-question');
+    await expect(async () => {
+      await question.fill('');
+      await question.pressSequentially('oilcloth capes');
+      await expect(question).toHaveValue('oilcloth capes', { timeout: 1_000 });
+    }).toPass({ timeout: 20_000 });
     await page.getByTestId('research-search').click();
     await expect(page.getByTestId('research-point')).toHaveCount(1);
     await page.getByTestId('research-write').click();
@@ -259,6 +266,19 @@ test.describe('no screen claims the model builds the breakdown', () => {
       const quoted = await page.getByTestId('ai-helper').innerText();
       expect(quoted.trim().length, 'the assistant’s corner rendered no text — nothing was scanned').toBeGreaterThan(120);
       scan('the assistant in the corner on /scene', quoted);
+
+      // 0245: the same corner with the website writing its answers with AI, which says so in its own words.
+      await setWriting(admin, true);
+      await page.goto('/scene');
+      await expect(page.getByTestId('ai-helper-root')).toHaveAttribute('data-mode', 'assistant');
+      await page.getByTestId('ai-helper-toggle').click();
+      await page.getByTestId('ai-helper-input').pressSequentially('How does scene analysis work?');
+      await page.getByTestId('ai-helper-input').press('Enter');
+      await expect(page.getByTestId('ai-helper').locator('[data-testid="assistant-reply"][data-written="ai"]')).toHaveCount(1);
+      const written = await page.getByTestId('ai-helper').innerText();
+      // The reply says it above its sources ("Written by AI from"); the corner's own line is hidden once a reply shows.
+      expect(written, 'the corner did not say its answer was written by AI').toMatch(/Written by AI from/);
+      scan('the assistant writing its answers with AI in the corner on /scene', written);
 
       await setSettings(admin, { onSite: false });
       await page.goto('/scene');

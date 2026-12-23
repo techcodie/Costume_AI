@@ -324,7 +324,15 @@ describe('the ways in are exactly these', () => {
     // 0233 · a director's link to one breakdown version: `<org id>.<secret>` is its credential, and all it can do is
     // record a decision on that one version, and the first time it was opened (breakdown-approvals.test.ts). It
     // creates no person or tenant.
-    expect(unauthenticated).toEqual(['/v1/assistant/chat', '/v1/auth/demo', '/v1/auth/forgot', '/v1/auth/login', '/v1/auth/refresh', '/v1/auth/reset', '/v1/auth/signup', '/v1/auth/verify', '/v1/billing/webhooks/razorpay', '/v1/breakdown-links/:token/decisions', '/v1/breakdown-links/:token/opened', '/v1/courier-updates/:connectionId', '/v1/marketing/unsubscribe/:token']);
+    // 0242 · a question to a website's own assistant: answered only for the website's origins, this app's embed
+    // window, or a server with its secret key; it stores nothing but the day's count (assistant-sites.test.ts).
+    // 0245 · a reply's answer as a PDF, for the same callers as a question: it prints only an answer this server sealed
+    // (an HMAC over the answer, keyed from the server's secret), writes nothing, and has its own rate limit
+    // (assistant-outputs.test.ts refuses a forged one).
+    // 0244 · a visitor's file for their own saved chat: each call establishes its owner (a verified session, or the
+    // visitor's own random id, kept only as its sha256) and reaches that owner's rows alone (assistant-chats.test.ts).
+    // A question that names a chat keeps it and its reply in that owner's chat; one that names none keeps nothing.
+    expect(unauthenticated).toEqual(['/v1/assistant/chat', '/v1/assistant/pdf', '/v1/auth/demo', '/v1/auth/forgot', '/v1/auth/login', '/v1/auth/refresh', '/v1/auth/reset', '/v1/auth/signup', '/v1/auth/verify', '/v1/billing/webhooks/razorpay', '/v1/breakdown-links/:token/decisions', '/v1/breakdown-links/:token/opened', '/v1/chats/:site/files', '/v1/chats/:site/files/:fileId/uploaded', '/v1/courier-updates/:connectionId', '/v1/marketing/unsubscribe/:token', '/v1/sites/:siteId/messages', '/v1/sites/:siteId/pdf']);
     // And the workshop's link, which is its own credential (Update 3, Prompt 4b), is the only other.
     expect(routes.some((r) => r.method === 'POST' && r.url === '/v1/tailor/enter')).toBe(true);
   });

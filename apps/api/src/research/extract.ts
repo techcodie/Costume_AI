@@ -165,7 +165,7 @@ function loadPdfjs(): { pdfjs: Pdfjs; fonts: string } {
  */
 export interface PdfPages { state: TextState; pages: { pageNo: number; text: string }[] }
 
-async function readPdf(bytes: Uint8Array, deadline: number): Promise<PdfPages> {
+async function readPdf(bytes: Uint8Array, deadline: number, onPage?: (done: number, total: number) => void): Promise<PdfPages> {
   const { pdfjs, fonts } = loadPdfjs();
   let doc: PdfDocument;
   // A copy: pdfjs detaches the buffer it is given.
@@ -186,6 +186,7 @@ async function readPdf(bytes: Uint8Array, deadline: number): Promise<PdfPages> {
       const text = content.items.map((it) => `${it.str ?? ''}${it.hasEOL === true ? '\n' : ''}`).join(' ');
       chars += text.length;
       pages.push({ pageNo: p, text });
+      onPage?.(p, n);
     }
   } catch (error) {
     if (error instanceof ExtractTimeout) throw error;
@@ -206,9 +207,12 @@ async function fromPdf(bytes: Uint8Array, deadline: number): Promise<Extracted> 
   return finish(passages, true);
 }
 
-/** A PDF's pages with their lines (PdfPages). Throws ExtractTimeout as extractText does; every other failure is a state. */
-export async function extractPdfPages(bytes: Uint8Array, timeMs: number = EXTRACT_TIME_MS): Promise<PdfPages> {
-  return readPdf(bytes, Date.now() + timeMs);
+/**
+ * A PDF's pages with their lines (PdfPages). Throws ExtractTimeout as extractText does; every other failure is a state.
+ * `onPage` hears each page as it is read (0244: a visitor's file shows "Reading page 340 of 1000").
+ */
+export async function extractPdfPages(bytes: Uint8Array, timeMs: number = EXTRACT_TIME_MS, onPage?: (done: number, total: number) => void): Promise<PdfPages> {
+  return readPdf(bytes, Date.now() + timeMs, onPage);
 }
 
 /* ── Word (.docx) ────────────────────────────────────────────────────── */
