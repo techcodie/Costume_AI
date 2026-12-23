@@ -49,6 +49,7 @@ import {
   type MerchProductType, type MerchView as GarmentView, type RegionColors, type GarmentRegionKey,
 } from '../lib/merch-garments';
 import { sha256 } from '../lib/api';
+import { designUrlArrived, type DesignUrlIntents } from '../lib/design-url-intents';
 import type {
   MerchandiseCollection, MerchandiseDesign, MerchandiseProduct, Moodboard, MerchView, MerchRegionPrintMap,
 } from '../lib/api';
@@ -810,8 +811,17 @@ export function MerchandiseCustomizer({
   const searchParams = useSearchParams();
   const urlDesignId = useMemo(() => searchParams.get('design'), [searchParams]);
   const lastSyncedDesignIdRef = useRef<string | null>(null);
+  /** Every `?design=` change this page has asked the router for, oldest
+   * first, until the URL shows it. Two can be in flight at once ("New
+   * design" and then a save straight after), and the older one can land
+   * last. Without this list the effect below read that late arrival as
+   * somebody else's change and reset the page to blank, so the design was
+   * saved but the screen showed an empty, unsaved form
+   * (lib/design-url-intents.ts). */
+  const pendingDesignUrlsRef = useRef<DesignUrlIntents>([]);
   const syncDesignUrl = useCallback((id: string | null) => {
     lastSyncedDesignIdRef.current = id;
+    pendingDesignUrlsRef.current = [...pendingDesignUrlsRef.current, id];
     const params = new URLSearchParams(searchParams.toString());
     if (id === null) params.delete('design'); else params.set('design', id);
     const qs = params.toString();
@@ -1399,6 +1409,11 @@ export function MerchandiseCustomizer({
    * array says.
    */
   useEffect(() => {
+    // The URL catching up with a change this page asked for, even a
+    // superseded one, is never a reason to load or reset anything.
+    const arrival = designUrlArrived(pendingDesignUrlsRef.current, urlDesignId);
+    pendingDesignUrlsRef.current = arrival.pending;
+    if (arrival.kind === 'ours') return;
     if (urlDesignId === lastSyncedDesignIdRef.current) return;
     lastSyncedDesignIdRef.current = urlDesignId;
     if (urlDesignId === null) {
