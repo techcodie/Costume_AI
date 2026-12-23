@@ -19,12 +19,16 @@
 import { useEffect, useState } from 'react';
 
 import { chooseLine, helpLine, noPlaceLine, type Place, type VoiceCommand } from './assistant-commands';
-import type { AssistantHumanSettings } from './assistant-contract';
+import type { AssistantHumanSettings, AssistantHumanVoice } from './assistant-contract';
 import type { VoiceStyle } from './speaker';
 import { studioSearchable } from './studio';
 
-/** Her settings (0243): the assistant contract's, the one shape this app's corner and a website's frame both read. */
-export type HumanSettings = AssistantHumanSettings;
+/**
+ * Her settings (0243): the assistant contract's, the one shape this app's corner and a website's frame both read.
+ * 0246 adds which voice she speaks with on this website: the browser's own, or the natural voice (a speech service, a
+ * little per answer). Absent until her settings are read, which leaves her as she was.
+ */
+export type HumanSettings = AssistantHumanSettings & Partial<AssistantHumanVoice>;
 
 /** His tab 08 as it ships (0243's defaults): what she is until her settings are read, or when they cannot be. */
 export const HUMAN_DEFAULTS: HumanSettings = {
@@ -160,6 +164,8 @@ export const HER = {
   thanks: 'You are most welcome. Take your time. I am here if you need anything else.',
   confused: 'That is all right. Let us go step by step. Tell me what you are working on, or I can connect you with our team.',
   didNotHear: 'I did not hear anything. Take your time, and say it when you are ready.',
+  /** 0246 · said after her greeting where the browser cannot listen and nobody is signed in to send a recording. */
+  typeInstead: 'This browser cannot listen, so please type what you would like to say. I will answer aloud.',
 } as const;
 
 export const hello = (name: string): string => `Hello. I am ${name}. What would you like to know?`;

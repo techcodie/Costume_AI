@@ -34,7 +34,7 @@ import {
 import { CLIP_NOTE, clipEarAvailable } from '../../lib/clip-ear';
 import { recognitionCtor, TALK_LISTENS_NOTE, TALK_NOTE } from '../../lib/speech';
 import type { AskOptions, ChatEntry } from '../../lib/useAssistant';
-import { useTalk, type CommandTurn, type Talk } from '../../lib/useTalk';
+import { talkTypeOnly, useTalk, type CommandTurn, type Talk } from '../../lib/useTalk';
 import { ownFileLine, voiceByLine } from '../../lib/voice';
 import { StudioIcon } from './StudioIcon';
 
@@ -42,6 +42,8 @@ import { StudioIcon } from './StudioIcon';
 export const HUMAN_CHIPS = ['Say that again', 'Slower', 'Put it in a PDF', 'Read the summary', 'What did I ask?', 'Talk to the team'] as const;
 
 export const WAITING = 'Waiting for you';
+/** 0246 · her status while she waits for a typed line, where the browser cannot listen. */
+export const TYPE_STATUS = 'Waiting for what you type';
 export const CHOOSE_QUESTION = 'Do you want answers in voice or text?';
 export const CHOOSE_NOTE = 'Your choice applies to the whole chat. You can switch at any time.';
 
@@ -165,12 +167,14 @@ export function useHuman(i: HumanInputs): Human {
   }, []);
 
   const talk = useTalk(i.ask, {
-    serverVoice: i.serverVoice,
+    // 0246: the natural voice only where this website's settings choose it (this app's own does; absent until read).
+    serverVoice: i.serverVoice && settings.voiceSource !== 'browser',
     pieceChars: i.pieceChars,
     style: () => styleOf(now.current.settings, speed.current),
     command,
     listenLang: listenHindi ? 'hi-IN' : settings.lang,
     ear: i.signedIn,
+    typeIfDeaf: true,
   });
   const talkRef = useRef<Talk | null>(talk);
   talkRef.current = talk;
@@ -198,8 +202,10 @@ export function useHuman(i: HumanInputs): Human {
 
   const openPanel = useCallback((quietly = false): void => {
     const { settings: s } = now.current;
-    const greeting = fillName(s.greeting, s.name);
-    // Where the browser can neither listen nor record, the corner says so and stays as it is (lib/useTalk.ts).
+    // 0246: where the browser can neither listen nor record, she still opens, greets, says plainly to type instead,
+    // and answers aloud what is typed (lib/useTalk.ts, typeIfDeaf).
+    const typing = talkTypeOnly(now.current.i.signedIn);
+    const greeting = typing ? `${fillName(s.greeting, s.name)} ${HER.typeInstead}` : fillName(s.greeting, s.name);
     if (talkRef.current?.start(quietly ? undefined : greeting) !== true) return;
     setOpen(true);
     setChoice('voice');
@@ -314,8 +320,10 @@ export function HumanButton({ human }: { human: Human }): React.ReactElement {
  * Where what is said goes, and whose voice answers: the browser's own services (TALK_NOTE), the server's natural voice
  * (whose it is, as its maker asks), and, where the browser cannot listen, the clip sent to the app's speech service.
  */
-export function privacyLine(byClip: boolean, serverVoice: boolean, service: string): string {
+export function privacyLine(byClip: boolean, serverVoice: boolean, service: string, typeOnly = false): string {
   const voice = serverVoice ? `${voiceByLine(service)} ${ownFileLine(service)}` : 'Answers are read in your browser’s own voice.';
+  // 0246: where nothing is listened to, nothing is said about listening.
+  if (typeOnly) return voice;
   if (byClip) return `${CLIP_NOTE} ${voice}`;
   return serverVoice ? `${TALK_LISTENS_NOTE} ${voice}` : TALK_NOTE;
 }
@@ -326,7 +334,7 @@ export function HumanPanel({ human, serverService }: { human: Human; serverServi
   const s = talk.state;
   const [typed, setTyped] = useState('');
   const why = talk.on ? null : talk.unsupported;
-  const status = talk.on ? talkLine(s) : WAITING;
+  const status = !talk.on ? WAITING : talk.typeOnly && s.mode === 'listening' ? TYPE_STATUS : talkLine(s);
   const listening = s.mode === 'listening';
   const send = (): void => { human.tell(typed); setTyped(''); };
   return (
@@ -347,16 +355,17 @@ export function HumanPanel({ human, serverService }: { human: Human; serverServi
             {talk.hearing !== null || human.heard === null ? null : (
               <p className="sv-ha-heard" data-testid="assistant-human-heard">{`You said: “${human.heard}”`}</p>
             )}
+            {talk.typeOnly ? <p className="sv-ha-heard" role="status" data-testid="assistant-human-type-only">{HER.typeInstead}</p> : null}
             <form className="sv-ha-talk" onSubmit={(e) => { e.preventDefault(); send(); }}>
-              {talk.recording ? (
+              {talk.typeOnly ? null : talk.recording ? (
                 <button type="button" className="sv-ha-speak" onClick={talk.doneSpeaking} data-testid="assistant-human-done">Done speaking</button>
               ) : (
                 <button type="button" className="sv-ha-speak" aria-pressed={listening} onClick={human.speakButton} data-testid="assistant-human-speak">
                   {listening ? 'Listening…' : 'Speak'}
                 </button>
               )}
-              <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Or type what you would say" aria-label="Or type what you would say"
-                data-testid="assistant-human-input" />
+              <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={talk.typeOnly ? 'Type what you would say' : 'Or type what you would say'}
+                aria-label={talk.typeOnly ? 'Type what you would say' : 'Or type what you would say'} data-testid="assistant-human-input" />
               <button type="submit" className="sv-ha-send" data-testid="assistant-human-send">Send</button>
             </form>
             {s.mode === 'speaking' || s.mode === 'asking' ? (
@@ -367,12 +376,14 @@ export function HumanPanel({ human, serverService }: { human: Human; serverServi
               {HUMAN_CHIPS.map((c) => <button key={c} type="button" onClick={() => human.tell(c)} data-testid="assistant-human-chip">{c}</button>)}
             </div>
             <div className="sv-ha-foot">
-              <button type="button" className="sv-ha-lang" aria-pressed={human.listenHindi} onClick={() => human.setListenHindi(!human.listenHindi)}
-                data-testid="assistant-human-hindi">{human.listenHindi ? 'Listening in Hindi' : 'Listen in Hindi'}</button>
+              {talk.typeOnly ? null : (
+                <button type="button" className="sv-ha-lang" aria-pressed={human.listenHindi} onClick={() => human.setListenHindi(!human.listenHindi)}
+                  data-testid="assistant-human-hindi">{human.listenHindi ? 'Listening in Hindi' : 'Listen in Hindi'}</button>
+              )}
               <button type="button" className="sv-ha-back" onClick={human.closePanel} data-testid="assistant-talk-end">Back to chat</button>
             </div>
             <small className="sv-talk-privacy" data-testid="assistant-talk-privacy" data-voice={talk.serverVoice ? serverService.toLowerCase() : 'browser'}>
-              {privacyLine(human.byClip, talk.serverVoice, serverService)}
+              {privacyLine(human.byClip, talk.serverVoice, serverService, talk.typeOnly)}
             </small>
             {/* Why the voice paused, for the ear: the status line says it to the eye. */}
             <span className="visually-hidden" role="status" data-testid="assistant-talk-paused">{s.mode === 'paused' ? talkLine(s) : null}</span>
