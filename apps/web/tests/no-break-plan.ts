@@ -76,6 +76,8 @@ const PUBLIC: ReadonlySet<string> = new Set([
   '/breakdown/approvals/link/[token]',
   // A website's chat corner (0242), shown in a frame on that website by public/embed.js.
   '/embed/[siteId]',
+  // 0248 · the demo page "Book a demo" opens: Costume AI's own, and a website's under its embed address.
+  '/demo', '/embed/[siteId]/demo',
 ]);
 
 /** Which role's walk a pattern belongs to. `/tailor/open` is a member's page (the desk a tailor's account keeps). */
@@ -144,7 +146,7 @@ export const PLACEHOLDER_TOKEN = 'no-break-sweep-placeholder-token';
 const TOKEN_ROUTES: ReadonlySet<string> = new Set([
   '/reset/[token]', '/invite/[token]', '/students/join/[token]', '/breakdown/approvals/link/[token]',
   // Not mailed, but opened the same way: an id nobody issued shows the page's "no such website" line.
-  '/embed/[siteId]',
+  '/embed/[siteId]', '/embed/[siteId]/demo',
 ]);
 
 /** The legal pages (app/legal/[doc]/page.tsx `DOCS`, which is not exported; the unit test holds the two equal). */
