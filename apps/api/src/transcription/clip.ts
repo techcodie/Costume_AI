@@ -6,12 +6,18 @@
  * asked once, with the clip as the browser recorded it: no ffmpeg, no chunks, no segments. Whisper reads WebM, Ogg,
  * MP4, MPEG and WAV, which is what browsers record.
  *
- * THE FAKE (TRANSCRIBE_PROVIDER=fake, refused under production) hears what a test tells it to: a clip whose bytes
- * begin with `FAKE-SPEECH:` is heard as the text after it; any other clip is heard as nothing. No network.
+ * THE FAKE (TRANSCRIBE_PROVIDER=fake, refused under production) hears what a test tells it to: a clip whose first
+ * bytes hold `FAKE-SPEECH:` is heard as the text after it, up to a NUL byte; any other clip is heard as nothing. The
+ * mark may come after a header, so a real WAV file (a voice note, 0246) can carry it in a chunk of its own, which a
+ * player skips. Its length is the WAV header's, when there is one. No network.
+ *
+ * 0246: a chat's voice note is heard here too (assistant/chat-reader.ts), a whole recording in one request, up to the
+ * service's 25 MB; `seconds` is how long the service says it was.
  *
  * Nothing is kept: not the sound, not the words. The service's own words in a failure are the platform's, logged and
  * never shown to the person.
  */
+import { wavSeconds } from '../assistant/voice-notes.js';
 import type { TranscribeConfig } from './config.js';
 import { transcriptionCostUsd } from './price.js';
 
@@ -26,7 +32,7 @@ export const FAKE_SPEECH_MARK = 'FAKE-SPEECH:';
 const TIMEOUT_MS = 30_000;
 
 export type ClipHeard =
-  | { kind: 'heard'; text: string; costUsd: number | null }
+  | { kind: 'heard'; text: string; costUsd: number | null; seconds: number | null }
   | { kind: 'failed'; status: number | null; reason: string };
 
 function keyOf(config: TranscribeConfig): string {
@@ -44,8 +50,10 @@ function costOf(config: TranscribeConfig, seconds: number | null): number | null
 /** One clip, heard. `lang` tells the service the language when the person chose one; null lets it tell. */
 export async function transcribeClip(config: TranscribeConfig, bytes: Uint8Array, type: string, lang: 'en' | 'hi' | null): Promise<ClipHeard> {
   if (config.provider === 'fake') {
-    const head = new TextDecoder().decode(bytes.subarray(0, 400));
-    return { kind: 'heard', text: head.startsWith(FAKE_SPEECH_MARK) ? head.slice(FAKE_SPEECH_MARK.length).trim() : '', costUsd: 0 };
+    const head = new TextDecoder().decode(bytes.subarray(0, 2000));
+    const at = head.indexOf(FAKE_SPEECH_MARK);
+    const said = at < 0 ? '' : (head.slice(at + FAKE_SPEECH_MARK.length).split('\u0000')[0] ?? '').trim();
+    return { kind: 'heard', text: said, costUsd: 0, seconds: wavSeconds(bytes) };
   }
   const secret = keyOf(config);
   const form = new FormData();
@@ -74,5 +82,5 @@ export async function transcribeClip(config: TranscribeConfig, bytes: Uint8Array
   }
   const text = typeof body.text === 'string' ? body.text.replace(/\s+/g, ' ').trim() : '';
   const seconds = typeof body.duration === 'number' ? body.duration : null;
-  return { kind: 'heard', text, costUsd: costOf(config, seconds) };
+  return { kind: 'heard', text, costUsd: costOf(config, seconds), seconds };
 }

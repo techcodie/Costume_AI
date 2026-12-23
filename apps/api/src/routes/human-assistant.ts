@@ -19,12 +19,13 @@ import type { FastifyInstance } from 'fastify';
 import type postgres from 'postgres';
 
 import type { OrgRouteWrapper } from '../app.js';
-import type { AssistantHumanSettings } from '../assistant/contract.js';
+import type { AssistantHumanSettings, AssistantHumanVoice } from '../assistant/contract.js';
 import { NO_WEBSITE, websiteOf } from './assistant.js';
 import { cms, isReply } from './cms.js';
 
-/** Her settings, as the corner reads them: the contract's, so this app's corner and a website's read one shape. */
-export type HumanAssistant = AssistantHumanSettings;
+/** Her settings, as the corner reads them: the contract's, so this app's corner and a website's read one shape. 0246
+ *  adds which voice she speaks in on this website (`voiceSource`), which a save may leave out. */
+export type HumanAssistant = AssistantHumanSettings & AssistantHumanVoice;
 
 /** numeric(3,2) comes back from jsonb as a number already; read as one whatever the driver does with it. */
 function shaped(v: Record<string, unknown>): Record<string, unknown> {

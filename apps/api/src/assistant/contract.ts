@@ -477,3 +477,13 @@ export interface AssistantSiteAsk {
 }
 /** The in-app chat's reply, with the website's version and, when one was sent, the caller's session. */
 export type AssistantSiteReply = AssistantReply & AssistantReplyMedia & { version: number; session?: string };
+
+/* ══ build V · voice (0246): which voice she speaks in, per website ══════════════════════════════════════════════════ */
+
+/** 'browser': the visitor's browser voice, which is free; 'natural': the speech service's voice, a little per answer. */
+export type AssistantVoiceSource = 'browser' | 'natural';
+/**
+ * 0246 · her settings carry this beside 0243's fields (GET /v1/human-assistant, the website's settings `human`, and
+ * her tab). A save may leave it out, which keeps it as it is.
+ */
+export interface AssistantHumanVoice { voiceSource: AssistantVoiceSource }

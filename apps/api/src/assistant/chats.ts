@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import type { AssistantReply, AssistantWritten } from './contract.js';
 import type { AssistantChatPrefs, AssistantShown } from './chats-contract.js';
 import { pathOf, split, toks, uniq, type EngineItem } from './engine.js';
+import { voiceTitle, voiceTypeOf } from './voice-notes.js';
 
 /** The visible text of a page read for one question: 20,000 characters at most, as embed.js caps it. */
 export const PAGE_TEXT_MAX = 20_000;
@@ -101,21 +102,26 @@ export function fileQuery(question: string): string {
   return uniq(toks(question)).slice(0, QUERY_WORDS).map((w) => `${w}:*`).join(' | ');
 }
 
-export interface FileHit { fileId: string; name: string; page: number; position: number; text: string }
+/** 0246: `kind` and `seconds`, so a voice note is cited as one; absent from a hit read before 0246. */
+export interface FileHit { fileId: string; name: string; page: number; position: number; text: string; kind?: string; seconds?: number | null }
 
 /**
  * The hits of a file search as things to quote: one per file, its passages in the order found (best first) with
  * their pages, titled by its name (the chat adds "your file"). Hits from one file stay one item, so one file is one source per page.
  */
 export function fileItems(hits: readonly FileHit[]): EngineItem[] {
-  const byFile = new Map<string, { name: string; passages: string[]; pages: number[] }>();
+  const byFile = new Map<string, { name: string; passages: string[]; pages: number[]; voice: boolean; seconds: number | null }>();
   for (const h of hits) {
-    const f = byFile.get(h.fileId) ?? { name: h.name, passages: [], pages: [] };
+    const f = byFile.get(h.fileId) ?? { name: h.name, passages: [], pages: [], voice: h.kind === 'voice', seconds: h.seconds ?? null };
     f.passages.push(h.text);
     f.pages.push(h.page);
     byFile.set(h.fileId, f);
   }
-  return [...byFile.values()].map((f) => ({ id: null, projectId: null, title: f.name, places: ['all'], passages: f.passages, pages: f.pages }));
+  // A voice note has no pages: it is cited by its length and name ("Voice note, 0:42 · notes.m4a"), never "p. 1".
+  return [...byFile.values()].map((f) => ({
+    id: null, projectId: null, title: f.voice ? voiceTitle(f.name, f.seconds) : f.name, places: ['all'], passages: f.passages,
+    pages: f.voice ? null : f.pages,
+  }));
 }
 
 /**
@@ -140,10 +146,14 @@ export function replyText(reply: AssistantReply): string {
   return (reply.kind === 'answer' ? reply.passages.map((p) => p.text).join(' ') : reply.text).slice(0, 50_000);
 }
 
-/** A file a visitor may add: PDF, Word (.docx) or text. A photo or a scan is not one: nothing here can read it yet. */
-export function chatFileKind(name: string): 'pdf' | 'word' | 'txt' | null {
+/**
+ * A file a visitor may add: PDF, Word (.docx) or text, or (0246) a voice note — mp3, wav, m4a, ogg or webm — whose words
+ * the transcription service reads. A photo or a scan is not one: nothing here can read it yet.
+ */
+export function chatFileKind(name: string): 'pdf' | 'word' | 'txt' | 'voice' | null {
   const m = /\.([A-Za-z0-9]+)$/.exec(name.trim());
   const ext = (m?.[1] ?? '').toLowerCase();
+  if (voiceTypeOf(name) !== null) return 'voice';
   return ext === 'pdf' ? 'pdf' : ext === 'docx' ? 'word' : ext === 'txt' ? 'txt' : null;
 }
 

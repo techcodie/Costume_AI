@@ -63,7 +63,8 @@ export interface AssistantChatFile {
   /** The page it was added on. */
   pageKey: string;
   name: string;
-  kind: 'pdf' | 'word' | 'txt';
+  /** 0246: 'voice', a voice note turned into words. */
+  kind: 'pdf' | 'word' | 'txt' | 'voice';
   bytes: number;
   status: AssistantChatFileStatus;
   /** Why it failed, in the visitor's words; null unless failed. */
@@ -72,6 +73,8 @@ export interface AssistantChatFile {
   pagesTotal: number | null;
   passages: number;
   createdAt: string;
+  /** 0246: a voice note's length in seconds, once known; null for every other file, and absent before 0246. */
+  seconds?: number | null;
 }
 
 /** A reply as it was shown: the reply without its pictures and spoken words. */
@@ -106,7 +109,11 @@ export interface AssistantChatsState {
   current: AssistantChat | null;
 }
 
-export interface AssistantChatFileStart { chatId: string | null; path: string; name: string; type: string; size: number }
+export interface AssistantChatFileStart {
+  chatId: string | null; path: string; name: string; type: string; size: number;
+  /** 0246: a voice note's length as the browser read it, in seconds, checked against the website's longest. */
+  seconds?: number;
+}
 export interface AssistantChatFileStarted { chat: AssistantChatSummary; file: AssistantChatFile; upload: { url: string } }
 
 export interface AssistantChatAsk {
@@ -116,3 +123,15 @@ export interface AssistantChatAsk {
   /** The visible text of the page the question was asked on, 20,000 characters at most; read for this question only. */
   page?: { text: string; title?: string };
 }
+
+/* ══ build V · voice notes (0246) ═══════════════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * A website's voice-note settings (sir's tab 10): the largest note (MB, 1–25), the longest (minutes, 1–60), and who
+ * may send one. GET and PUT /v1/admin/cms/assistant/voice-notes?website=<id>; his defaults are 5 MB and 10 minutes,
+ * visitors off (each note costs money), members on.
+ */
+export interface AssistantVoicePrefs { maxMB: number; maxMinutes: number; forVisitors: boolean; forMembers: boolean }
+/** What GET /v1/chats/:site adds for its owner (`voiceNotes`): whether they may send voice notes here, and the limits. */
+export interface AssistantVoiceNotesFor { on: boolean; maxMB: number; maxMinutes: number }
+export interface AssistantChatsVoiceState { voiceNotes: AssistantVoiceNotesFor }
