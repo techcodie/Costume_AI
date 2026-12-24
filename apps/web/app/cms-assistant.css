@@ -50,7 +50,7 @@
 .cms-as-all{background:#fff0d1;border-radius:8px;padding:6px 10px;margin-bottom:6px}
 .cms-as-lib td{white-space:normal;vertical-align:top}
 .cms-as-add{display:grid;grid-template-columns:2fr 2fr 1.4fr auto;gap:8px;margin-top:10px;align-items:center}
-.cms-as-text{white-space:pre-wrap;background:#faf8f3;border-radius:10px;padding:12px;max-height:50vh;overflow:auto;font:500 12.5px/1.6 var(--cms-fb)}
+.cms-as-text{white-space:pre-wrap;background:#faf8f3;border-radius:10px;padding:12px;max-height:50vh;overflow:auto;font:500 12.5px/1.6 var(--cms-fb);overflow-wrap:anywhere}
 /* Lanes, and the bot messages. */
 .cms-as-pg{background:#fff;border-radius:10px;padding:10px 12px;margin-top:10px;box-shadow:inset 0 0 0 1px var(--cms-ln)}
 .cms-as-ck{display:flex;gap:7px;align-items:center;font:500 12.5px var(--cms-fb);padding:2px 0;cursor:pointer}
