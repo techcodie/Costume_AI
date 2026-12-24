@@ -835,6 +835,11 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       /* 0242: a website's chat corner, which public/embed.js shows in a frame on that website's pages. Public, and it
          never offers the sign-in form. assistant-websites.spec.ts opens it from another origin, and an unknown one. */
       '/embed/[siteId]',
+      /* 0248: a website's demo page, which "Book a demo" opens: public, a short request form and the website's video
+         tutorials, never the sign-in form. assistant-share.spec.ts opens /demo with no session on a phone, and a
+         website's /embed/<id>/demo from its chat. */
+      '/demo',
+      '/embed/[siteId]/demo',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...SIGNED_OUT_DESK_GATE, ...SIGNED_OUT_DESK_PRINT, ...EXCEPTIONS,
