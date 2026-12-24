@@ -2,8 +2,9 @@
 
 /**
  * THE VOICE IN USE, BESIDE ITS SWITCH (/admin ▸ Settings ▸ Feature flags; the client's point of 22 December: a human
- * voice by default, and never a silent failure). Which voice members hear now — OpenAI's natural voice, or the
- * browser's own — and why, in plain words: a missing key, no credit left on the OpenAI account, its rate limit. "Test voice" asks the server's voice to read one line and plays it here, or says why it
+ * voice by default, and never a silent failure). Which voice members hear now — the natural voice (OpenAI's, or
+ * ElevenLabs' under SPEECH_PROVIDER=elevenlabs), or the browser's own — and why, in plain words: a missing key, no
+ * credit left on the account, its rate limit, a voice the account cannot use. "Test voice" asks the server's voice to read one line and plays it here, or says why it
  * could not. Read from GET /api/admin/cms/voice; the test is POST /api/admin/cms/voice/test.
  *
  * Read again when the switch moves (`version`), and after every test.

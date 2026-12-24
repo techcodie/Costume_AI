@@ -284,7 +284,8 @@ export function sentenceChunks(text: string, max = 180): string[] {
 
 /**
  * Said wherever the server's voice is switched on, before anything is heard: whose voice it is, that it is not a
- * person (OpenAI's usage policies ask for exactly that), and where the words go.
+ * person (OpenAI's usage policies ask for exactly that, and it is as true of ElevenLabs' voices), and where the words
+ * go.
  */
 export const VOICE_BY_OPENAI = 'Voice by OpenAI: an AI-generated voice, not a person. Answers read aloud are sent to OpenAI to be spoken.';
 
@@ -292,8 +293,14 @@ export const VOICE_BY_OPENAI = 'Voice by OpenAI: an AI-generated voice, not a pe
 export const OWN_FILE_NOT_SENT = 'An answer that quotes your own file is never sent to OpenAI.';
 
 /**
- * The same, for whichever voice the server names (GET /api/speech/voice: OpenAI, or the fake in tests). OpenAI's
- * words are the ones above, letter for letter.
+ * Whose voice it is before the server has said (lib/useServerVoice.ts): the server may use OpenAI's or ElevenLabs',
+ * so neither is named until it answers.
+ */
+export const UNREAD_VOICE_SERVICE = 'the server’s speech service';
+
+/**
+ * The same, for whichever voice the server names (GET /api/speech/voice: OpenAI, ElevenLabs, or the fake in tests).
+ * OpenAI's words are the ones above, letter for letter.
  */
 export function voiceByLine(service: string): string {
   return service === 'OpenAI' ? VOICE_BY_OPENAI
