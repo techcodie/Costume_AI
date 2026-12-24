@@ -51,7 +51,7 @@ interface Plan {
   key: string; name: string; agreed: boolean; storageGb: number | null; generations: number | null; credits: number | null;
   seats: number | null; scripts: number | null; productions: number | null; priceInr: number | null; people: number;
 }
-interface Presence { email: boolean; payments: boolean; anthropic: boolean; openai: boolean; compat: boolean; aiText: boolean; aiImages: boolean; transcription: boolean; stockPictures: boolean; redis: boolean }
+interface Presence { email: boolean; payments: boolean; anthropic: boolean; openai: boolean; compat: boolean; elevenlabs: boolean; aiText: boolean; aiImages: boolean; transcription: boolean; stockPictures: boolean; redis: boolean }
 interface HealthCheck { check: string; state: string; checkedAt: string }
 interface SettingsData {
   switches: { key: string; name: string; on: boolean; waitsFor?: string | null }[]; plans: Plan[]; presence: Presence; health: { latest: HealthCheck[] } | null;
@@ -122,6 +122,8 @@ const INTEGRATIONS: { name: string; kind: string; on: (p: Presence) => boolean |
   { name: 'OpenAI-compatible AI API', kind: 'AI', on: (p) => p.compat, check: 'llm_compat' },
   { name: 'AI pictures', kind: 'AI', on: (p) => p.aiImages },
   { name: 'Transcription', kind: 'AI', on: (p) => p.transcription },
+  // The natural voice under SPEECH_PROVIDER=elevenlabs, and listening under TRANSCRIBE_PROVIDER=elevenlabs: set up when its key is.
+  { name: 'ElevenLabs voice and listening', kind: 'AI', on: (p) => p.elevenlabs },
   { name: 'Stock pictures', kind: 'Pictures', on: (p) => p.stockPictures },
   { name: 'Cloud image storage', kind: 'Storage', on: () => true, check: 'storage' },
   { name: 'Background jobs', kind: 'System', on: (p) => p.redis, check: 'redis' },
