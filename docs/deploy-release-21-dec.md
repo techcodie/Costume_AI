@@ -224,7 +224,7 @@ Every name the code reads from the environment was compared between live, #99 an
 
 - **New, read by the API, and not needed on live.** Block 1 checks them by name:
   - `SPEECH_API_KEY`: the natural voice's key. When it is not set, the voice uses `OPENAI_API_KEY`, which live has. Set it only if the voice should bill a separate key.
-  - `SPEECH_PROVIDER`: **never set it on live.** Empty means OpenAI. Under `NODE_ENV=production`, `fake` is **ignored** and the real OpenAI voice is used, so it does not make the voice free. Any value other than `openai` or `fake` makes every voice request fail with "The natural voice is not set up on this server yet."
+  - `SPEECH_PROVIDER`: **never set it on live** for this release. Empty means OpenAI. Under `NODE_ENV=production`, `fake` is **ignored** and the real OpenAI voice is used, so it does not make the voice free. Any value other than `openai` or `fake` makes every voice request fail with "The natural voice is not set up on this server yet." (A later build adds `elevenlabs` as a valid value, with its own variables: `docs/elevenlabs.md`. It is not in this release.)
   - `SPEECH_API_BASE`: **never set it on live.** It is a test's stand-in for OpenAI's address, and is ignored under `NODE_ENV=production`.
 - **New with #99, read by the server, and never to be set on live:** `IMAGE_API_BASE`. It is a test's stand-in for OpenAI's address, and is ignored under `NODE_ENV=production`.
 - **Already read, and leaned on by this release:**

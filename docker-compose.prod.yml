@@ -162,6 +162,12 @@ services:
       TRANSCRIBE_MODEL: ${TRANSCRIBE_MODEL:-}
       TRANSCRIBE_API_KEY: ${TRANSCRIBE_API_KEY:-}
       TRANSCRIBE_PRICE_PER_MINUTE_USD: ${TRANSCRIBE_PRICE_PER_MINUTE_USD:-}
+      # ElevenLabs for the natural voice and/or listening (docs/elevenlabs.md). Empty changes nothing: OpenAI, as before.
+      SPEECH_PROVIDER: ${SPEECH_PROVIDER:-}
+      TRANSCRIBE_PROVIDER: ${TRANSCRIBE_PROVIDER:-}
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+      ELEVENLABS_VOICE_ID: ${ELEVENLABS_VOICE_ID:-}
+      ELEVENLABS_MODEL: ${ELEVENLABS_MODEL:-}
       PEXELS_API_KEY: ${PEXELS_API_KEY:-}
       FREEPIK_API_KEY: ${FREEPIK_API_KEY:-}
       # Pinterest connect (optional): all four, or the feature stays off.

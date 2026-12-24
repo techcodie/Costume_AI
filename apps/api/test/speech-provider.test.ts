@@ -177,7 +177,8 @@ describe('the settings', () => {
   });
 
   it('a provider this app does not know is refused by name', () => {
-    expect(() => speechProviderNameFrom({ NODE_ENV: 'test', SPEECH_PROVIDER: 'elevenlabs' })).toThrow(/SPEECH_PROVIDER is set to a provider this app does not know/);
+    // ElevenLabs became a provider on 24 December (test/elevenlabs-provider.test.ts); an invented name stands in.
+    expect(() => speechProviderNameFrom({ NODE_ENV: 'test', SPEECH_PROVIDER: 'acme-voice' })).toThrow(/SPEECH_PROVIDER is set to a provider this app does not know/);
   });
 });
 

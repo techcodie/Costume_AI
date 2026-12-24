@@ -14,7 +14,11 @@
  * LLM_API_KEY all are. The development `fake` provider is a test bench, not a
  * service, so it is never "set up". AI images are Cloudflare's when
  * IMAGE_PROVIDER=cloudflare (its account and token), otherwise OpenAI's; and
- * transcription is set up when its configuration can run (transcription/config.ts).
+ * transcription is set up when its configuration can run (transcription/config.ts),
+ * ElevenLabs' Scribe among them under TRANSCRIBE_PROVIDER=elevenlabs. ElevenLabs
+ * (the natural voice under SPEECH_PROVIDER=elevenlabs, and listening) is set up
+ * when ELEVENLABS_API_KEY is; which voice reads, and why when it cannot, is the
+ * Feature flags tab's (speech/status.ts).
  */
 import { readTranscribeConfig } from '../transcription/config.js';
 import type { FeatureKey } from './features.js';
@@ -28,6 +32,8 @@ export interface Presence {
   openai: boolean;
   /** LLM_BASE_URL, LLM_MODEL and LLM_API_KEY all set: the OpenAI-compatible text service can be asked. */
   compat: boolean;
+  /** ELEVENLABS_API_KEY set: ElevenLabs can be asked, for the natural voice or for listening. */
+  elevenlabs: boolean;
   /** The text service LLM_PROVIDER chooses is set up: compat under LLM_PROVIDER=compat, Anthropic otherwise. */
   aiText: boolean;
   aiImages: boolean;
@@ -43,14 +49,17 @@ export function presenceFrom(env: Record<string, string | undefined>, configured
   const compat = set(env, 'LLM_BASE_URL') && set(env, 'LLM_MODEL') && set(env, 'LLM_API_KEY');
   const llm = (env['LLM_PROVIDER'] ?? '').trim().toLowerCase();
   const images = (env['IMAGE_PROVIDER'] ?? '').trim().toLowerCase();
-  // The fake transcriber is a test bench: what the REAL configuration would do is the question here.
-  const speech = readTranscribeConfig({ ...env, TRANSCRIBE_PROVIDER: '' });
+  // The fake transcriber is a test bench: what the REAL configuration would do is the question here. A real choice
+  // (elevenlabs) is kept.
+  const chosen = (env['TRANSCRIBE_PROVIDER'] ?? '').trim().toLowerCase();
+  const speech = readTranscribeConfig({ ...env, TRANSCRIBE_PROVIDER: chosen === 'elevenlabs' ? 'elevenlabs' : '' });
   return {
     email: configured.mail,
     payments: configured.razorpay,
     anthropic,
     openai: set(env, 'OPENAI_API_KEY'),
     compat,
+    elevenlabs: set(env, 'ELEVENLABS_API_KEY'),
     aiText: llm === 'compat' ? compat : anthropic,
     aiImages: images === 'cloudflare'
       ? set(env, 'CLOUDFLARE_ACCOUNT_ID') && set(env, 'CLOUDFLARE_AI_TOKEN')

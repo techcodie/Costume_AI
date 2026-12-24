@@ -14,11 +14,16 @@
  * 0246: a chat's voice note is heard here too (assistant/chat-reader.ts), a whole recording in one request, up to the
  * service's 25 MB; `seconds` is how long the service says it was.
  *
+ * ELEVENLABS (TRANSCRIBE_PROVIDER=elevenlabs) is sent its own documented form (transcription/elevenlabs.ts), with
+ * ELEVENLABS_API_KEY; its `audio_duration_secs` is the length, and its dated per-second price the cost.
+ *
  * Nothing is kept: not the sound, not the words. The service's own words in a failure are the platform's, logged and
  * never shown to the person.
  */
 import { wavSeconds } from '../assistant/voice-notes.js';
+import { elevenLabsKey } from '../speech/elevenlabs.js';
 import type { TranscribeConfig } from './config.js';
+import { parseScribe, scribeCostUsd, scribeForm, scribeUrl } from './elevenlabs.js';
 import { transcriptionCostUsd } from './price.js';
 
 /** About thirty seconds of what a browser records (Opus at 32–64 kbit/s); a spoken command is a few seconds. */
@@ -36,6 +41,7 @@ export type ClipHeard =
   | { kind: 'failed'; status: number | null; reason: string };
 
 function keyOf(config: TranscribeConfig): string {
+  if (config.provider === 'elevenlabs') return elevenLabsKey(process.env);
   if (config.provider === 'compat') return (process.env['TRANSCRIBE_API_KEY'] ?? '').trim();
   return (process.env['TRANSCRIBE_API_KEY'] ?? '').trim() || (process.env['OPENAI_API_KEY'] ?? '').trim();
 }
@@ -43,6 +49,7 @@ function keyOf(config: TranscribeConfig): string {
 /** What the clip cost: OpenAI's from price.ts, another service's as declared, else UNKNOWN. Seconds unknown: UNKNOWN. */
 function costOf(config: TranscribeConfig, seconds: number | null): number | null {
   if (seconds === null || !Number.isFinite(seconds) || seconds < 0) return null;
+  if (config.provider === 'elevenlabs') return scribeCostUsd(config.model, seconds);
   if (config.provider === 'compat') return config.pricePerMinuteUsd === null ? null : (seconds / 60) * config.pricePerMinuteUsd;
   return transcriptionCostUsd(config.model, seconds);
 }
@@ -56,15 +63,22 @@ export async function transcribeClip(config: TranscribeConfig, bytes: Uint8Array
     return { kind: 'heard', text: said, costUsd: 0, seconds: wavSeconds(bytes) };
   }
   const secret = keyOf(config);
-  const form = new FormData();
-  form.append('file', new Blob([bytes], { type }), `clip.${EXTENSION[type] ?? 'webm'}`);
-  form.append('model', config.model);
-  form.append('response_format', 'verbose_json');
-  if (lang !== null) form.append('language', lang);
+  const eleven = config.provider === 'elevenlabs';
+  const filename = `clip.${EXTENSION[type] ?? 'webm'}`;
+  let form: FormData;
+  if (eleven) {
+    form = scribeForm({ bytes, type, filename, model: config.model, lang, wordTimes: false });
+  } else {
+    form = new FormData();
+    form.append('file', new Blob([bytes], { type }), filename);
+    form.append('model', config.model);
+    form.append('response_format', 'verbose_json');
+    if (lang !== null) form.append('language', lang);
+  }
   let response: Response;
   try {
-    response = await fetch(`${config.baseUrl}/audio/transcriptions`, {
-      method: 'POST', headers: { authorization: `Bearer ${secret}` }, body: form, signal: AbortSignal.timeout(TIMEOUT_MS),
+    response = await fetch(eleven ? scribeUrl(config.baseUrl) : `${config.baseUrl}/audio/transcriptions`, {
+      method: 'POST', headers: eleven ? { 'xi-api-key': secret } : { authorization: `Bearer ${secret}` }, body: form, signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (error) {
     return { kind: 'failed', status: null, reason: `the speech service could not be reached: ${error instanceof Error ? error.name : 'error'}` };
@@ -73,6 +87,11 @@ export async function transcribeClip(config: TranscribeConfig, bytes: Uint8Array
   if (!response.ok) {
     const said = secret === '' ? raw : raw.split(secret).join('[redacted]');
     return { kind: 'failed', status: response.status, reason: `the speech service answered ${response.status}: ${said.slice(0, 200)}` };
+  }
+  if (eleven) {
+    const answer = parseScribe(raw);
+    if (answer === null) return { kind: 'failed', status: response.status, reason: 'the speech service answered with something that is not JSON' };
+    return { kind: 'heard', text: answer.text, costUsd: costOf(config, answer.seconds), seconds: answer.seconds };
   }
   let body: { text?: unknown; duration?: unknown };
   try {

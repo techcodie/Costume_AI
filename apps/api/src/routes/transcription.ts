@@ -16,6 +16,13 @@
  * only to fail. The job starts after this request COMMITS (`onResponse`), so
  * the runner always finds the row. Progress is real: chunks done of chunks
  * total, published as live events and readable here.
+ *
+ * NOT YET THROUGH ELEVENLABS. A job row records its provider, and
+ * `transcription_jobs_provider_valid` (0194) takes 'openai', 'compat' and
+ * 'fake' only. With TRANSCRIBE_PROVIDER=elevenlabs (voice notes and the chat
+ * corner's listening use it) a video is refused here in plain words rather
+ * than queued into a row the database would refuse; a migration adding
+ * 'elevenlabs' to that CHECK is what turns it on.
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
@@ -37,11 +44,15 @@ interface JobRow {
   segments_skipped: number | null; stale: boolean;
 }
 
+/** Why a video is not transcribed through ElevenLabs yet: the admin's detail, beside the studio's sentence. */
+export const ELEVENLABS_VIDEO_NOT_YET = 'Video transcription through ElevenLabs is not available yet: it needs a database update that has not been made. Voice notes and listening in the chat use ElevenLabs already. To transcribe videos now, leave TRANSCRIBE_PROVIDER empty to use OpenAI (or an OpenAI-compatible service through TRANSCRIBE_BASE_URL).';
+
 /** "Transcribed by OpenAI whisper-1 on 22 Nov 2026" — what the sheet's footer says. */
 export function transcribedLabel(provider: string, model: string, finishedAt: Date): string {
   const on = finishedAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   const by = provider === 'fake' ? 'the FAKE transcriber (no speech service ran)'
     : provider === 'openai' ? `OpenAI ${model}`
+      : provider === 'elevenlabs' ? `ElevenLabs ${model}`
       // The model's own id, and which kind of service ran it: the base URL is not kept with the job.
       : provider === 'compat' ? `${model} (an OpenAI-compatible speech service)`
         : `${provider} ${model}`;
@@ -90,6 +101,9 @@ export function registerTranscription(app: FastifyInstance, orgRoute: OrgRouteWr
 
     if (config.unavailable !== null) {
       return reply.code(503).send({ error: 'transcription_unavailable', message: 'Automatic transcription is not switched on for this studio yet.', detail: config.unavailable });
+    }
+    if (config.provider === 'elevenlabs') {
+      return reply.code(503).send({ error: 'transcription_unavailable', message: 'Automatic transcription is not switched on for this studio yet.', detail: ELEVENLABS_VIDEO_NOT_YET });
     }
     if (!(await ffmpegAvailable(config.ffmpegPath))) {
       return reply.code(503).send({ error: 'transcription_unavailable', message: 'Automatic transcription is not switched on for this studio yet.', detail: FFMPEG_MISSING });

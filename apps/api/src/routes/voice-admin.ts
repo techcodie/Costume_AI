@@ -2,8 +2,8 @@
  * THE VOICE, AS THE ADMIN SEES IT — /admin ▸ Settings ▸ Feature flags, beside the natural-voice switch (the client's
  * point of 22 December: a human voice "by default, without fail", and never a silent failure).
  *
- *   GET  /v1/admin/cms/voice       → VoiceStatus (speech/status.ts): the voice members hear now — OpenAI's or the
- *                                    browser's — and why, in plain words, with what the last request came to
+ *   GET  /v1/admin/cms/voice       → VoiceStatus (speech/status.ts): the voice members hear now — OpenAI's,
+ *                                    ElevenLabs' or the browser's — and why, in plain words, with what the last request came to
  *   POST /v1/admin/cms/voice/test  {text?} → { ok: true, audio (base64), contentType, label, ms }
  *                                         | { ok: false, message }
  *        One sentence read by the voice the server is set up with, so the admin hears it before turning the switch
@@ -59,7 +59,7 @@ export function registerVoiceAdmin(app: FastifyInstance, orgRoute: OrgRouteWrapp
     noteSpeech(provider.service, outcome);
     if (outcome.kind !== 'spoken') return { ok: false, message: plainProblem(provider.service, outcome).message };
     const { spoken } = outcome;
-    await recordUsage({ kind: 'speech', inputTokens: spoken.usage.inputTokens, outputTokens: spoken.usage.outputTokens, costUsd: spoken.costUsd });
+    await recordUsage({ kind: 'speech', inputTokens: spoken.usage?.inputTokens ?? null, outputTokens: spoken.usage?.outputTokens ?? null, costUsd: spoken.costUsd });
     return {
       ok: true,
       audio: Buffer.from(spoken.audio).toString('base64'),

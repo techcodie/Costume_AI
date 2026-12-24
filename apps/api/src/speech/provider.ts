@@ -49,6 +49,18 @@
  * account (HTTP 429 with a quota, credit or billing code — `insufficient_quota`, or `credit_balance_exhausted` as this
  * machine's key answered on 22 December), the rate limit (any other 429), or a refused key (401).
  *
+ * ── OR ELEVENLABS, A SPEECH ENGINE (24 December) ──
+ *
+ * SPEECH_PROVIDER=elevenlabs: the client named ElevenLabs as the trusted reference for a human voice. Its text to
+ * speech is an engine, not a model that speaks: text in, audio out, read as written, with no transcript to give back.
+ * So the word-by-word check above does not apply and is not run (`Spoken.readsAsWritten`): there is no account of
+ * what was said to compare, and nothing that could have answered the text instead of reading it. Its key, voice and
+ * model are its own variables (ELEVENLABS_API_KEY, ELEVENLABS_VOICE_ID — required, no voice is chosen by default —
+ * and ELEVENLABS_MODEL, default eleven_multilingual_v2); a cost is its characters at the dated list price, or NULL.
+ * The pages read, with their dates, and what could not be verified, are in speech/elevenlabs.ts. No credit left is
+ * HTTP 402 or a quota code (credit), 429 its limit, 401 the key, an unknown voice the voice: each told to the admin
+ * in plain words, as OpenAI's are.
+ *
  * ── THE FAKE ──
  *
  * SPEECH_PROVIDER=fake, never under production: a short clip of real MP3 silence, a transcript that is the text, and
@@ -57,6 +69,10 @@
 import process from 'node:process';
 
 import { providerWords } from '../images/provider.js';
+import {
+  characterCount, ELEVENLABS_DEFAULT_MODEL, ELEVENLABS_SERVICE, elevenLabsBase, elevenLabsKey, elevenLabsSpeechUsd, isElevenLabsCredit,
+  isElevenLabsId, isVoiceRefusal, readRefusal, speechRequest, voiceShown,
+} from './elevenlabs.js';
 
 /** The model that speaks, the voice it speaks in, and the format it answers in. */
 export const SPEECH_MODEL = 'gpt-audio-1.5';
@@ -97,13 +113,13 @@ export interface SpeechUsage {
 }
 
 /**
- * One call's cost in US dollars, or NULL when the model has no price on file. Without the service's split, every
- * input token is priced as text (nothing but text is sent) and every output token as audio, the dearer kind: an
- * over-count, visible and safe.
+ * One call's cost in US dollars, or NULL when the model has no price on file (or no tokens were reported). Without
+ * the service's split, every input token is priced as text (nothing but text is sent) and every output token as
+ * audio, the dearer kind: an over-count, visible and safe.
  */
-export function speechPriceUsd(model: string, u: SpeechUsage): number | null {
+export function speechPriceUsd(model: string, u: SpeechUsage | null): number | null {
   const p = SPEECH_PRICES[model];
-  if (p === undefined) return null;
+  if (p === undefined || u === null) return null;
   const inAudio = u.inputAudioTokens ?? 0;
   const inText = Math.max(0, u.inputTokens - inAudio);
   const outAudio = u.outputAudioTokens ?? (u.outputTextTokens === null ? u.outputTokens : Math.max(0, u.outputTokens - u.outputTextTokens));
@@ -211,12 +227,20 @@ export interface Spoken {
   /** MP3 bytes. */
   audio: Uint8Array;
   contentType: 'audio/mpeg';
-  /** What the service says the audio says. */
+  /** What the service says the audio says; '' from a speech engine (`readsAsWritten`), which gives no account. */
   transcript: string;
   model: string;
-  usage: SpeechUsage;
+  /** The tokens the answer reports; null from a service billed by characters, not tokens (ElevenLabs). */
+  usage: SpeechUsage | null;
+  /** The characters billed, from a service billed by them (ElevenLabs); null from one billed by tokens. */
+  characters: number | null;
   /** NULL is UNKNOWN: a model with no price on file. */
   costUsd: number | null;
+  /**
+   * True from a speech engine (ElevenLabs), which turns the text into sound as written: nothing to check. False from
+   * a model that speaks (gpt-audio-1.5), whose transcript is checked against the text (`faithful`) before it plays.
+   */
+  readsAsWritten: boolean;
 }
 
 /**
@@ -230,20 +254,24 @@ export type SpeechProblem = 'credit' | 'limit' | 'other';
 /**
  *   spoken       the audio, with its transcript, tokens and cost
  *   failed       anything else the service answered, with its own words, masked and cut
- *   unavailable  the key was refused (HTTP 401): a setting, not this text
+ *   unavailable  a setting, not this text: the key was refused (HTTP 401), or the voice is not one the account can
+ *                use (ElevenLabs). `setting` names the variable to check
  * Every reason is the PLATFORM's (it names the platform's variables and quotes the service about the platform's
  * account): the route logs it and tells a studio a fixed sentence.
  */
 export type SpeakOutcome =
   | { kind: 'spoken'; spoken: Spoken }
   | { kind: 'failed'; reason: string; status: number | null; problem: SpeechProblem; code: string | null; retryAfterSeconds: number | null }
-  | { kind: 'unavailable'; reason: string };
+  | { kind: 'unavailable'; reason: string; refused: 'key' | 'voice'; setting: string; status: number };
+
+export type SpeechProviderName = 'openai' | 'elevenlabs' | 'fake';
 
 export interface SpeechProvider {
-  readonly name: 'openai' | 'fake';
-  /** Who speaks, for the admin and for the line every page that reads aloud shows: OpenAI, or the fake in tests. */
+  readonly name: SpeechProviderName;
+  /** Who speaks, for the admin and for the line every page that reads aloud shows: OpenAI, ElevenLabs, or the fake. */
   readonly service: string;
   readonly model: string;
+  /** The voice, as the admin reads it: OpenAI's by name, an ElevenLabs voice by its id's last four characters. */
   readonly voice: string;
   speak(text: string): Promise<SpeakOutcome>;
 }
@@ -256,11 +284,29 @@ export class SpeechUnavailable extends Error {
   }
 }
 
-export function speechProviderNameFrom(env: NodeJS.ProcessEnv): 'openai' | 'fake' {
+export function speechProviderNameFrom(env: NodeJS.ProcessEnv): SpeechProviderName {
   const raw = (env['SPEECH_PROVIDER'] ?? '').trim().toLowerCase();
   if (raw === 'fake' && env['NODE_ENV'] !== 'production') return 'fake';
+  if (raw === 'elevenlabs') return 'elevenlabs';
   if (raw === '' || raw === 'openai' || raw === 'fake') return 'openai';
-  throw new SpeechUnavailable('SPEECH_PROVIDER is set to a provider this app does not know. Use openai (or fake, for tests).');
+  throw new SpeechUnavailable('SPEECH_PROVIDER is set to a provider this app does not know. Use openai or elevenlabs (or fake, for tests).');
+}
+
+/** ElevenLabs' settings, read by name: what is missing or malformed says so in `unavailable`, never a value. */
+export function elevenLabsSettings(env: NodeJS.ProcessEnv): { key: string; voiceId: string; model: string; unavailable: string | null } {
+  const key = elevenLabsKey(env);
+  const voiceId = (env['ELEVENLABS_VOICE_ID'] ?? '').trim();
+  const model = (env['ELEVENLABS_MODEL'] ?? '').trim() || ELEVENLABS_DEFAULT_MODEL;
+  const missing = [key === '' ? 'ELEVENLABS_API_KEY' : null, voiceId === '' ? 'ELEVENLABS_VOICE_ID' : null].filter((v): v is string => v !== null);
+  let unavailable: string | null = null;
+  if (missing.length > 0) {
+    unavailable = `SPEECH_PROVIDER is elevenlabs, so ${missing.join(' and ')} must be set${voiceId === '' ? ' (ELEVENLABS_VOICE_ID is the id of the ElevenLabs voice that reads answers aloud; none is chosen by default)' : ''}.`;
+  } else if (!isElevenLabsId(voiceId)) {
+    unavailable = 'ELEVENLABS_VOICE_ID may use letters, digits, underscores and hyphens only, at most 100 of them.';
+  } else if (!isElevenLabsId(model)) {
+    unavailable = 'ELEVENLABS_MODEL may use letters, digits, underscores and hyphens only, such as eleven_multilingual_v2.';
+  }
+  return { key, voiceId, model, unavailable };
 }
 
 /** Where OpenAI is: always OpenAI itself under production; a test's stand-in otherwise, when one is named. */
@@ -337,7 +383,10 @@ function openAiProvider(env: NodeJS.ProcessEnv): SpeechProvider {
       try { body = JSON.parse(raw) as ChatAudioBody; } catch { body = {}; }
       const said = typeof body.error?.message === 'string' ? body.error.message : raw;
       if (response.status === 401) {
-        return { kind: 'unavailable', reason: `The speech service refused the key (HTTP 401): check SPEECH_API_KEY, or OPENAI_API_KEY when SPEECH_API_KEY is not set. It said: ${providerWords(said, key)}` };
+        return {
+          kind: 'unavailable', refused: 'key', setting: 'SPEECH_API_KEY', status: 401,
+          reason: `The speech service refused the key (HTTP 401): check SPEECH_API_KEY, or OPENAI_API_KEY when SPEECH_API_KEY is not set. It said: ${providerWords(said, key)}`,
+        };
       }
       if (!response.ok) {
         return failedAnswer(response, said, typeof body.error?.code === 'string' ? body.error.code : null, key);
@@ -361,11 +410,79 @@ function openAiProvider(env: NodeJS.ProcessEnv): SpeechProvider {
         kind: 'spoken',
         spoken: {
           audio: bytes, contentType: 'audio/mpeg', transcript: typeof audio.transcript === 'string' ? audio.transcript : '',
-          model: SPEECH_MODEL, usage, costUsd: speechPriceUsd(SPEECH_MODEL, usage),
+          model: SPEECH_MODEL, usage, characters: null, costUsd: speechPriceUsd(SPEECH_MODEL, usage), readsAsWritten: false,
         },
       };
     },
   };
+}
+
+/**
+ * ElevenLabs' text to speech (speech/elevenlabs.ts): the documented request, the audio bytes back. A speech engine,
+ * so what it returns is marked `readsAsWritten` and the route plays it without a transcript check.
+ */
+function elevenLabsProvider(env: NodeJS.ProcessEnv): SpeechProvider {
+  const settings = elevenLabsSettings(env);
+  if (settings.unavailable !== null) throw new SpeechUnavailable(settings.unavailable);
+  const { key, voiceId, model } = settings;
+  const base = elevenLabsBase(env);
+  return {
+    name: 'elevenlabs',
+    service: ELEVENLABS_SERVICE,
+    model,
+    voice: voiceShown(voiceId),
+    async speak(text: string): Promise<SpeakOutcome> {
+      if (text.trim() === '') throw new Error('an empty text is a caller mistake, not a silence to pay for');
+      const { url, init } = speechRequest(base, key, voiceId, model, text);
+      let response: Response;
+      try {
+        response = await fetch(url, { ...init, signal: AbortSignal.timeout(SPEECH_TIMEOUT_MS) });
+      } catch (error) {
+        const why = error instanceof Error && error.name === 'TimeoutError'
+          ? `no answer within ${SPEECH_TIMEOUT_MS / 1000} seconds`
+          : providerWords(error instanceof Error ? error.message : String(error), key);
+        return { kind: 'failed', status: null, reason: `The speech service could not be reached: ${why}.`, problem: 'other', code: null, retryAfterSeconds: null };
+      }
+      if (!response.ok) return elevenLabsRefused(response, await response.text().catch(() => ''), key);
+      let bytes: Uint8Array;
+      try {
+        bytes = new Uint8Array(await response.arrayBuffer());
+      } catch {
+        return { kind: 'failed', status: response.status, reason: 'The speech service stopped before the audio was complete.', problem: 'other', code: null, retryAfterSeconds: null };
+      }
+      if (!isMp3(bytes)) {
+        return { kind: 'failed', status: response.status, reason: 'The speech service answered with something that is not MP3.', problem: 'other', code: null, retryAfterSeconds: null };
+      }
+      const characters = characterCount(text);
+      return {
+        kind: 'spoken',
+        spoken: {
+          audio: bytes, contentType: 'audio/mpeg', transcript: '', model, usage: null, characters,
+          costUsd: elevenLabsSpeechUsd(model, characters), readsAsWritten: true,
+        },
+      };
+    },
+  };
+}
+
+/** A sentence that ends in a full stop, whatever the service's words ended with. */
+const stopped = (s: string): string => (/[.!?…]$/.test(s) ? s : `${s}.`);
+
+/** An ElevenLabs refusal, named: no credit, the key, the voice, its limit, or anything else, its words masked and cut. */
+export function elevenLabsRefused(response: Pick<Response, 'status' | 'headers'>, raw: string, key: string): Exclude<SpeakOutcome, { kind: 'spoken' }> {
+  const { code, said } = readRefusal(raw);
+  const words = providerWords(said, key) || 'with no reason given';
+  const status = response.status;
+  const reason = `The speech service answered HTTP ${status}${code === null ? '' : ` (${code})`}: ${words}`;
+  const failed = (problem: SpeechProblem): Exclude<SpeakOutcome, { kind: 'spoken' }> => ({
+    kind: 'failed', status, problem, code, retryAfterSeconds: retryAfter(response), reason,
+  });
+  // A quota or credit code first: the older help pages list quota_exceeded among the 401s.
+  if (isElevenLabsCredit(status, code)) return failed('credit');
+  if (status === 401) return { kind: 'unavailable', refused: 'key', setting: 'ELEVENLABS_API_KEY', status, reason: `${stopped(reason)} Check ELEVENLABS_API_KEY.` };
+  if (isVoiceRefusal(status, code)) return { kind: 'unavailable', refused: 'voice', setting: 'ELEVENLABS_VOICE_ID', status, reason: `${stopped(reason)} Check ELEVENLABS_VOICE_ID.` };
+  if (status === 429) return failed('limit');
+  return failed('other');
 }
 
 /**
@@ -394,9 +511,9 @@ function fakeProvider(): SpeechProvider {
       return {
         kind: 'spoken',
         spoken: {
-          audio: silentMp3(frames), contentType: 'audio/mpeg', transcript: text, model: FAKE_SPEECH_MODEL, usage,
+          audio: silentMp3(frames), contentType: 'audio/mpeg', transcript: text, model: FAKE_SPEECH_MODEL, usage, characters: null,
           // The real model's price, through the same table, so pricing is driven too.
-          costUsd: speechPriceUsd(SPEECH_MODEL, usage),
+          costUsd: speechPriceUsd(SPEECH_MODEL, usage), readsAsWritten: false,
         },
       };
     },
@@ -406,7 +523,7 @@ function fakeProvider(): SpeechProvider {
 /* ── what the service said, when it said no ─────────────────────────────── */
 
 /** Seconds from a Retry-After header, when it gives a number of them. */
-function retryAfter(response: Response): number | null {
+function retryAfter(response: Pick<Response, 'headers'>): number | null {
   const raw = (response.headers.get('retry-after') ?? '').trim();
   const n = Number(raw);
   return raw !== '' && Number.isFinite(n) && n >= 0 ? Math.ceil(n) : null;
@@ -431,7 +548,7 @@ function failedAnswer(response: Response, said: string, code: string | null, key
 /* ── the settings, for the admin ────────────────────────────────────────── */
 
 export interface SpeechConfig {
-  provider: 'openai' | 'fake';
+  provider: SpeechProviderName;
   /** Who speaks, by name. */
   service: string;
   model: string;
@@ -450,18 +567,29 @@ export function readSpeechConfig(env: NodeJS.ProcessEnv = process.env): SpeechCo
   const openai = (unavailable: string | null): SpeechConfig => ({
     provider: 'openai', service: 'OpenAI', model: SPEECH_MODEL, voice: SPEECH_VOICE, maxInputChars: SPEECH_MAX_CHARS, unavailable,
   });
-  let name: 'openai' | 'fake';
+  let name: SpeechProviderName;
   try {
     name = speechProviderNameFrom(env);
   } catch (error) {
     return openai(error instanceof Error ? error.message : String(error));
   }
   if (name === 'fake') return { ...openai(null), provider: 'fake', service: 'the fake voice', model: FAKE_SPEECH_MODEL, voice: 'none' };
+  if (name === 'elevenlabs') {
+    const e = elevenLabsSettings(env);
+    return {
+      provider: 'elevenlabs', service: ELEVENLABS_SERVICE, model: e.model, voice: e.voiceId === '' ? 'not set' : voiceShown(e.voiceId),
+      maxInputChars: SPEECH_MAX_CHARS, unavailable: e.unavailable,
+    };
+  }
   const key = (env['SPEECH_API_KEY'] ?? '').trim() || (env['OPENAI_API_KEY'] ?? '').trim();
   return openai(key === '' ? new SpeechUnavailable().message : null);
 }
 
 /** The provider SPEECH_PROVIDER names, ready to speak. Throws SpeechUnavailable naming what is missing; nothing is sent. */
 export function speechProviderFor(env: NodeJS.ProcessEnv = process.env): SpeechProvider {
-  return speechProviderNameFrom(env) === 'fake' ? fakeProvider() : openAiProvider(env);
+  switch (speechProviderNameFrom(env)) {
+    case 'fake': return fakeProvider();
+    case 'elevenlabs': return elevenLabsProvider(env);
+    case 'openai': return openAiProvider(env);
+  }
 }
