@@ -3,8 +3,12 @@
  * environment once, when the server is built.
  *
  *   TRANSCRIBE_PROVIDER   `fake` for tests (REFUSED under NODE_ENV=production,
- *                         like IMAGE_PROVIDER=fake); anything else is a real
- *                         speech service
+ *                         like IMAGE_PROVIDER=fake); `elevenlabs` for
+ *                         ElevenLabs' Scribe (transcription/elevenlabs.ts: its
+ *                         key is ELEVENLABS_API_KEY, its model TRANSCRIBE_MODEL,
+ *                         default scribe_v3; TRANSCRIBE_BASE_URL and
+ *                         TRANSCRIBE_API_KEY are not read). Anything else is
+ *                         OpenAI's service or an OpenAI-compatible one
  *   TRANSCRIBE_BASE_URL   default OpenAI's (`https://api.openai.com/v1`). Any
  *                         other base is an OpenAI-compatible speech service
  *                         (Groq: `https://api.groq.com/openai/v1`) and runs as
@@ -27,13 +31,15 @@
  *   TRANSCRIBE_CHUNK_SECONDS  tests only: shorter chunks, so a short clip has
  *                         several. Ignored under production.
  */
+import { elevenLabsBase, elevenLabsKey } from '../speech/elevenlabs.js';
+import { isRealtimeScribe, SCRIBE_DEFAULT_MODEL } from './elevenlabs.js';
 import { SEGMENT_MODELS, type SegmentModel } from './price.js';
 
 export interface TranscribeConfig {
-  provider: 'openai' | 'compat' | 'fake';
-  /** `whisper-1` on OpenAI; the service's own id on another; `fake-transcriber` for the fake. */
+  provider: 'openai' | 'compat' | 'elevenlabs' | 'fake';
+  /** `whisper-1` on OpenAI; the service's own id on another; a Scribe model on ElevenLabs; `fake-transcriber` for the fake. */
   model: string;
-  /** Where `/audio/transcriptions` is, without a trailing slash. */
+  /** Where `/audio/transcriptions` is, without a trailing slash; on ElevenLabs, its API's root (`/v1/speech-to-text` is under it). */
   baseUrl: string;
   /** `compat` only: the declared price a minute, or null (UNKNOWN). OpenAI's comes from price.ts. */
   pricePerMinuteUsd: number | null;
@@ -61,6 +67,7 @@ export function readTranscribeConfig(env: Record<string, string | undefined>): T
   if (!production && (env['TRANSCRIBE_PROVIDER'] ?? '').trim().toLowerCase() === 'fake') {
     return { provider: 'fake', model: 'fake-transcriber', baseUrl: '', pricePerMinuteUsd: 0, unavailable: null, ffmpegPath, chunkSeconds };
   }
+  if ((env['TRANSCRIBE_PROVIDER'] ?? '').trim().toLowerCase() === 'elevenlabs') return elevenLabsConfig(env, ffmpegPath, chunkSeconds);
 
   const baseUrl = ((env['TRANSCRIBE_BASE_URL'] ?? '').trim() || OPENAI_TRANSCRIBE_BASE).replace(/\/+$/, '');
   let host: string;
@@ -116,4 +123,21 @@ export function readTranscribeConfig(env: Record<string, string | undefined>): T
     return compat('TRANSCRIBE_PRICE_PER_MINUTE_USD is not a number of US dollars a minute (0 or more).');
   }
   return compat(null, price);
+}
+
+/**
+ * ELEVENLABS' SCRIBE. Its price comes from transcription/elevenlabs.ts's dated table, so `pricePerMinuteUsd` stays
+ * null here (it is the declared price of an OpenAI-compatible service only).
+ */
+function elevenLabsConfig(env: Record<string, string | undefined>, ffmpegPath: string, chunkSeconds: number): TranscribeConfig {
+  const model = (env['TRANSCRIBE_MODEL'] ?? '').trim() || SCRIBE_DEFAULT_MODEL;
+  const config = (unavailable: string | null): TranscribeConfig => ({
+    provider: 'elevenlabs', model, baseUrl: elevenLabsBase(env), pricePerMinuteUsd: null, ffmpegPath, chunkSeconds, unavailable,
+  });
+  if (elevenLabsKey(env) === '') return config('TRANSCRIBE_PROVIDER is elevenlabs, so ELEVENLABS_API_KEY must be set.');
+  if (!MODEL_ID.test(model)) return config('TRANSCRIBE_MODEL may use letters, digits, dots, underscores and hyphens only, at most 100 of them.');
+  if (isRealtimeScribe(model)) {
+    return config(`TRANSCRIBE_MODEL is ${model}, an ElevenLabs model for live connections, which a recording cannot be sent to. Use ${SCRIBE_DEFAULT_MODEL}.`);
+  }
+  return config(null);
 }

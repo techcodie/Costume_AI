@@ -17,6 +17,10 @@
  * fields. Its key is TRANSCRIBE_API_KEY alone, and its price the declared
  * TRANSCRIBE_PRICE_PER_MINUTE_USD or UNKNOWN.
  *
+ * ELEVENLABS (`TRANSCRIBE_PROVIDER=elevenlabs`) is sent its own documented
+ * form (transcription/elevenlabs.ts) with ELEVENLABS_API_KEY, and its timed
+ * words are joined into lines there. Its price is that file's dated table.
+ *
  * AN ANSWER WITH WORDS AND NO SEGMENTS FAILS THE JOB. A transcript's lines are
  * timed; untimed text written as lines would put every word at the chunk's
  * start, a confident falsehood about when it was said.
@@ -26,7 +30,9 @@
  */
 import { readFile } from 'node:fs/promises';
 
+import { elevenLabsKey } from '../speech/elevenlabs.js';
 import type { TranscribeConfig } from './config.js';
+import { parseScribe, scribeCostUsd, scribeForm, scribeSegments, scribeUrl } from './elevenlabs.js';
 import { transcriptionCostUsd } from './price.js';
 
 export interface Segment { start: number; end: number; text: string }
@@ -36,14 +42,17 @@ const RETRY_MS = [1_000, 4_000, 12_000];
 const FAKE_LINE_SECONDS = 20;
 
 function key(config: TranscribeConfig): string {
+  // ElevenLabs has its own key, shared with its voice.
+  if (config.provider === 'elevenlabs') return elevenLabsKey(process.env);
   // Another service never gets the OpenAI key (config.ts refuses to run without its own).
   if (config.provider === 'compat') return (process.env['TRANSCRIBE_API_KEY'] ?? '').trim();
   // A blank TRANSCRIBE_API_KEY is unset (the production compose passes the name through empty), so it falls back.
   return (process.env['TRANSCRIBE_API_KEY'] ?? '').trim() || (process.env['OPENAI_API_KEY'] ?? '').trim();
 }
 
-/** What a chunk cost: OpenAI's from price.ts, another service's as declared, else UNKNOWN. */
+/** What a chunk cost: OpenAI's from price.ts, ElevenLabs' from its table, another service's as declared, else UNKNOWN. */
 function costOf(config: TranscribeConfig, seconds: number): number | null {
+  if (config.provider === 'elevenlabs') return scribeCostUsd(config.model, seconds);
   if (config.provider === 'compat') {
     return config.pricePerMinuteUsd === null || !Number.isFinite(seconds) || seconds < 0 ? null : (seconds / 60) * config.pricePerMinuteUsd;
   }
@@ -60,15 +69,22 @@ export async function transcribeChunk(config: TranscribeConfig, chunk: { path: s
     return { segments, seconds: chunk.seconds, costUsd: 0 };
   }
   const secret = key(config);
-  const endpoint = `${config.baseUrl}/audio/transcriptions`;
+  const eleven = config.provider === 'elevenlabs';
+  const endpoint = eleven ? scribeUrl(config.baseUrl) : `${config.baseUrl}/audio/transcriptions`;
   const bytes = await readFile(chunk.path);
   for (let attempt = 0; ; attempt += 1) {
-    const form = new FormData();
-    form.append('file', new Blob([bytes], { type: 'audio/mpeg' }), `part-${index + 1}.mp3`);
-    form.append('model', config.model);
-    form.append('response_format', 'verbose_json');
-    form.append('timestamp_granularities[]', 'segment');
-    const response = await fetch(endpoint, { method: 'POST', headers: { authorization: `Bearer ${secret}` }, body: form });
+    let form: FormData;
+    if (eleven) {
+      form = scribeForm({ bytes, type: 'audio/mpeg', filename: `part-${index + 1}.mp3`, model: config.model, lang: null, wordTimes: true });
+    } else {
+      form = new FormData();
+      form.append('file', new Blob([bytes], { type: 'audio/mpeg' }), `part-${index + 1}.mp3`);
+      form.append('model', config.model);
+      form.append('response_format', 'verbose_json');
+      form.append('timestamp_granularities[]', 'segment');
+    }
+    const headers: Record<string, string> = eleven ? { 'xi-api-key': secret } : { authorization: `Bearer ${secret}` };
+    const response = await fetch(endpoint, { method: 'POST', headers, body: form });
     if ((response.status === 429 || response.status >= 500) && attempt < RETRY_MS.length) {
       await new Promise((r) => setTimeout(r, RETRY_MS[attempt] ?? 12_000));
       continue;
@@ -77,6 +93,16 @@ export async function transcribeChunk(config: TranscribeConfig, chunk: { path: s
     if (!response.ok) {
       const said = secret === '' ? text : text.split(secret).join('[redacted]');
       throw new Error(`the speech service answered ${response.status}: ${said.slice(0, 200)}`);
+    }
+    if (eleven) {
+      const answer = parseScribe(text);
+      if (answer === null) throw new Error('the speech service answered with something that is not JSON');
+      const segments = scribeSegments(answer.words);
+      if (segments.length === 0 && answer.text !== '') {
+        throw new Error(`the speech service returned words without timestamps, so its lines cannot be timed (TRANSCRIBE_MODEL is ${config.model}).`);
+      }
+      const seconds = answer.seconds ?? chunk.seconds;
+      return { segments, seconds, costUsd: costOf(config, seconds) };
     }
     let body: { segments?: { start?: number; end?: number; text?: string }[]; duration?: number; usage?: { seconds?: number }; text?: string };
     try {
