@@ -19,8 +19,8 @@
  *   `eleven_multilingual_v2`: 29 languages, Hindi among them, 10,000 characters a request, "previous generation".
  *   `eleven_flash_v2_5`: 32 languages, Hindi among them, 40,000 characters, about 100 ms. `eleven_v3`: 70+ languages,
  *   5,000 characters. `eleven_v4`: 90+ languages, 100,000 characters. `eleven_v4_turbo`: 90+ languages, about 100 ms.
- *   `eleven_turbo_v2_5` is deprecated in favour of `eleven_flash_v2_5`. Every one of them takes far more than the
- *   1,000 characters this app sends at a time (SPEECH_MAX_CHARS).
+ *   `eleven_turbo_v2_5` is deprecated in favour of `eleven_flash_v2_5`. Every limit the page states is far above the
+ *   1,000 characters this app sends at a time (SPEECH_MAX_CHARS); it states none for `eleven_v4_turbo`.
  * https://elevenlabs.io/docs/eleven-api/resources/errors
  *   A refusal is `{ detail: { type, code, message, status, request_id, param } }`; `status` is legacy and `code` is the
  *   one to read. 401 `authentication_error` (`invalid_api_key`, `missing_api_key`, …); 402 `payment_required`
