@@ -289,8 +289,15 @@ describe('the natural voice through ElevenLabs', () => {
 
 describe('a voice note heard by ElevenLabs', () => {
   it('lands in the chat as its words, timed by what Scribe heard, and an answer cites it as a voice note', async () => {
-    // As the voice-note suite does: the admin's assistant page read once, then the month's cap set above nothing.
-    expect((await call('boss', 'GET', BASE)).statusCode).toBe(200);
+    // As the voice-note suite does: the admin's assistant page read once, one library note (the corner answers only
+    // while its library has something in it), then the month's cap set above nothing.
+    const state = await call('boss', 'GET', BASE);
+    expect(state.statusCode).toBe(200);
+    const projects = (state.json() as { projects: { id: string }[] }).projects;
+    expect(projects, 'a fresh assistant has exactly one library project').toHaveLength(1);
+    const library = projects.find(() => true)?.id ?? '';
+    const note = await call('boss', 'POST', `${BASE}/items`, { projectId: library, title: 'Workroom hours', text: 'The plimbet workroom opens at ten.', places: ['all'] });
+    expect(note.statusCode, note.body).toBe(201);
     const outputs = await call('boss', 'PUT', `${BASE}/outputs`, {
       aiAnswers: false, longAs: 'ask', longPages: 20, capUsd: 10,
       letterhead: { company: '', tagline: '', address: '', web: '', accent: '', paper: 'A4', pageNumbers: true, sourcesTable: true, footer: '', signOff: '', confidential: '' },
