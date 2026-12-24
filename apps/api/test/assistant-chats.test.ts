@@ -144,6 +144,9 @@ describe('the rules', () => {
     // His stop words out, his suffixes cut, each a prefix; nothing a visitor types reaches the syntax.
     expect(fileQuery('What is the refund policy for shipped parcels?')).toBe('refund:* | policy:* | shipp:* | parcel:*');
     expect(fileQuery('!!! & | :* ()')).toBe('');
+    // "ing" is three letters and all ending: cut to nothing, it is left out rather than sent as an empty prefix.
+    expect(fileQuery('ing')).toBe('');
+    expect(fileQuery('ing fabric')).toBe('fabric:*');
     expect(pieces('word '.repeat(1000)).every((p) => p.length <= 2000)).toBe(true);
   });
 

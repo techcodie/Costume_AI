@@ -99,7 +99,8 @@ export function pageItem(raw: unknown): EngineItem | null {
  * pages. Only a-z ever reach it, so nothing the visitor typed is read as query syntax. Empty: nothing to search with.
  */
 export function fileQuery(question: string): string {
-  return uniq(toks(question)).slice(0, QUERY_WORDS).map((w) => `${w}:*`).join(' | ');
+  // A word that is only an ending ("ing") is cut to nothing by `toks`; an empty prefix would make the query invalid.
+  return uniq(toks(question).filter((w) => w !== '')).slice(0, QUERY_WORDS).map((w) => `${w}:*`).join(' | ');
 }
 
 /** 0246: `kind` and `seconds`, so a voice note is cited as one; absent from a hit read before 0246. */
