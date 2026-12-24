@@ -1,8 +1,8 @@
 /**
  * WHICH VOICE READS ANSWERS ALOUD, AND WHY — for the admin (/admin ▸ Settings ▸ Feature flags, routes/voice-admin.ts).
  *
- * The client's point of 22 December: a natural voice "by default, without fail". When OpenAI's voice cannot be
- * used, every page reads with the browser's own voice and says so in one line (apps/web/lib/voice.ts fallbackLine);
+ * The client's point of 22 December: a natural voice "by default, without fail". When the server's voice (OpenAI's,
+ * or ElevenLabs' under SPEECH_PROVIDER=elevenlabs) cannot be used, every page reads with the browser's own voice and says so in one line (apps/web/lib/voice.ts fallbackLine);
  * the admin must see the plain reason, never a silent failure. A studio is told a fixed sentence (routes/speech.ts),
  * because the service's own words are about the PLATFORM's account; the admin is the platform, so is told them.
  *
@@ -16,7 +16,7 @@ export interface SpeechTry {
   at: string;
   status: number | null;
   code: string | null;
-  problem: SpeechProblem | 'key';
+  problem: SpeechProblem | 'key' | 'voice';
   /** For the admin, in plain words: what happened and what to do. */
   message: string;
 }
@@ -38,7 +38,9 @@ export function speechHealth(): Health {
 export function plainProblem(service: string, outcome: Exclude<SpeakOutcome, { kind: 'spoken' }>): SpeechTry {
   const at = new Date().toISOString();
   if (outcome.kind === 'unavailable') {
-    return { at, status: 401, code: null, problem: 'key', message: `${service} refused the key: check SPEECH_API_KEY on the server. ${outcome.reason}` };
+    return outcome.refused === 'key'
+      ? { at, status: outcome.status, code: null, problem: 'key', message: `${service} refused the key: check ${outcome.setting} on the server. ${outcome.reason}` }
+      : { at, status: outcome.status, code: null, problem: 'voice', message: `${service} could not use the voice ${outcome.setting} names: check ${outcome.setting} on the server. ${outcome.reason}` };
   }
   switch (outcome.problem) {
     case 'credit':
@@ -89,7 +91,9 @@ const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 /** The admin's reading: which voice members hear, and why. */
 export function voiceStatus(config: SpeechConfig, switchOn: boolean): VoiceStatus {
   const { lastSpokenAt, lastProblem } = health;
-  const named = config.provider === 'openai' ? `OpenAI natural voice (${config.model}, voice ${config.voice})` : 'The fake voice (tests only)';
+  const named = config.provider === 'openai' ? `OpenAI natural voice (${config.model}, voice ${config.voice})`
+    : config.provider === 'elevenlabs' ? `ElevenLabs natural voice (${config.model}, voice ${config.voice})`
+      : 'The fake voice (tests only)';
   const base = { switchOn, provider: config.provider, service: config.service, model: config.model, voice: config.voice, lastSpokenAt, lastProblem };
   if (config.unavailable !== null) {
     return { ...base, inUse: 'browser', label: 'Browser voice', why: `The natural voice is not set up on the server: ${config.unavailable}` };

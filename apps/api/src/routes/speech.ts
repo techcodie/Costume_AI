@@ -1,7 +1,8 @@
 /**
  * THE NATURAL VOICE — sir's point of 20 December: "The voice should sound natural and human-like."
  *
- *   POST /v1/speech {text} → audio/mpeg, the text read aloud in OpenAI's voice (speech/provider.ts)
+ *   POST /v1/speech {text} → audio/mpeg, the text read aloud in OpenAI's voice, or ElevenLabs' under
+ *        SPEECH_PROVIDER=elevenlabs (speech/provider.ts)
  *
  * The web app asks for it, a piece of an answer at a time, wherever an answer is read aloud: the chat corner's Talk,
  * the floating helper and the Ask page (apps/web/lib/speaker.ts). On any refusal the browser's own voice reads instead,
@@ -14,7 +15,9 @@
  *
  * Every answer the service gives is recorded in the spend ledger the moment it arrives, on its own connection, like
  * every other paid call — including one whose audio is then refused because it did not read the text as written
- * (speech/provider.ts `faithful`): the money left either way. Nothing is kept: not the text, not the audio.
+ * (speech/provider.ts `faithful`): the money left either way. ElevenLabs is a speech engine that reads the text as
+ * written and gives no transcript, so its audio is not checked (`readsAsWritten`). Nothing is kept: not the text, not
+ * the audio.
  *
  * NEVER A SILENT FAILURE (22 December): whatever OpenAI answered is noted for the admin (speech/status.ts): a studio
  * is told the fixed sentences below, the admin the plain reason. No credit left on the account is a setting of the
@@ -22,7 +25,8 @@
  * natural voice "has reached its limit for now". Either way the browser's own voice reads, and the page says so.
  *
  *   GET  /v1/speech/voice → { on, provider, service, pieceChars }
- *        Which voice a signed-in member's pages say reads aloud ("Voice by OpenAI…"), and how long a piece to send.
+ *        Which voice a signed-in member's pages say reads aloud ("Voice by OpenAI…", "Voice by ElevenLabs…"), and how
+ *        long a piece to send.
  *        Not behind the switch: it reports the switch.
  *   POST /v1/speech/hear {audio, type, lang?} → { text }
  *        A short clip of the person speaking, turned into words, for a browser that cannot listen itself (Firefox,
@@ -159,13 +163,16 @@ export function registerSpeech(app: FastifyInstance, orgRoute: OrgRouteWrapper):
     }
     const { spoken } = outcome;
     // The money left when the audio arrived: recorded now, on its own connection, before anything can refuse it.
-    await recordUsage({ kind: 'speech', inputTokens: spoken.usage.inputTokens, outputTokens: spoken.usage.outputTokens, costUsd: spoken.costUsd });
+    // Tokens where the service reports them; a service billed by characters (ElevenLabs) has none to record.
+    await recordUsage({ kind: 'speech', inputTokens: spoken.usage?.inputTokens ?? null, outputTokens: spoken.usage?.outputTokens ?? null, costUsd: spoken.costUsd });
 
-    // A model that speaks may answer instead of reading: checked.
-    const check = faithful(text, spoken.transcript);
-    if (!check.ok) {
-      request.log.warn({ speechSaid: check.said, speechAdded: check.added, speechBefore: check.before, speechAfter: check.after }, 'the speech service did not read the text as written');
-      return reply.code(502).send({ error: 'speech_unfaithful', message: SPEECH_UNFAITHFUL });
+    // A model that speaks may answer instead of reading: checked. A speech engine reads the text as written: not.
+    if (!spoken.readsAsWritten) {
+      const check = faithful(text, spoken.transcript);
+      if (!check.ok) {
+        request.log.warn({ speechSaid: check.said, speechAdded: check.added, speechBefore: check.before, speechAfter: check.after }, 'the speech service did not read the text as written');
+        return reply.code(502).send({ error: 'speech_unfaithful', message: SPEECH_UNFAITHFUL });
+      }
     }
     return reply.code(200)
       .header('content-type', spoken.contentType)
