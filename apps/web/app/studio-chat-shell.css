@@ -116,6 +116,15 @@
 .sv-shell[data-size='corner'] .sv-asst-lanes button { flex: none; }
 .sv-shell[data-size='side'] .sv-ha, .sv-shell[data-size='full'] .sv-ha { max-height: 42%; }
 .sv-shell[data-size='side'] .sv-cw-body, .sv-shell[data-size='full'] .sv-cw-body { min-height: 260px; }
+/*
+ * The question box never leaves the window. The corner is 540px tall; with a voice note's words shown under it and
+ * the voice-or-text card still up, a file box that would not shrink and a 190px conversation pushed the question box
+ * past the bottom edge and hid "How this chat works". Now the file box gives way first, down to one row (it scrolls
+ * inside itself), and only while the chat has files does the corner's conversation go down to 160px; with no files
+ * it keeps its 190px, which is what Meera's panel is measured against.
+ */
+.sv-shell .sv-shell-files { flex-shrink: 1; min-height: 56px; }
+.sv-shell[data-size='corner'] .sv-cwin:has(.sv-shell-files) .sv-cw-body { min-height: 160px; }
 
 /* ── a phone: every size is the whole screen ── */
 @media (max-width: 480px) {
