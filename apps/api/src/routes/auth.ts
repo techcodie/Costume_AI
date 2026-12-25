@@ -445,6 +445,23 @@ export function isPublicAuthPath(method: string, path: string): boolean {
   if (method === 'GET' && /^\/v1\/site\/words\/:?[a-z0-9-]+$/.test(path)) return true;
   // 0232 · sir's costume assistant: the chat corner's config and a question, for every visitor signed in or not.
   if ((method === 'GET' && path === '/v1/assistant/config') || (method === 'POST' && path === '/v1/assistant/chat')) return true;
+  // 0245 · a reply's answer as a PDF: only an answer this server sealed is printed (assistant/answer.ts sealerFor).
+  if (method === 'POST' && path === '/v1/assistant/pdf') return true;
+  // 0243 · the human assistant's settings (her name, her lines, how she sounds): the corner reads them for every visitor.
+  if (method === 'GET' && path === '/v1/human-assistant') return true;
+  // 0242 · a website's own assistant (routes/assistant-sites.ts): its settings, a question, who may frame it, and a
+  // browser's preflight. Each answers only a website's own origins, this app, or a server with the website's key. One
+  // segment of anything, as for breakdown links below: a mistyped site id is answered by the route, as an unknown one.
+  // 0245 · and a reply's answer as a PDF, for the same callers.
+  if (/^\/v1\/sites\/[^/]{1,100}\/(settings|messages|frame|pdf)$/.test(path)) {
+    const what = path.slice(path.lastIndexOf('/') + 1);
+    if (method === 'OPTIONS') return what !== 'frame';
+    return (method === 'GET' && (what === 'settings' || what === 'frame')) || (method === 'POST' && (what === 'messages' || what === 'pdf'));
+  }
+  // 0244 · the chat corner's saved chats and a visitor's files (routes/assistant-chats.ts): each route establishes its
+  // owner itself — a session it verifies, or a visitor's id — and reads and writes that owner's rows alone. `:site` is
+  // `home` or a website's public id; one to three segments after it.
+  if (/^\/v1\/chats\/[^/]{1,100}(\/[^/]{1,100}){0,3}$/.test(path)) return method === 'GET' || method === 'POST' || method === 'DELETE';
   // 0216 · sir's Profile cards: each page's card design, read by those same pages for every visitor.
   if (method === 'GET' && path === '/v1/site/page-cards') return true;
   // 0174 · a CMS picture's permanent address, shown on those same public pages.

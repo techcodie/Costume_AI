@@ -100,6 +100,7 @@ import { registerScriptShelf } from './routes/script-shelf.js';
 import { registerSizeUniverse } from './routes/size-universe.js';
 import { registerAsk } from './routes/ask.js';
 import { registerSpeech } from './routes/speech.js';
+import { registerVoiceAdmin } from './routes/voice-admin.js';
 import { registerImageGenerations } from './routes/image-generations.js';
 import { registerHairstyles } from './routes/hairstyles.js';
 import { registerLookStudio } from './routes/look-studio.js';
@@ -126,7 +127,10 @@ import { registerCommerceStudio } from './routes/commerce-studio.js';
 import { registerDesignCustomizations } from './routes/design-customizations.js';
 import { registerCmsSite } from './routes/cms-site.js';
 import { registerAssistant } from './routes/assistant.js';
+import { registerAssistantSites } from './routes/assistant-sites.js';
+import { createAssistantChats, registerAssistantChats } from './routes/assistant-chats.js';
 import { registerAssistantMedia } from './routes/assistant-media.js';
+import { registerHumanAssistant } from './routes/human-assistant.js';
 import { registerCmsInvoices } from './routes/cms-invoices.js';
 import { registerCmsRegistrations } from './routes/cms-registrations.js';
 import { registerCmsScripts } from './routes/cms-scripts.js';
@@ -147,6 +151,7 @@ import { registerConnections } from './connections/index.js';
 import { registerSearch } from './routes/search.js';
 import { registerNeedsMe } from './routes/needs-me.js';
 import { registerActivity } from './activity.js';
+import { registerAssistantPeople } from './routes/assistant-people.js';
 import { registerNextStep } from './routes/next-step.js';
 import { registerDataHealth } from './routes/data-health.js';
 import type { RazorpayConfig } from './billing/razorpay.js';
@@ -1134,6 +1139,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerEvents(app, sql, events);
   // Update 5, Prompt 15e: the activity feeds, and their live event once a change has committed.
   registerActivity(app, orgRoute, events);
+  // 0245 · "what did someone do?" in the chat, read by code from the same log, for those who may read it.
+  registerAssistantPeople(app, orgRoute);
   // Update 5, Prompt 7: the Discussion room, the bell, care, freelancer messages, proposal send.
   registerDiscussion(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
   // The teacher's Made to Measure design (26 November 2026, 0141): client profiles and references, and reference boards.
@@ -1204,6 +1211,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerAsk(app, orgRoute);
   // Sir's 20 December point: answers read aloud in a natural voice, behind aiVoice (0240).
   registerSpeech(app, orgRoute);
+  // The client's 22 December point: the admin sees which voice reads aloud and why, and can test it.
+  registerVoiceAdmin(app, orgRoute);
   // Sir's 7 December Video Analysis (0183): saved analyses, the model's three runs, and transcripts to import.
   registerVideoAnalyses(app, orgRoute, storage);
   registerVideoAnalysisCuration(app, orgRoute, storage);
@@ -1250,10 +1259,36 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // Sir's 7 December Design customizations and styling (0180): the shop, the productions it is made for, saved designs.
   registerDesignCustomizations(app, orgRoute, storage);
   registerCmsSite(app, orgRoute, sql, { storage });
+  // 0244 · saved chats, a visitor's files and the page's own text, for both question routes below. The member a
+  // request's session names, for this app's own corner: verified here as every token is, or none (a visitor).
+  const chatMember = async (request: FastifyRequest): Promise<string | null> => {
+    if (request.headers.authorization === undefined) return null;
+    try {
+      const payload = await request.jwtVerify<TokenPayload>();
+      if (payload.kind === 'vendor' || typeof payload.sub !== 'string' || !isUuid(payload.sub)) return null;
+      if (payload.sid !== undefined && (typeof payload.sid !== 'string' || !isUuid(payload.sid) || !(await sessions.alive(payload.sid)))) return null;
+      return payload.sub.toLowerCase();
+    } catch {
+      return null;
+    }
+  };
+  const assistantChats = createAssistantChats({ sql, storage, member: chatMember, log: (line) => app.log.warn(line) });
   // Sir's costume assistant, version 1 (0232): the chat corner for anyone, and his admin tabs.
-  registerAssistant(app, orgRoute, sql, { throttle: options.throttle ?? { trustedProxyHops: undefined } });
+  registerAssistant(app, orgRoute, sql, { throttle: options.throttle ?? { trustedProxyHops: undefined }, publicUrl: options.publicUrl ?? 'http://localhost:3000', jwtSecret: options.jwtSecret, chats: assistantChats });
+  // 0242 · the same assistant for other websites: his Websites tab, and the public API a website's page or server calls.
+  registerAssistantSites(app, orgRoute, sql, {
+    throttle: options.throttle ?? { trustedProxyHops: undefined }, publicUrl: options.publicUrl ?? 'http://localhost:3000',
+    net: defaultNetDeps((options.moodboards ?? readMoodboardConfig({})).fetchTestOrigin), jwtSecret: options.jwtSecret,
+    chats: assistantChats,
+  });
+  registerAssistantChats(app, orgRoute, sql, {
+    chats: assistantChats, storage, member: chatMember, publicUrl: options.publicUrl ?? 'http://localhost:3000',
+    throttle: options.throttle ?? { trustedProxyHops: undefined },
+  });
   // Its pictures on notes (0235), for his Add data tab; the chat route sends them with the answers that quote a note.
   registerAssistantMedia(app, orgRoute);
+  // The human assistant (0243): her settings, read by the chat corner for anyone, and her tab in the assistant's admin.
+  registerHumanAssistant(app, orgRoute, sql);
   // Sir's 14 December additions: Scripts, Registrations, an order's tax invoice, Subscriptions, Team management.
   registerCmsScripts(app, orgRoute, { storage });
   registerCmsRegistrations(app, orgRoute);

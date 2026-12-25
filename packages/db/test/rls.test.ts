@@ -252,8 +252,19 @@ describe('the enforcement flags themselves', () => {
       // 0227 · the reference-only register: written and read only by 0227's triggers, never by the app role.
       reference_only_pictures: 'sha256',
       // 0232 · sir's assistant: read by app.assistant_snapshot and the app.cms_assistant_* functions only.
-      assistant_settings: 'key', assistant_projects: 'name', assistant_menus: 'href', assistant_lanes: 'name',
+      // 0242: the settings row is one per website and its `key` column is gone, so its policy reads `contact_href`.
+      assistant_settings: 'contact_href', assistant_projects: 'name', assistant_menus: 'href', assistant_lanes: 'name',
       assistant_pages: 'match', assistant_items: 'kind',
+      // 0243 · the human assistant, one row per website: read by app.human_assistant and app.cms_human_assistant*,
+      // written by the save and by the trigger that gives each new website its row. Its policy reads `lang`.
+      human_assistant: 'lang',
+      // 0242 · the websites the assistant serves, and their published versions: functions only.
+      assistant_websites: 'public_id', assistant_website_versions: 'digest',
+      // 0245 · a website's answers and letterhead: functions only.
+      assistant_outputs: 'long_as',
+      // 0244 · saved chats, a visitor's files and their passages, and a website's choices for them: functions only.
+      assistant_chat_settings: 'chats_per', assistant_chats: 'page_key', assistant_chat_messages: 'role',
+      assistant_chat_files: 'storage_key', assistant_chat_chunks: 'text',
     };
     const TWO_PARTY: Record<string, [string, string]> = {
       lead_applications: ['poster_org_id', 'applicant_org_id'],

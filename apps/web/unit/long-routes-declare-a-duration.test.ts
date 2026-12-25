@@ -49,6 +49,8 @@ const LONG_RUNNING = [
   'video-analyses/[[...rest]]',
   // Sir's 20 December natural voice: OpenAI reads a piece of an answer aloud, inline.
   'speech',
+  // The voice-first corner's listening for a browser that cannot listen itself: a clip transcribed, inline.
+  'speech/hear',
 ] as const;
 
 describe('long-running proxy routes declare a duration', () => {

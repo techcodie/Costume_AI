@@ -59,3 +59,22 @@
 .cms-as-bubble{background:#26231d;color:#fff;border-radius:12px 12px 12px 2px;padding:10px 12px;max-width:380px;font:500 14px/1.5 var(--cms-fb);min-height:40px;overflow-wrap:anywhere;white-space:pre-wrap}
 @media (max-width:1250px){.cms-as-chat{grid-template-columns:1fr}.cms-as-g3{grid-template-columns:1fr 1fr}}
 @media (max-width:900px){.cms-as-g2,.cms-as-g3{grid-template-columns:1fr}.cms-as-add{grid-template-columns:1fr}}
+/* The website every tab reads and writes (0242): picked above the tabs. */
+.cms-as-site{gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+/* The chat-look preview (ChatPrefsCards): the chat as it will sit on the website, light or dark.
+   The accent and corners are the admin's own values, passed in as --pv-ac and --pv-r; with no
+   accent set it shows the chat's own (--sv-ac in studio.css, the same one embed.js falls back to). */
+.cms-as-pv{display:flex;justify-content:flex-end;padding:10px;border-radius:10px;background:#e9e7f2}
+.cms-as-pv[data-side="left"]{justify-content:flex-start}
+.cms-as-pv-win{width:230px;border-radius:var(--pv-r,22px);overflow:hidden;background:#fff;color:#1b1838;box-shadow:0 14px 30px -18px rgba(22,20,58,.6)}
+.cms-as-pv-head{display:flex;align-items:center;gap:8px;padding:10px 12px;font-size:13px}
+.cms-as-pv-dot{width:24px;height:24px;border-radius:50%;background:var(--pv-ac,#9a2a12);flex:none}
+.cms-as-pv-body{display:flex;flex-direction:column;gap:6px;padding:8px 12px;background:#faf9ff}
+.cms-as-pv-q,.cms-as-pv-a{padding:7px 10px;font-size:12px;max-width:80%}
+.cms-as-pv-q{align-self:flex-end;background:var(--pv-ac,#9a2a12);color:#fff}
+.cms-as-pv-a{align-self:flex-start;background:#f0eff9}
+.cms-as-pv-ask{margin:10px;padding:7px 10px;border-radius:var(--pv-r,22px);font-size:11.5px;color:#6b6a85;box-shadow:inset 0 0 0 1px #ebe9f8}
+.cms-as-pv[data-theme="dark"] .cms-as-pv-win{background:#17162a;color:#ecebf7}
+.cms-as-pv[data-theme="dark"] .cms-as-pv-body{background:#201f36}
+.cms-as-pv[data-theme="dark"] .cms-as-pv-a{background:#2a2946}
+.cms-as-pv[data-theme="dark"] .cms-as-pv-ask{color:#b5b3d3;box-shadow:inset 0 0 0 1px #37355a}

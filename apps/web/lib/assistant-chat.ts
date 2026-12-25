@@ -5,7 +5,8 @@
  * unit/assistant-chat.test.ts holds these to his file.
  *
  * The answers themselves are the API's (lib/assistant-contract.ts): passages quoted from the library an admin adds,
- * each with its source. Nothing here writes an answer, and nothing here decides one.
+ * or, with the website's "Write answers with AI" on (0245), paragraphs written by AI from those passages; each with
+ * its source. Nothing here writes an answer, and nothing here decides one.
  */
 import {
   ASSISTANT_MESSAGE_KEYS,

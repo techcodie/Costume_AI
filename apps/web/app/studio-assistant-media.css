@@ -1,48 +1,31 @@
 /*
  * THE ASSISTANT'S VOICE, PICTURES AND PRINTED CHAT IN THE CHAT CORNER (sir's 19 December call; components/studio/
- * AssistantTalk.tsx, AssistantPictures.tsx, AssistantDocument.tsx). His corner's own rules stay in studio.css and the
- * assistant's in studio-assistant.css; these add Talk's button and bar, the quoted notes' thumbnails, and the chat as
+ * HumanAssistant.tsx, AssistantPictures.tsx, AssistantDocument.tsx). His corner's own rules stay in studio.css and the
+ * assistant's in studio-assistant.css; these add the human assistant, the quoted notes' thumbnails, and the chat as
  * a printed document — in his corner's colours. Motion is transform and opacity only, and none under reduced motion.
  */
 
-/* ── Talk: the button in the top bar, pressed while Talk is on ── */
-.sv-cw-top .sv-talk {
-  flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px; border-radius: 999px;
-  font: 600 11px var(--sv-fb); color: var(--sv-ac); background: color-mix(in srgb, var(--sv-ac) 10%, #fff); border: 0; cursor: pointer;
-}
-.sv-cw-top .sv-talk[aria-pressed='true'] { color: #fff; background: var(--sv-ac); }
-.sv-cw-top .sv-talk:focus-visible, .sv-cw-top .sv-asst-doc-open:focus-visible { outline: 2px solid var(--sv-ac); outline-offset: 2px; }
-/* The bot's name already says it is the assistant: the chip gives its room to Talk and Save. */
+/* ── Save as PDF, in the top bar ── */
+.sv-cw-top .sv-asst-doc-open:focus-visible { outline: 2px solid var(--sv-ac); outline-offset: 2px; }
+/* The bot's name already says it is the assistant: the chip gives its room to Save. */
 .sv-asst .sv-cw-top .sv-gtm { display: none; }
 .sv-cw-top .sv-asst-doc-open {
   flex: none; width: 30px; height: 30px; border-radius: 50%; background: #f1f0fa; color: #555; display: grid; place-items: center; border: 0; cursor: pointer;
 }
 .sv-cw-top .sv-asst-doc-open:disabled { opacity: .4; cursor: default; }
-.sv-asst .sv-cw-top .sv-talk { margin-left: auto; }
+.sv-asst .sv-cw-top .sv-asst-doc-open { margin-left: auto; }
 
-/* ── Talk's bar: what it is doing, Stop, End talk ── */
+/* ── why the voice cannot run here, and its notes (the human assistant's panel, below) ── */
 .sv-talk-bar {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 14px 0; padding: 7px 8px 7px 12px; border-radius: 14px;
   background: color-mix(in srgb, var(--sv-ac) 8%, #fff); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sv-ac) 18%, #fff);
 }
-.sv-talk-bar p { margin: 0; flex: 1; min-width: 0; font: 600 12px var(--sv-fb); color: #1d1a3d; }
 .sv-talk-bar.sv-talk-why { display: block; font: 500 11.5px/1.4 var(--sv-fb); color: #8a2222; background: #f6dcdc; box-shadow: none; }
-.sv-talk-acts { display: inline-flex; gap: 6px; }
-.sv-talk-acts button {
-  font: 600 11px var(--sv-fb); padding: 5px 10px; border-radius: 999px; border: 0; cursor: pointer; color: #2b2850; background: #fff;
-  box-shadow: inset 0 0 0 1px #e4e1f7;
-}
-.sv-talk-acts button:first-child { color: #fff; background: var(--sv-ac); box-shadow: none; }
 .sv-talk-note { flex-basis: 100%; font: 400 11px/1.4 var(--sv-fm); color: #8a2222; }
 /* Live regions are there from the start and empty until needed: empty, they take no room. */
 .sv-talk-note:empty { position: absolute; }
 .sv-talk-why:empty { margin: 0; }
 .sv-talk-privacy { flex-basis: 100%; order: 6; font: 400 10.5px/1.4 var(--sv-fb); color: #55536e; }
-.sv-talk-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--sv-ac); opacity: .45; }
-.sv-talk-bar[data-mode='listening'] .sv-talk-dot { background: #1f9d55; opacity: 1; animation: sv-talk-pulse 1.4s ease-in-out infinite; }
-.sv-talk-bar[data-mode='speaking'] .sv-talk-dot { opacity: 1; animation: sv-talk-pulse .7s ease-in-out infinite; }
-.sv-talk-bar[data-mode='paused'] .sv-talk-dot { background: #b7791f; opacity: 1; }
-@keyframes sv-talk-pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.5); opacity: .55; } }
 
 /* ── a quoted note's pictures, under the answer (in the corner, and in the admin's Try it chat, where his variables are absent) ── */
 .sv-asst-pics { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -63,7 +46,6 @@
 .sv-asst-pics-note a { color: inherit; text-decoration: underline; }
 
 @media (prefers-reduced-motion: reduce) {
-  .sv-talk-bar .sv-talk-dot { animation: none !important; }
   .sv-asst-pic img { transition: none; }
   .sv-asst-pic:hover img { transform: none; }
 }
@@ -97,5 +79,102 @@
   .asst-doc__turn, .asst-doc__pics figure { break-inside: avoid; page-break-inside: avoid; }
 }
 
-/* ── Talk: the words heard so far, under the status ── */
+/* ── the words heard so far, under what she says ── */
 .sv-talk-heard { flex-basis: 100%; order: 5; font: italic 500 12px/1.4 var(--sv-fb); color: #4a4770; overflow-wrap: anywhere; }
+
+/*
+ * ── THE HUMAN ASSISTANT (the client's assistant v2, tab 08; components/studio/HumanAssistant.tsx) ──
+ * "Voice or text?" over the question box, "Human assistant" under it, and her panel at the bottom of the chat: a round
+ * avatar, her name, what she is doing, what she says, Speak, a line to type in, the chips, and Back to chat. While her
+ * panel is open it is the chat's way in, so the question box steps aside for it (StudioChat.tsx).
+ */
+.sv-ha-choose {
+  margin: 8px 14px 0; padding: 10px 12px; border-radius: 16px; background: #fff;
+  box-shadow: 0 10px 22px -16px rgba(60, 40, 160, .45), inset 0 0 0 1px #ebe9f8;
+}
+.sv-ha-choose p { margin: 0 0 8px; font: 600 12.5px/1.35 var(--sv-fb); color: #1d1a3d; }
+.sv-ha-choose div { display: flex; gap: 8px; }
+.sv-ha-choose button {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 10px; border: 0; border-radius: 999px;
+  font: 600 12px var(--sv-fb); color: var(--sv-ac); background: color-mix(in srgb, var(--sv-ac) 10%, #fff); cursor: pointer;
+}
+.sv-ha-choose button:first-child { color: #fff; background: var(--sv-ac); }
+.sv-ha-choose small { display: block; margin-top: 7px; font: 400 10.5px/1.4 var(--sv-fb); color: #55536e; }
+
+.sv-ha-row { display: flex; justify-content: center; margin: -8px 14px 12px; }
+.sv-ha-btn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 0; border-radius: 999px; cursor: pointer;
+  font: 600 11.5px var(--sv-fb); color: var(--sv-ac); background: color-mix(in srgb, var(--sv-ac) 9%, #fff);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sv-ac) 20%, #fff);
+}
+.sv-ha-btn[aria-pressed='true'] { color: #fff; background: var(--sv-ac); box-shadow: none; }
+.sv-ha-choose button:focus-visible, .sv-ha-btn:focus-visible, .sv-ha button:focus-visible, .sv-ha input:focus-visible {
+  outline: 2px solid var(--sv-ac); outline-offset: 2px;
+}
+
+.sv-ha {
+  display: flex; align-items: flex-start; gap: 10px; margin: 8px 12px 12px; padding: 12px; border-radius: 22px; max-height: 62%; overflow-y: auto;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--sv-ac) 9%, #fff), #fff 70%);
+  box-shadow: 0 14px 28px -18px rgba(60, 40, 160, .55), inset 0 0 0 1px #ebe9f8;
+}
+.sv-ha-av {
+  position: relative; flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: #fff;
+  background: linear-gradient(135deg, var(--sv-ac), color-mix(in srgb, var(--sv-ac) 50%, #c25bff));
+}
+/* Her ring: still while she waits, a slow breath while she listens, quicker while she speaks. */
+.sv-ha-av::after {
+  content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--sv-ac) 45%, #fff); opacity: .5;
+}
+.sv-ha-av[data-mode='listening']::after { border-color: #1f9d55; opacity: 1; animation: sv-ha-ring 1.6s ease-in-out infinite; }
+.sv-ha-av[data-mode='speaking']::after { opacity: 1; animation: sv-ha-ring .8s ease-in-out infinite; }
+.sv-ha-av[data-mode='paused']::after { border-color: #b7791f; opacity: 1; }
+@keyframes sv-ha-ring { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.12); opacity: .45; } }
+.sv-ha-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+/* Nothing in her panel is squeezed to fit: the panel scrolls instead. The chips row scrolls sideways, which would
+   otherwise let a column squash it to a sliver. */
+.sv-ha-main > * { flex-shrink: 0; }
+.sv-ha-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.sv-ha-head b { font: 700 14px var(--sv-fb); color: #1d1a3d; }
+.sv-ha-head p { margin: 0; font: 500 11.5px var(--sv-fb); color: #55536e; }
+.sv-ha[data-mode='listening'] .sv-ha-head p { color: #1f7a45; }
+.sv-ha-says { margin: 0; font: 500 13px/1.5 var(--sv-fb); color: #2b2850; overflow-wrap: anywhere; }
+.sv-ha .sv-talk-heard { order: 0; }
+.sv-ha-heard { margin: 0; font: 500 11.5px/1.4 var(--sv-fb); color: #55536e; overflow-wrap: anywhere; }
+.sv-ha-talk { display: flex; align-items: center; gap: 6px; }
+.sv-ha-talk input {
+  flex: 1; min-width: 0; border: 0; border-radius: 999px; padding: 8px 12px; font: 400 12.5px var(--sv-fb); color: #1b1838;
+  background: #fff; box-shadow: inset 0 0 0 1px #e4e1f7;
+}
+.sv-ha-speak, .sv-ha-send, .sv-ha-stop {
+  flex: none; padding: 8px 13px; border: 0; border-radius: 999px; cursor: pointer; font: 600 12px var(--sv-fb);
+}
+.sv-ha-speak { color: #fff; background: var(--sv-ac); }
+.sv-ha-speak[aria-pressed='true'] { background: #1f9d55; }
+.sv-ha-send { color: var(--sv-ac); background: color-mix(in srgb, var(--sv-ac) 10%, #fff); }
+.sv-ha-stop { align-self: flex-start; color: #8a2222; background: #f6dcdc; }
+/* The chips scroll sideways rather than stacking, so her panel keeps the chat in view. */
+.sv-ha-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+.sv-ha-chips button {
+  flex: none; padding: 5px 10px; border: 0; border-radius: 999px; cursor: pointer; white-space: nowrap;
+  font: 500 11.5px var(--sv-fb); color: #2b2850; background: #fff; box-shadow: inset 0 0 0 1px #e4e1f7;
+}
+.sv-ha-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.sv-ha-lang, .sv-ha-back {
+  padding: 5px 10px; border: 0; border-radius: 999px; cursor: pointer; font: 600 11px var(--sv-fb); color: #4a4770; background: transparent;
+}
+.sv-ha-lang[aria-pressed='true'] { color: #fff; background: #4a4770; }
+.sv-ha-back { color: var(--sv-ac); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sv-ac) 30%, #fff); }
+.sv-ha .sv-talk-privacy { order: 0; }
+/* Her own lines in the chat, under "Meera · voice". */
+.sv-ha-who { display: block; margin-bottom: 3px; font: 600 10.5px var(--sv-fb); color: var(--sv-ac); }
+
+/* On a phone the chat is never wider or taller than the screen, and her panel stays inside it. */
+@media (max-width: 767px) {
+  .sv-root .sv-chat .sv-cwin { max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); }
+  .sv-ha { max-height: 70%; padding: 10px; gap: 8px; }
+  .sv-ha-av { width: 38px; height: 38px; }
+  .sv-ha-av svg { width: 24px; height: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sv-ha-av::after { animation: none !important; }
+}

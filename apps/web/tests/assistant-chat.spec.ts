@@ -143,27 +143,26 @@ test('a visitor who goes quiet after an answer is offered the team or a demo', a
   await expect(nudge.getByTestId('assistant-team')).toHaveAttribute('href', withType(cfg().contactHref, 'team'));
 });
 
-test('an attached .txt goes with the next question, is read, and is quoted as the visitor’s own file', async ({ page }) => {
+test('an attached .txt goes into the chat, is read, and is quoted as the visitor’s own file', async ({ page }) => {
   const corner = await openCorner(page);
   const name = 'fitting-notes.txt';
   await corner.getByTestId('assistant-file').setInputFiles({
     name, mimeType: 'text/plain', buffer: Buffer.from(`${FILE_WORDS[0]} ${FILE_WORDS[1]} is written in the visitor’s own notes.`),
   });
-  await expect(corner.getByTestId('assistant-attached')).toContainText(name);
   await expect(corner.getByTestId('assistant-line')).toHaveText(cfg().messages.fileOk);
+  // Saved chats (0244): the file goes into the chat, is read once in the background, and answers every question after.
+  const file = corner.getByTestId('chat-file');
+  await expect(file).toContainText(name);
+  await expect(file).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
 
   await ask(corner, `${FILE_WORDS[0]} ${FILE_WORDS[1]}`);
-  await expect(corner.getByTestId('assistant-asked-file')).toHaveText(`Attached: ${name}`);
   const reply = corner.getByTestId('assistant-reply');
   await expect(reply).toHaveCount(1);
-  await expect(reply.getByTestId('assistant-file-read')).toHaveAttribute('data-read', 'text');
-  await expect(reply.getByTestId('assistant-file-read')).toHaveText(`Your file “${name}” was read with your question.`);
   await expect(reply).toHaveAttribute('data-kind', 'answer');
   const own = reply.locator('[data-testid="assistant-source"][data-own="yes"]');
   await expect(own).toHaveCount(1);
+  await expect(own).toContainText(name);
   await expect(own).toContainText('your file');
-  // For that question only.
-  await expect(corner.getByTestId('assistant-attached')).toHaveCount(0);
 });
 
 test('a file of the wrong type, or over the limit, is refused in the browser and never sent', async ({ page }) => {

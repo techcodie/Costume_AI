@@ -18,25 +18,34 @@
  *
  * The admin's `projectId` is read from the BODY only: the web's admin proxy adds `?projectId=` (a production) to
  * every call it forwards, which is not an assistant project.
+ *
+ * 0242 · ONE ASSISTANT, MANY WEBSITES. Every admin route takes `?website=<id>`: the website whose settings, lines,
+ * menus, lanes, pages and projects it reads or changes; none is this app's own website, so every call made before
+ * websites existed means what it meant. The chat corner here is always this app's, from its LIVE rows. Another
+ * website's visitors are answered from its PUBLISHED version by routes/assistant-sites.ts, through `answer` below.
  */
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { runAssistantAnswer, type AssistantTurn } from '@costume/llm';
+import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type postgres from 'postgres';
 
 import { isUuid, type DeferredReply, type OrgRouteWrapper } from '../app.js';
 import { LoginThrottle, type ThrottleConfig } from '../auth/throttle.js';
 import { configOf, stockedOf, type ConfigSnapshot } from '../assistant/config.js';
-import type { AssistantLane, AssistantMenu, AssistantPage, AssistantReply, AssistantTryReply } from '../assistant/contract.js';
-import { ask, fill, laneFor, menuWord, pageFor, split, toReply, toTrace, type EngineItem, type EngineLane, type EnginePage, type Outcome } from '../assistant/engine.js';
+import type { AssistantLane, AssistantMenu, AssistantOutputs, AssistantPage, AssistantReply, AssistantTryReply } from '../assistant/contract.js';
+import { ask, fill, inLane, laneFor, menuWord, pageFor, rank, split, toReply, toTrace, type EngineItem, type EngineLane, type EnginePage, type Outcome } from '../assistant/engine.js';
+import { candidatesFrom, composeReply, historyOf, inPlaceOrder, sealerFor, type Composed, type Sealer, type SiteOutputs } from '../assistant/answer.js';
+import { pdfText, renderAnswerPdf } from '../assistant/pdf.js';
 import {
   ExtractTimeout, FILE_BODY_LIMIT, FILE_MAX_BYTES, KIND_OF, NOTE_MAX_CHARS, PASSAGES_MAX, TEXT_MAX_CHARS, TOO_LONG, TOO_SLOW, clean, decodeFile, readFile,
 } from '../assistant/files.js';
 import { guideNotes } from '../assistant/guides.js';
+import type { AssistantChats } from './assistant-chats.js';
 import type { OrgTx } from '../org-context.js';
 import { notePictures, replyMedia } from './assistant-media.js';
 import { cms, isReply } from './cms.js';
 
 /** Everything the engine reads, in one statement (app.assistant_snapshot); `stocked` is ConfigSnapshot's. */
-interface Snapshot extends ConfigSnapshot {
+export interface Snapshot extends ConfigSnapshot {
   projects: { id: string; name: string; position: number }[];
   /** The project asked for, or the first; null for an id that is not a project. */
   projectId: string | null;
@@ -46,13 +55,15 @@ interface Snapshot extends ConfigSnapshot {
 type SnapshotRow = { v: Snapshot | null };
 
 function snapshotOf(row: SnapshotRow | undefined): Snapshot {
-  // 0232 seeds the one settings row and its CHECK refuses a second; nothing removes it.
+  // 0232 seeds this app's settings row and 0242 makes one with every website; deleting a website deletes both.
   if (row === undefined || row.v === null) throw new Error('impossible: the assistant has no settings row');
   stockedOf(row.v);
   return row.v;
 }
 
 const QUESTION_MAX = 1000;
+/** Answers made into a PDF, across all visitors, a minute. */
+export const PDFS_PER_MINUTE = 60;
 /** Every question asked on the site, across all visitors: the bound that holds even when no client can be told apart. */
 const CHAT_PER_MINUTE = 240;
 /** Customers' files read, across all visitors: a PDF can take seconds to read, a question takes milliseconds. */
@@ -68,7 +79,7 @@ const BAD_FILE = 'The file could not be read as it was sent. Choose it again.';
 const UNSTOCKED = 'The assistant has nothing in its library to answer from yet.';
 const CHAT_TOO_LONG = `This file has more text than one question can read (${TEXT_MAX_CHARS.toLocaleString('en-GB')} characters, or ${PASSAGES_MAX.toLocaleString('en-GB')} passages). Attach a shorter file.`;
 
-const obj = (b: unknown): Record<string, unknown> => (typeof b === 'object' && b !== null && !Array.isArray(b) ? b as Record<string, unknown> : {});
+export const obj = (b: unknown): Record<string, unknown> => (typeof b === 'object' && b !== null && !Array.isArray(b) ? b as Record<string, unknown> : {});
 const text = (v: unknown, max: number): string | null => (typeof v === 'string' && v.length <= max ? v : null);
 const texts = (v: unknown, maxItems: number, maxEach: number): string[] | null => {
   if (!Array.isArray(v) || v.length > maxItems) return null;
@@ -80,11 +91,18 @@ const texts = (v: unknown, maxItems: number, maxEach: number): string[] | null =
   return out;
 };
 /** An id from the path or the body, lowercased; null when it is not one. */
-const idOf = (v: unknown): string | null => (typeof v === 'string' && isUuid(v) ? v.toLowerCase() : null);
+export const idOf = (v: unknown): string | null => (typeof v === 'string' && isUuid(v) ? v.toLowerCase() : null);
+
+/** 0242's home website: this app's own. 0242 makes it and nothing removes it (app.assistant_home raises otherwise). */
+async function homeWebsite(sql: postgres.Sql): Promise<string> {
+  const [row] = await sql<{ v: string }[]>`select app.assistant_home() as v`;
+  if (row === undefined) throw new Error('impossible: a select of one function returned no row');
+  return row.v;
+}
 
 /** A question as the contract sends it, or the sentence that says what is wrong with it. */
-interface Asked { question: string; laneId: string | undefined; path: string; projectId: string | null; file: unknown }
-function readAsk(raw: unknown): Asked | { status: number; error: string } {
+export interface Asked { question: string; laneId: string | undefined; path: string; projectId: string | null; file: unknown; history: AssistantTurn[] }
+export function readAsk(raw: unknown): Asked | { status: number; error: string } {
   const b = obj(raw);
   const q = typeof b['question'] === 'string' ? b['question'].trim() : '';
   if (q === '') return { status: 400, error: 'Type a question first.' };
@@ -103,18 +121,23 @@ function readAsk(raw: unknown): Asked | { status: number; error: string } {
     path,
     projectId: typeof project === 'string' ? idOf(project) : null,
     file: b['file'] ?? undefined,
+    // 0245: the turns before this one, for a follow-up; never a source.
+    history: historyOf(b['history']),
   };
 }
 
 type Answered =
-  | { ok: true; outcome: Outcome; reply: AssistantReply; lane: EngineLane; page: EnginePage | null }
+  /** `searched`: the items this question was searched in (the visitor's file first), for the written answer's candidates. */
+  | { ok: true; outcome: Outcome; reply: AssistantReply; lane: EngineLane; page: EnginePage | null; searched: EngineItem[] }
   | { ok: false; status: number; error: string; retryAfter?: number };
 
 /**
  * One question against one snapshot: sir's `send`. A customer's file is read here and searched with the library
  * for this question only (its source is "Your file: <name>", with no item id); nothing of it is stored.
  */
-async function answer(s: Snapshot, a: Asked, fileGate: LoginThrottle | null): Promise<Answered> {
+export async function answer(s: Snapshot, a: Asked, fileGate: LoginThrottle | null,
+  /** 0244 (routes/assistant-chats.ts): the page's text and the visitor's saved files, searched first; `libraryOff` for "only this page". */
+  extra?: { items: EngineItem[]; libraryOff: boolean }): Promise<Answered> {
   if (s.projectId === null) return { ok: false, status: 404, error: 'There is no such project.' };
   const lane = laneFor(a.laneId, s.lanes);
   if (lane === null) {
@@ -160,8 +183,68 @@ async function answer(s: Snapshot, a: Asked, fileGate: LoginThrottle | null): Pr
   }
   const outcome = ask({
     question: a.question, menus: s.menus, topicWords: s.settings.topicWords, lane, page, projectId: s.projectId, library: s.items, attached,
+    ...(extra === undefined ? {} : { extra: extra.items, libraryOff: extra.libraryOff }),
   });
-  return { ok: true, outcome, reply: toReply(outcome, s.messages, bot, menu, file), lane, page };
+  // What `ask` searched, for the written answer: the file sent with this question, the page's text and the visitor's
+  // saved files (0244), then the library unless the website answers from the page alone.
+  const searched = [
+    ...(attached === null ? [] : [attached]),
+    ...(extra?.items ?? []),
+    ...(extra?.libraryOff === true ? [] : s.items.filter((it) => it.projectId === s.projectId && inLane(it, lane))),
+  ];
+  return { ok: true, outcome, reply: toReply(outcome, s.messages, bot, menu, file), lane, page, searched };
+}
+
+/** What app.assistant_outputs answers (0245): a website's switch, long answers and letterhead. */
+export async function outputsOf(sql: postgres.ISql, websiteId: string | null): Promise<SiteOutputs> {
+  const [row] = await sql<{ v: SiteOutputs }[]>`select app.assistant_outputs(${websiteId}::uuid) as v`;
+  if (row === undefined) throw new Error('impossible: a select of one function returned no row');
+  return row.v;
+}
+
+/**
+ * 0245 · THE REPLY, WRITTEN FROM WHAT WAS FOUND (assistant/answer.ts `composeReply`): the engine's ranking read as
+ * candidates — this question's passages, then, for a follow-up, those of the last question with this one — and the
+ * engine's own reply as the fallback. The website's settings and its spend go through the pool, so a receipt is kept
+ * whatever becomes of the request's own transaction.
+ */
+export async function written(sql: postgres.Sql, s: Snapshot, a: Asked, r: Extract<Answered, { ok: true }>, websiteId: string | null, sealer: Sealer,
+  log: FastifyBaseLogger): Promise<Composed> {
+  const outputs = await outputsOf(sql, websiteId);
+  const rankings = [inPlaceOrder(rank(a.question, r.searched, r.page).scored, r.page)];
+  const before = [...a.history].reverse().find((t) => t.from === 'person');
+  if (before !== undefined) rankings.push(inPlaceOrder(rank(`${before.text} ${a.question}`, r.searched, r.page).scored, r.page));
+  const bot = s.settings.bot;
+  return composeReply({
+    question: a.question,
+    history: a.history,
+    candidates: candidatesFrom(rankings, s.menus),
+    website: { outputs, bot, notfound: fill(s.messages.notfound, bot, menuWord(r.page, s.menus)) },
+    extract: r.reply,
+  }, {
+    write: (q, history, sources, opts) => runAssistantAnswer(q, history, sources, { botName: opts.botName, language: opts.language }),
+    spent: async (id, cost) => { await sql`select app.assistant_ai_spent(${id}::uuid, ${cost}::numeric)`; },
+    sealer,
+    fellBack: (why, detail) => log.warn({ why, detail }, 'assistant answer given as the exact passages'),
+  });
+}
+
+/** POST …/pdf: the answer a reply carried, sealed by this server, printed on the website's letterhead. */
+export async function sendAnswerPdf(sql: postgres.Sql, sealer: Sealer, body: unknown, websiteId: string | null, address: string, reply: FastifyReply): Promise<FastifyReply> {
+  const b = obj(body);
+  const answer = sealer.open(b['doc'], b['seal']);
+  if (answer === null) return reply.code(400).send({ error: 'This answer cannot be made into a PDF. Ask the question again.' });
+  const outputs = await outputsOf(sql, websiteId);
+  if (answer.websiteId !== outputs.websiteId) return reply.code(400).send({ error: 'This answer cannot be made into a PDF. Ask the question again.' });
+  const lh = outputs.letterhead;
+  if ([lh.company, lh.tagline, lh.address, lh.web, lh.footer, lh.signOff, lh.confidential].some((t) => pdfText(t) === null)) {
+    return reply.code(422).send({ error: 'The letterhead has letters the PDF cannot print yet. Use Print instead.' });
+  }
+  const sources = answer.sources.map((src) => (src.href === undefined || !src.href.startsWith('/') || src.href.startsWith('//') ? src : { ...src, href: `${address}${src.href}` }));
+  const pdf = await renderAnswerPdf({ ...answer, sources }, lh);
+  const name = answer.question.replace(/[^A-Za-z0-9 ]+/g, ' ').trim().split(/\s+/).slice(0, 6).join('-').toLowerCase() || 'answer';
+  return reply.header('content-type', 'application/pdf').header('cache-control', 'no-store')
+    .header('content-disposition', `inline; filename="${name}.pdf"`).send(pdf);
 }
 
 /**
@@ -169,7 +252,7 @@ async function answer(s: Snapshot, a: Asked, fileGate: LoginThrottle | null): Pr
  * refusals that mean "not now" rather than "not allowed": 55000 is the functions' own (the last lane, a project
  * with items, a page address already used), 23505 a duplicate two admins raced to.
  */
-async function call<T>(tx: OrgTx, request: FastifyRequest, reply: DeferredReply, run: (sp: OrgTx) => Promise<T>): Promise<T | DeferredReply> {
+export async function call<T>(tx: OrgTx, request: FastifyRequest, reply: DeferredReply, run: (sp: OrgTx) => Promise<T>): Promise<T | DeferredReply> {
   try {
     return await cms(tx, request, reply, run);
   } catch (error) {
@@ -181,7 +264,7 @@ async function call<T>(tx: OrgTx, request: FastifyRequest, reply: DeferredReply,
 }
 
 /** The jsonb a function answers, through `call`. */
-async function callJson<T>(tx: OrgTx, request: FastifyRequest, reply: DeferredReply, run: (sp: OrgTx) => Promise<{ v: T }[]>): Promise<T | DeferredReply> {
+export async function callJson<T>(tx: OrgTx, request: FastifyRequest, reply: DeferredReply, run: (sp: OrgTx) => Promise<{ v: T }[]>): Promise<T | DeferredReply> {
   return call(tx, request, reply, async (sp) => {
     const [row] = await run(sp);
     if (row === undefined) throw new Error('impossible: a select of one function returned no row');
@@ -189,7 +272,26 @@ async function callJson<T>(tx: OrgTx, request: FastifyRequest, reply: DeferredRe
   });
 }
 
-export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrapper, sql: postgres.Sql, options: { throttle: ThrottleConfig }): void {
+/**
+ * The website an admin call is for: `?website=<id>`, or null (this app's own) when there is none. An id that is not
+ * an id names no website: the database's 404 for one that has gone, said here for one that never was.
+ */
+export function websiteOf(request: FastifyRequest): { ok: true; id: string | null } | { ok: false } {
+  const raw = obj(request.query)['website'];
+  if (raw === undefined || raw === '') return { ok: true, id: null };
+  const id = idOf(raw);
+  return id === null ? { ok: false } : { ok: true, id };
+}
+export const NO_WEBSITE = 'There is no such website.';
+
+export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrapper, sql: postgres.Sql, options: {
+  throttle: ThrottleConfig; publicUrl: string; jwtSecret: string;
+  /** 0244: saved chats and the page's own text (routes/assistant-chats.ts); absent, every question is answered as before. */
+  chats?: AssistantChats;
+}): void {
+  const sealer = sealerFor(options.jwtSecret);
+  /** PDFs made, across all visitors: each takes a moment of the server's time. */
+  const pdfGate = new LoginThrottle(options.throttle, PDFS_PER_MINUTE);
   /*
    * The public chat's limits. IN-PROCESS, as the login's are (auth/throttle.ts says why). Global only, on purpose:
    * a per-address limit tight enough to matter would refuse an office behind one address, and every e2e worker
@@ -203,8 +305,9 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
   app.get('/v1/assistant/config', async (request, reply) => {
     const q = obj(request.query);
     const path = typeof q['path'] === 'string' && q['path'].length <= 2000 ? q['path'] : '/';
-    const [row] = await sql<SnapshotRow[]>`select app.assistant_snapshot(${null}::uuid, false) as v`;
-    return reply.header('cache-control', 'no-store').send(configOf(snapshotOf(row), path));
+    const [row] = await sql<SnapshotRow[]>`select app.assistant_snapshot(${null}::uuid, ${null}::uuid, false) as v`;
+    const outputs = await outputsOf(sql, null);
+    return reply.header('cache-control', 'no-store').send({ ...configOf(snapshotOf(row), path), writes: outputs.aiAnswers && !outputs.capReached });
   });
 
   app.post('/v1/assistant/chat', { bodyLimit: FILE_BODY_LIMIT }, async (request, reply) => {
@@ -212,47 +315,73 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
     if (!gate.ok) return reply.code(429).header('retry-after', String(gate.retryAfterSeconds)).send({ error: BUSY(gate.retryAfterSeconds) });
     const a = readAsk(request.body);
     if ('error' in a) return reply.code(a.status).send({ error: a.error });
-    const [row] = await sql<SnapshotRow[]>`select app.assistant_snapshot(${a.projectId}::uuid, true) as v`;
+    const [row] = await sql<SnapshotRow[]>`select app.assistant_snapshot(${null}::uuid, ${a.projectId}::uuid, true) as v`;
     const s = snapshotOf(row);
     if (!s.settings.onSite) return reply.code(403).send({ error: 'The assistant is switched off on this site.' });
     // `stocked` is about the project read; an id that names no project is answer()'s 404, as before, not this.
     if (s.projectId !== null && !s.stocked) return reply.code(403).send({ error: UNSTOCKED });
-    const r = await answer(s, a, fileGate);
+    // 0244: the page's own text and the visitor's saved files first, and the question and its reply kept in their chat.
+    const body = obj(request.body);
+    const turn = options.chats === undefined || !options.chats.wanted(body) ? null
+      : await options.chats.begin(request, body, { websiteId: await homeWebsite(sql), home: true }, a);
+    if (turn !== null && !turn.ok) return reply.code(turn.status).send({ error: turn.error });
+    const r = await answer(s, a, fileGate, turn?.extra);
     if (!r.ok) {
       if (r.retryAfter !== undefined) reply.header('retry-after', String(r.retryAfter));
       return reply.code(r.status).send({ error: r.error });
     }
     // Never a trace: how the answer was found is for the admin's Try it panel only. With it, the words Talk says when
     // it was asked by voice, and the quoted notes' pictures (routes/assistant-media.ts).
-    const media = await replyMedia(r.reply, {
+    // 0245: written from what was found when the website's AI switch is on, the exact passages otherwise; the chat
+    // keeps the reply as it was shown, written or quoted, with its sources.
+    const composed = await written(sql, s, a, r, null, sealer, request.log);
+    const chat = turn === null ? null : await turn.save(composed);
+    const media = await replyMedia(composed, {
       talk: obj(request.body)['talk'] === true,
       read: (ids) => notePictures(sql, ids),
       missing: (err) => request.log.warn({ err }, 'assistant reply sent without its pictures'),
     });
-    return reply.header('cache-control', 'no-store').send({ ...r.reply, ...media });
+    return reply.header('cache-control', 'no-store').send({ ...composed, ...media, ...(chat === null ? {} : { chat }) });
+  });
+
+  // 0245: a reply's answer as a PDF on this app's letterhead (its own website's, tab 07).
+  app.post('/v1/assistant/pdf', { bodyLimit: 512 * 1024 }, async (request, reply) => {
+    const gate = pdfGate.check(null, Date.now());
+    if (!gate.ok) return reply.code(429).header('retry-after', String(gate.retryAfterSeconds)).send({ error: BUSY(gate.retryAfterSeconds) });
+    return sendAnswerPdf(sql, sealer, request.body, null, options.publicUrl.replace(/\/+$/, ''), reply);
   });
 
   /* ── his admin tabs ── */
 
   const base = '/v1/admin/cms/assistant';
 
-  app.get(base, orgRoute(async ({ tx, request, reply }) => callJson<unknown>(tx, request, reply, (sp) => sp`select app.cms_assistant() as v`)));
+  app.get(base, orgRoute(async ({ tx, request, reply }) => {
+    const site = websiteOf(request);
+    if (!site.ok) return reply.code(404).send({ error: NO_WEBSITE });
+    const state = await callJson<Record<string, unknown>>(tx, request, reply, (sp) => sp`select app.cms_assistant(${site.id}::uuid) as v`);
+    return isReply(state) ? state : { ...state, appAddress: options.publicUrl };
+  }));
 
   // Tab 07 Try it: the customer's chat, as it would answer, with how it found the answer. Works with the assistant off the site.
   app.post(`${base}/try`, { bodyLimit: FILE_BODY_LIMIT }, orgRoute(async ({ tx, request, reply }) => {
     const a = readAsk(request.body);
     if ('error' in a) return reply.code(a.status).send({ error: a.error });
+    const site = websiteOf(request);
+    if (!site.ok) return reply.code(404).send({ error: NO_WEBSITE });
+    // The website's LIVE rows, published or not: Try it is how an admin checks a setup before publishing it.
     const s = await call(tx, request, reply, async (sp) => {
       await sp`select app.require_cms('Content')`;
-      return snapshotOf((await sp<SnapshotRow[]>`select app.assistant_snapshot(${a.projectId}::uuid, true) as v`)[0]);
+      return snapshotOf((await sp<SnapshotRow[]>`select app.assistant_snapshot(${site.id}::uuid, ${a.projectId}::uuid, true) as v`)[0]);
     });
     if (isReply(s)) return s;
     const r = await answer(s, a, null);
     if (!r.ok) return reply.code(r.status).send({ error: r.error });
-    const tried: AssistantTryReply = { ...r.reply, trace: toTrace(r.outcome, r.lane, r.page, s.menus) };
+    // 0245: as the customer would get it, written from what was found when the website's switch is on.
+    const composed = await written(sql, s, a, r, site.id, sealer, request.log);
+    const tried: AssistantTryReply & Composed = { ...composed, trace: toTrace(r.outcome, r.lane, r.page, s.menus) };
     // As a customer would get it: with the quoted notes' pictures (routes/assistant-media.ts). Read in his own
     // transaction, not a second connection, inside a savepoint so a failure leaves the transaction whole.
-    const media = await replyMedia(r.reply, {
+    const media = await replyMedia(composed, {
       talk: false,
       read: (ids) => tx.savepoint((sp) => notePictures(sp, ids)),
       missing: (err) => request.log.warn({ err }, 'assistant Try it answer sent without its pictures'),
@@ -273,9 +402,27 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
     if (typeof idle !== 'number' || !Number.isInteger(idle)) return reply.code(400).send({ error: 'Seconds of silence is a whole number from 3 to 600.' });
     if (typeof maxMB !== 'number' || !Number.isInteger(maxMB)) return reply.code(400).send({ error: 'The largest customer file is a whole number of MB from 1 to 5.' });
     if (!Object.values(m as Record<string, unknown>).every((v) => typeof v === 'string')) return reply.code(400).send({ error: 'Every message is words.' });
-    const done = await call(tx, request, reply, (sp) => sp`select app.cms_assistant_settings_save(${bot}::text, ${idle}::integer, ${contact}::text,
+    const site = websiteOf(request);
+    if (!site.ok) return reply.code(404).send({ error: NO_WEBSITE });
+    const done = await call(tx, request, reply, (sp) => sp`select app.cms_assistant_settings_save(${site.id}::uuid, ${bot}::text, ${idle}::integer, ${contact}::text,
       ${maxMB}::integer, ${topic}::text, ${onSite}::boolean, ${JSON.stringify(m)}::text::jsonb)`);
     return isReply(done) ? done : { ok: true };
+  }));
+
+  /* 0245 · sir's tab 07: answers written with AI, long answers, the letterhead and the month's AI cap, per website. */
+  app.get(`${base}/outputs`, orgRoute(async ({ tx, request, reply }) => {
+    const site = websiteOf(request);
+    if (!site.ok) return reply.code(404).send({ error: NO_WEBSITE });
+    return callJson<AssistantOutputs>(tx, request, reply, (sp) => sp`select app.cms_assistant_outputs(${site.id}::uuid) as v`);
+  }));
+
+  app.put(`${base}/outputs`, orgRoute(async ({ tx, request, reply }) => {
+    const site = websiteOf(request);
+    if (!site.ok) return reply.code(404).send({ error: NO_WEBSITE });
+    const b = obj(request.body);
+    // The function checks every field and refuses in words; only the shape is checked here.
+    if (typeof b['letterhead'] !== 'object' || b['letterhead'] === null) return reply.code(400).send({ error: 'Send the card\'s settings.' });
+    return callJson<AssistantOutputs>(tx, request, reply, (sp) => sp`select app.cms_assistant_outputs_save(${site.id}::uuid, ${JSON.stringify(b)}::text::jsonb) as v`);
   }));
 
   /* tab 03 Menus */
@@ -289,7 +436,9 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
   app.post(`${base}/menus`, orgRoute(async ({ tx, request, reply }) => {
     const v = menuIn(request.body);
     if (v === null) return reply.code(400).send({ error: MENU_SHAPE });
-    const done = await callJson<AssistantMenu>(tx, request, reply, (sp) => sp`select app.cms_assistant_menu_save(${null}::uuid, ${v.path}::text, ${v.keywords}::text, ${v.href}::text) as v`);
+    const site = websiteOf(request);
+    if (!site.ok) return reply.code(404).send({ error: NO_WEBSITE });
+    const done = await callJson<AssistantMenu>(tx, request, reply, (sp) => sp`select app.cms_assistant_menu_save(${site.id}::uuid, ${null}::uuid, ${v.path}::text, ${v.keywords}::text, ${v.href}::text) as v`);
     return isReply(done) ? done : reply.code(201).send(done);
   }));
 
@@ -298,7 +447,8 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
     if (id === null) return reply.code(404).send({ error: 'There is no such menu.' });
     const v = menuIn(request.body);
     if (v === null) return reply.code(400).send({ error: MENU_SHAPE });
-    return callJson<AssistantMenu>(tx, request, reply, (sp) => sp`select app.cms_assistant_menu_save(${id}::uuid, ${v.path}::text, ${v.keywords}::text, ${v.href}::text) as v`);
+    // A menu is changed on its own website, whichever is asked for.
+    return callJson<AssistantMenu>(tx, request, reply, (sp) => sp`select app.cms_assistant_menu_save(${null}::uuid, ${id}::uuid, ${v.path}::text, ${v.keywords}::text, ${v.href}::text) as v`);
   }));
 
   // Also taken off every item, lane and page that named it (the function does all three).
@@ -320,7 +470,9 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
   app.post(`${base}/lanes`, orgRoute(async ({ tx, request, reply }) => {
     const v = laneIn(request.body);
     if (v === null) return reply.code(400).send({ error: LANE_SHAPE });
-    const done = await callJson<AssistantLane>(tx, request, reply, (sp) => sp`select app.cms_assistant_lane_save(${null}::uuid, ${v.name}::text, ${v.everything}::boolean, ${sp.array(v.menuIds)}::text[]) as v`);
+    const site = websiteOf(request);
+    if (!site.ok) return reply.code(404).send({ error: NO_WEBSITE });
+    const done = await callJson<AssistantLane>(tx, request, reply, (sp) => sp`select app.cms_assistant_lane_save(${site.id}::uuid, ${null}::uuid, ${v.name}::text, ${v.everything}::boolean, ${sp.array(v.menuIds)}::text[]) as v`);
     return isReply(done) ? done : reply.code(201).send(done);
   }));
 
@@ -329,7 +481,7 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
     if (id === null) return reply.code(404).send({ error: 'There is no such lane.' });
     const v = laneIn(request.body);
     if (v === null) return reply.code(400).send({ error: LANE_SHAPE });
-    return callJson<AssistantLane>(tx, request, reply, (sp) => sp`select app.cms_assistant_lane_save(${id}::uuid, ${v.name}::text, ${v.everything}::boolean, ${sp.array(v.menuIds)}::text[]) as v`);
+    return callJson<AssistantLane>(tx, request, reply, (sp) => sp`select app.cms_assistant_lane_save(${null}::uuid, ${id}::uuid, ${v.name}::text, ${v.everything}::boolean, ${sp.array(v.menuIds)}::text[]) as v`);
   }));
 
   app.delete(`${base}/lanes/:id`, orgRoute(async ({ tx, request, reply }) => {
@@ -356,7 +508,9 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
     const v = pageIn(request.body);
     if (v === null) return reply.code(400).send({ error: PAGE_SHAPE });
     if (v === 'menu') return reply.code(404).send({ error: PAGE_MENU });
-    const done = await callJson<AssistantPage>(tx, request, reply, (sp) => sp`select app.cms_assistant_page_save(${null}::uuid, ${v.name}::text, ${v.match}::text,
+    const site = websiteOf(request);
+    if (!site.ok) return reply.code(404).send({ error: NO_WEBSITE });
+    const done = await callJson<AssistantPage>(tx, request, reply, (sp) => sp`select app.cms_assistant_page_save(${site.id}::uuid, ${null}::uuid, ${v.name}::text, ${v.match}::text,
       ${v.menuId}::uuid, ${v.opening}::text, ${sp.array(v.quick)}::text[]) as v`);
     return isReply(done) ? done : reply.code(201).send(done);
   }));
@@ -367,7 +521,7 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
     const v = pageIn(request.body);
     if (v === null) return reply.code(400).send({ error: PAGE_SHAPE });
     if (v === 'menu') return reply.code(404).send({ error: PAGE_MENU });
-    return callJson<AssistantPage>(tx, request, reply, (sp) => sp`select app.cms_assistant_page_save(${id}::uuid, ${v.name}::text, ${v.match}::text,
+    return callJson<AssistantPage>(tx, request, reply, (sp) => sp`select app.cms_assistant_page_save(${null}::uuid, ${id}::uuid, ${v.name}::text, ${v.match}::text,
       ${v.menuId}::uuid, ${v.opening}::text, ${sp.array(v.quick)}::text[]) as v`);
   }));
 
@@ -382,7 +536,9 @@ export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrappe
   app.post(`${base}/projects`, orgRoute(async ({ tx, request, reply }) => {
     const name = text(obj(request.body)['name'], 500);
     if (name === null) return reply.code(400).send({ error: 'Type a project name, 80 characters at most.' });
-    const done = await callJson<unknown>(tx, request, reply, (sp) => sp`select app.cms_assistant_project_add(${name}::text) as v`);
+    const site = websiteOf(request);
+    if (!site.ok) return reply.code(404).send({ error: NO_WEBSITE });
+    const done = await callJson<unknown>(tx, request, reply, (sp) => sp`select app.cms_assistant_project_add(${site.id}::uuid, ${name}::text) as v`);
     return isReply(done) ? done : reply.code(201).send(done);
   }));
 

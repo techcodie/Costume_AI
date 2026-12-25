@@ -35,7 +35,7 @@ import {
   anthropicCostUsd,
   anthropicProvider,
 } from '../src/providers/anthropic.js';
-import { ASK_REPLY, RESEARCH_ANSWER } from '../src/capabilities.js';
+import { ASK_REPLY, ASSISTANT_ANSWER, RESEARCH_ANSWER } from '../src/capabilities.js';
 import { priceFor } from '../src/providers/batch-runner.js';
 import { PRICE_STALE_AFTER_DAYS } from '../src/providers/openai.js';
 
@@ -160,7 +160,7 @@ describe('the Anthropic price table', () => {
   });
 
   it('prices the model each capability sends — a missing row would make every answer cost UNKNOWN', () => {
-    for (const capability of [RESEARCH_ANSWER, ASK_REPLY]) {
+    for (const capability of [RESEARCH_ANSWER, ASSISTANT_ANSWER, ASK_REPLY]) {
       expect(priceFor(ANTHROPIC_PRICES, capability.model), `${capability.name} sends ${capability.model}`).not.toBeNull();
     }
   });

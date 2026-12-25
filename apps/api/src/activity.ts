@@ -75,7 +75,7 @@ export async function recordActivity(tx: OrgTx, entry: ActivityEntry, request?: 
   if (request !== undefined) request.activityOrg = entry.orgId;
 }
 
-interface Row {
+export interface Row {
   id: string; project_id: string | null; actor_user_id: string; actor_name: string | null; verb: string;
   entity_kind: string; entity_identity: string; summary: string; created_at: Date;
 }
@@ -92,7 +92,7 @@ function parseCursor(raw: unknown): { at: string; id: string } | null {
 }
 
 /** Which of these records still exist, with their names today and the parent their links need: one read per kind. */
-async function existing(tx: OrgTx, rows: Row[]): Promise<Map<string, { label: string; parent: string | null }>> {
+export async function existing(tx: OrgTx, rows: Row[]): Promise<Map<string, { label: string; parent: string | null }>> {
   const out = new Map<string, { label: string; parent: string | null }>();
   const byKind = new Map<string, string[]>();
   for (const r of rows) {
