@@ -299,7 +299,7 @@ export const scripts = pgTable('scripts', {
   revision: jsonb('revision'),
   /** ParseResult.stats. */
   parseStats: jsonb('parse_stats'),
-  /** 0242. HeadingHints the parse was given, so a re-parse gives the same scenes; NULL when it was given none. */
+  /** 0249. HeadingHints the parse was given, so a re-parse gives the same scenes; NULL when it was given none. */
   headingHints: jsonb('heading_hints'),
 
   pageCount: integer('page_count'),
