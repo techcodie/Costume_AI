@@ -172,6 +172,11 @@ services:
       # Courier Partners' Shiprocket connection: the key each studio's Shiprocket sign-in is encrypted with
       # (32 random bytes, base64). Empty: Shiprocket cannot be connected, and Courier Partners says so.
       SHIPROCKET_CREDENTIALS_KEY: ${SHIPROCKET_CREDENTIALS_KEY:-}
+      # Heading hints on upload (.env.example): off unless set to on. Empty: the provider's own small model, and
+      # the built-in cost limit for one call.
+      HEADING_HINTS_ENABLED: ${HEADING_HINTS_ENABLED:-off}
+      HEADING_HINTS_MODEL: ${HEADING_HINTS_MODEL:-}
+      HEADING_HINTS_MAX_COST_USD: ${HEADING_HINTS_MAX_COST_USD:-}
     healthcheck:
       test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3001/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 10s
