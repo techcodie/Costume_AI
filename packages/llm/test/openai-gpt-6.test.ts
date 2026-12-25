@@ -41,4 +41,9 @@ describe('gpt-6-luna', () => {
     vi.stubEnv('OPENAI_MODEL', 'gpt-6-luna');
     expect(openaiProvider.modelFor({ promptVersion: 'test' })).toBe('gpt-6-luna');
   });
+
+  it.each([undefined, '', '  '])('is the default when OPENAI_MODEL is %j', (value) => {
+    vi.stubEnv('OPENAI_MODEL', value);
+    expect(openaiProvider.modelFor({ promptVersion: 'test' })).toBe('gpt-6-luna');
+  });
 });

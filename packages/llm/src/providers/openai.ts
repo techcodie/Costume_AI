@@ -48,7 +48,7 @@ const ENDPOINT = 'https://api.openai.com/v1/chat/completions';
  * Changing this changes what a run costs by a multiple, not a margin. See
  * PRICES below before touching it.
  */
-export const DEFAULT_MODEL = 'gpt-5-nano';
+export const DEFAULT_MODEL = 'gpt-6-luna';
 
 /**
  * Every model this adapter will call, and nothing else.
@@ -90,8 +90,7 @@ export interface OpenAiPrice extends TokenPrice {
 }
 
 export const PRICES: Record<OpenAiModel, OpenAiPrice> = {
-  // THE DEFAULT. ~$0.16 per full 82-scene run, which is what makes 30 runs fit
-  // in a $5 budget.
+  // The default until it was shut down on 2026-12-11.
   'gpt-5-nano': { input: 0.05, cachedInput: 0.005, output: 0.40 },
   // NOT ON OPENAI'S PRICING PAGE as of 2026-11-20 (developers.openai.com/api/docs/pricing):
   // these are the 2026-08-14 figures, unverified since. Treat its cost as an
@@ -102,7 +101,7 @@ export const PRICES: Record<OpenAiModel, OpenAiPrice> = {
   // IN $5 — at these rates the same budget buys about 6. Selectable on purpose,
   // for a deliberate quality comparison, not as a casual default.
   'gpt-5-mini': { input: 0.25, cachedInput: 0.025, output: 2.00 },
-  // Standard tier, read 2026-12-23 at developers.openai.com/api/docs/pricing. The deprecations page
+  // THE DEFAULT. Standard tier, read 2026-12-23 at developers.openai.com/api/docs/pricing. The deprecations page
   // beside it lists the three models above as shut down.
   'gpt-6-luna': { input: 0.10, cachedInput: 0.01, output: 0.50 },
 };
@@ -147,7 +146,8 @@ export const openaiProvider: LlmProvider = {
   name: 'openai',
 
   /**
-   * Default {@link DEFAULT_MODEL}; anything outside {@link SUPPORTED_MODELS} is
+   * Default {@link DEFAULT_MODEL}, also for an empty OPENAI_MODEL, which is what
+   * docker-compose.prod.yml passes when it is not set; anything outside {@link SUPPORTED_MODELS} is
    * a HARD ERROR rather than a pass-through.
    *
    * Passing an unknown id through would reach the API, bill at a rate absent
@@ -156,7 +156,7 @@ export const openaiProvider: LlmProvider = {
    * is free.
    */
   modelFor(options: ExtractOptions): string {
-    const model = options.model ?? process.env['OPENAI_MODEL'] ?? DEFAULT_MODEL;
+    const model = options.model ?? (process.env['OPENAI_MODEL']?.trim() || DEFAULT_MODEL);
     if (!(SUPPORTED_MODELS as readonly string[]).includes(model)) {
       throw new ProviderUnavailableError(
         'openai',

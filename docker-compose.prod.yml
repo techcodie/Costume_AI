@@ -144,6 +144,8 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # Under LLM_PROVIDER=openai. Empty: the default in packages/llm/src/providers/openai.ts.
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
       # Free or cheap providers, for trying every AI feature first (.env.example, FREE OR CHEAP PROVIDERS).
       # Empty changes nothing: text stays on LLM_PROVIDER, pictures on OpenAI, speech on OpenAI.
       LLM_BASE_URL: ${LLM_BASE_URL:-}
