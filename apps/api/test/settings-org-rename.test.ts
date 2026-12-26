@@ -143,7 +143,7 @@ describe('the organisation rename', () => {
 describe('GET /v1/settings names the AI services and models in use — names only', () => {
   const VARS = [
     'LLM_PROVIDER', 'LLM_BASE_URL', 'LLM_MODEL', 'LLM_API_KEY', 'LLM_VISION_MODEL', 'LLM_PRICE_INPUT_PER_MTOK', 'LLM_PRICE_OUTPUT_PER_MTOK',
-    'IMAGE_PROVIDER', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_AI_TOKEN', 'CLOUDFLARE_IMAGE_MODEL',
+    'BREAKDOWN_PROVIDER', 'OPENAI_MODEL', 'IMAGE_PROVIDER', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_AI_TOKEN', 'CLOUDFLARE_IMAGE_MODEL',
     'TRANSCRIBE_PROVIDER', 'TRANSCRIBE_BASE_URL', 'TRANSCRIBE_MODEL', 'TRANSCRIBE_API_KEY',
   ] as const;
 
@@ -163,7 +163,12 @@ describe('GET /v1/settings names the AI services and models in use — names onl
       expect(body['llm']).toMatchObject({
         provider: 'compat', fake: false, model: 'gemini-2.5-flash',
         compat: { host: 'generativelanguage.googleapis.com', model: 'gemini-2.5-flash', visionModel: 'gemini-2.5-flash', priced: false, missing: [] },
+        breakdown: null,
       });
+      // The script breakdown sent somewhere else is named, by service and model.
+      process.env['BREAKDOWN_PROVIDER'] = 'openai';
+      const split = (await app.inject({ method: 'GET', url: '/v1/settings', headers: auth(userA, ORG_A) })).json() as { llm: unknown };
+      expect(split.llm).toMatchObject({ provider: 'compat', breakdown: { provider: 'openai', model: 'gpt-6-luna' } });
       expect(body['images']).toEqual({ provider: 'cloudflare', model: '@cf/black-forest-labs/flux-1-schnell', problem: null });
       expect(body['transcription']).toEqual({ provider: 'compat', model: 'whisper-large-v3-turbo', ready: true, problem: null });
       for (const secret of ['settings-test-llm-key-NOT-REAL', 'settings-test-cf-token-NOT-REAL', 'settings-test-stt-key-NOT-REAL', 'acct-settings-test', '/v1beta/openai']) {

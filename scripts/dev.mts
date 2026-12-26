@@ -101,7 +101,7 @@ try { process.loadEnvFile(path.join(ROOT, '.env')); } catch { /* no .env; fake i
  */
 const LLM_ENV: Record<string, string> = {};
 for (const name of [
-  'LLM_PROVIDER', 'OPENAI_API_KEY', 'OPENAI_MODEL', 'ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL',
+  'LLM_PROVIDER', 'BREAKDOWN_PROVIDER', 'BREAKDOWN_OPENAI_API_KEY', 'OPENAI_API_KEY', 'OPENAI_MODEL', 'ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL',
   'LLM_MIN_INTERVAL_MS', 'OPENAI_MIN_INTERVAL_MS', 'ANTHROPIC_MIN_INTERVAL_MS',
 ]) {
   const value = process.env[name];

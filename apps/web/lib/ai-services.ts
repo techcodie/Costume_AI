@@ -14,6 +14,8 @@ export interface LlmSettings {
   shipsAs: string;
   /** LLM_MODEL under compat; `fake` for the fake; null on Anthropic, where each answer names its own model. */
   model?: string | null;
+  /** The service the script breakdown goes to, when it is not the one above. */
+  breakdown?: { provider: string; model: string | null } | null;
   compat?: { host: string | null; model: string | null; visionModel: string | null; priced: boolean; missing: string[] } | null;
 }
 
@@ -24,7 +26,7 @@ export interface AiServiceSettings {
 }
 
 export interface AiServiceLine {
-  key: 'text-model' | 'vision' | 'text-price' | 'images' | 'transcription';
+  key: 'text-model' | 'breakdown' | 'vision' | 'text-price' | 'images' | 'transcription';
   label: string;
   value: string;
   note: string | null;
@@ -60,6 +62,15 @@ export function aiServiceLines(s: AiServiceSettings): AiServiceLine[] {
     });
   } else if (s.llm.provider === 'anthropic') {
     out.push({ key: 'text-model', label: 'Text model', value: 'Anthropic', note: 'Each answer names the model that wrote it.' });
+  }
+  const b = s.llm.breakdown ?? null;
+  if (b !== null) {
+    out.push({
+      key: 'breakdown',
+      label: 'Script breakdown',
+      value: `${b.provider === 'openai' ? 'OpenAI' : b.provider} · ${b.model ?? 'model not recognised'}`,
+      note: 'Used for heading hints, moods, costume briefs, looks and garment choices, so those parts of a script go to this service.',
+    });
   }
   if (s.images !== undefined) {
     out.push({

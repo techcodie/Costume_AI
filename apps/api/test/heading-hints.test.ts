@@ -33,7 +33,7 @@ import { TEST_STORAGE } from './s3-url.js';
 
 const PARSER_TESTS = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../packages/screenplay-parser/test');
 const ORG = 'c1c1c1c1-cccc-4ccc-8ccc-cccccccccccc';
-const VARS = ['HEADING_HINTS_ENABLED', 'HEADING_HINTS_MODEL', 'HEADING_HINTS_MAX_COST_USD', 'LLM_PROVIDER', 'OPENAI_API_KEY'] as const;
+const VARS = ['HEADING_HINTS_ENABLED', 'HEADING_HINTS_MODEL', 'HEADING_HINTS_MAX_COST_USD', 'LLM_PROVIDER', 'OPENAI_API_KEY', 'BREAKDOWN_PROVIDER', 'BREAKDOWN_OPENAI_API_KEY'] as const;
 
 let app: FastifyInstance;
 let owner: postgres.Sql;
@@ -362,8 +362,12 @@ describe('against a service over HTTP', () => {
     expect(userMessage()).toContain('VESNA [email] [phone]');
   });
 
-  it('LLM_PROVIDER=openai asks OpenAI itself, at a price that is known, or not at all', async () => {
-    const env = { LLM_PROVIDER: 'openai', OPENAI_API_KEY: 'test-not-a-key' };
+  it.each([
+    ['LLM_PROVIDER=openai', { LLM_PROVIDER: 'openai', OPENAI_API_KEY: 'test-not-a-key' }],
+    // The rest of the server on a compatible service at price 0.
+    ['BREAKDOWN_PROVIDER=openai', { LLM_PROVIDER: 'compat', BREAKDOWN_PROVIDER: 'openai', BREAKDOWN_OPENAI_API_KEY: 'test-not-a-key' }],
+  ])('%s asks OpenAI itself, at a price that is known, or not at all', async (_name, only) => {
+    const env = { ...process.env, ...only };
     Object.assign(process.env, env);
     const sent: { url: string; body: Record<string, unknown> }[] = [];
     vi.stubGlobal('fetch', async (url: string, init: { body: string }) => {

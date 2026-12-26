@@ -12,7 +12,7 @@
  * after the number reaches a panel is not a guard.
  */
 import {
-  BATCH_PATIENCE, checkLook, completeJson, completeJsonCostUsd, currentUsage, defaultProviderName, estimateTokens,
+  BATCH_PATIENCE, breakdownProviderName, checkLook, completeJson, completeJsonCostUsd, estimateTokens,
   LOOK_JSON_SCHEMA, LOOK_OUTPUT_TOKENS, LOOK_PROMPT_VERSION, LOOK_SYSTEM_PROMPT, MAX_OUTFIT_ITEMS,
   MEASURED_OUTPUT_TOKENS_PER_SCENE, renderLookWithin, requestTokenBudgetFor, serviceLimitMessage,
   type ProviderName, type ServiceLimit,
@@ -40,7 +40,7 @@ export async function projectLooks(
   inputTokens: number; outputTokens: number;
   costUsd: number | null;
 }> {
-  const provider = defaultProviderName();
+  const provider = breakdownProviderName();
   const draws = lookDrawsFor(provider);
   const budget = provider === 'compat' ? requestTokenBudgetFor('compat') : null;
   const { scenes, log } = await loadBreakdown(tx, input.scriptId);
@@ -222,14 +222,12 @@ export function lookRunCeiling(costumes: number): number {
  * guard was the eval CLI — it was unreachable from here and therefore
  * unprovable from here.
  *
- * Takes the run's starting figure rather than reading an absolute: the
- * accumulator is process-wide and shared with anything else in flight, so only
- * the DELTA belongs to this run. Concurrency inflates that delta, which aborts
- * early rather than late.
+ * Takes what THIS RUN's own calls were billed. It used to read the process-wide
+ * accumulator, which `completeJson` never adds to, so it could not fire; and
+ * one that did would stop a two-costume run for a colleague's analysis.
  */
-export function assertLookRunUnderCeiling(startUsd: number, ceilingUsd: number): void {
-  const spent = currentUsage().usd - startUsd;
-  if (spent > ceilingUsd) throw new LookCostCeiling(spent, ceilingUsd);
+export function assertLookRunUnderCeiling(spentUsd: number, ceilingUsd: number): void {
+  if (spentUsd > ceilingUsd) throw new LookCostCeiling(spentUsd, ceilingUsd);
 }
 
 /**
@@ -330,16 +328,10 @@ export async function runLooks(
   const wanted = input.only === undefined ? null : new Set(input.only);
   const costumes = wanted === null ? all : all.filter((c) => wanted.has(c.id));
 
-  /*
-   * `currentUsage()` is a process-wide accumulator shared with any other run in
-   * flight, so a concurrent analysis inflates this delta. That aborts EARLY
-   * rather than late, which is the safe direction for a spend guard, and it is
-   * stated here rather than discovered.
-   */
   const ceiling = input.maxCostUsd ?? lookRunCeiling(costumes.length);
-  const startUsd = currentUsage().usd;
+  let spentUsd = 0;
 
-  const provider = defaultProviderName();
+  const provider = breakdownProviderName();
   const drawsEach = lookDrawsFor(provider);
   const budget = provider === 'compat' ? requestTokenBudgetFor('compat') : null;
   const run: LookRun = {
@@ -374,7 +366,8 @@ export async function runLooks(
     for (let i = 0; i < drawsEach; i += 1) {
       const draw = await drawLook(input.model, text);
       draws.push(draw);
-      assertLookRunUnderCeiling(startUsd, ceiling);
+      spentUsd += draw.costUsd ?? 0;
+      assertLookRunUnderCeiling(spentUsd, ceiling);
       if (draw.limit !== undefined) break;
     }
 
@@ -611,7 +604,7 @@ async function writeLook(
     ) values (
       ${input.orgId}::uuid, ${input.scriptId}::uuid, ${costume.id}, ${costume.character},
       ${tx.array(row.sceneRowIds)}, ${tx.json(row.items as never)}, ${row.notes},
-      ${row.confidence}, ${defaultProviderName() === 'compat' ? 'compat' : 'openai'}, ${input.model}, ${LOOK_PROMPT_VERSION},
+      ${row.confidence}, ${breakdownProviderName() === 'compat' ? 'compat' : 'openai'}, ${input.model}, ${LOOK_PROMPT_VERSION},
       ${row.inputTokens}, ${row.outputTokens}, ${row.costUsd},
       ${row.truncatedChars}, ${row.status}, ${tx.json(row.violations as never)},
       ${row.draws}, ${row.refusedDraws},

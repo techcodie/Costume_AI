@@ -80,7 +80,7 @@ import { propagationCandidates, tagsByScene } from '../breakdown/tags.js';
 import { LookCostCeiling, projectLooks, runLooks } from '../budget/looks.js';
 import type { Operation, OperationBody, SceneRef } from '../breakdown/types.js';
 import {
-  aggregationKey, atomicEntry, defaultProviderName, getProvider, ProviderUnavailableError,
+  aggregationKey, atomicEntry, breakdownProviderName, getProvider, ProviderUnavailableError,
 } from '@costume/llm';
 import { recordActivity } from '../activity.js';
 
@@ -1375,7 +1375,7 @@ export function registerScripts(
         // The project, so the proposer can narrow its colour enum to the
         // palette when one exists. Undefined would silently mean "no palette".
         projectId: script.project_id,
-        model: getProvider(defaultProviderName()).modelFor({ promptVersion: PROMPT_VERSION }),
+        model: getProvider(breakdownProviderName()).modelFor({ promptVersion: PROMPT_VERSION }),
         garments: wantChoice,
       });
       /*
@@ -3480,7 +3480,7 @@ export function registerScripts(
       return reply.code(404).send({ error: 'script not found' });
     }
 
-    const providerName = defaultProviderName();
+    const providerName = breakdownProviderName();
     const model = getProvider(providerName).modelFor({ promptVersion: PROMPT_VERSION });
     const raw = (request.query as { costumes?: string }).costumes;
     const only = raw === undefined || raw === '' ? undefined : raw.split(',');
@@ -3507,7 +3507,7 @@ export function registerScripts(
       return reply.code(404).send({ error: 'script not found' });
     }
 
-    const providerName = defaultProviderName();
+    const providerName = breakdownProviderName();
     if (providerName === 'fake') {
       // Refused rather than run: a fake look writes an empty outfit over a real
       // one, and the costume would silently drop out of the total.
@@ -3547,6 +3547,8 @@ export function registerScripts(
        * somebody to the logs for a number the response already had.
        */
       if (error instanceof LookCostCeiling) {
+        // Billed like any other run, so it is on the receipt like any other.
+        await recordUsage({ kind: 'look', inputTokens: null, outputTokens: null, costUsd: error.spentUsd });
         return reply.code(409).send({
           error: 'look run stopped at its cost ceiling',
           spentUsd: error.spentUsd,
@@ -4337,7 +4339,7 @@ export function registerScripts(
       q.scope === 'all' ? 'all' : q.scope === 'scene' ? 'scene' : 'missing';
     const limit = readLimit(q.limit);
     if (limit === null) return reply.code(400).send({ error: 'limit must be a whole number from 1 to 1000' });
-    const providerName = defaultProviderName();
+    const providerName = breakdownProviderName();
     const model = getProvider(providerName).modelFor({ promptVersion: PROMPT_VERSION });
 
     /*
@@ -4416,7 +4418,7 @@ export function registerScripts(
     if (scope === 'scene' && (q.scene === undefined || q.scene === '')) {
       return reply.code(400).send({ error: 'scope=scene requires a scene key' });
     }
-    const providerName = defaultProviderName();
+    const providerName = breakdownProviderName();
 
     try {
       const job = await analyseScript(tx, {
