@@ -67,6 +67,8 @@ export interface FakeDraw {
   reply?: { answer: string; covered: boolean; goTo: string };
   /** For `video_speakers`: the count to answer, whatever is listed — a test of the refusal of a mismatch. */
   speakerCount?: number;
+  /** For `heading_hint`: the whole answer. Unset, the fake names no heading style. */
+  headingHint?: unknown;
 }
 
 export interface FakeJsonPlan {
@@ -384,6 +386,11 @@ export function fakeCompleteJson(input: { schemaName: string; system?: string; u
       return { json: videoScriptAnswer(input.user ?? ''), ...shared };
     case 'video_garments':
       return { json: videoGarmentsAnswer(input.user ?? ''), ...shared };
+    case 'heading_hint':
+      return {
+        json: draw.headingHint ?? { language: 'unknown', headingStyles: [], intWords: [], extWords: [], timeOfDayWords: [] },
+        ...shared,
+      };
     default:
       throw new Error(
         `fakeCompleteJson has no answer for schema "${input.schemaName}". `

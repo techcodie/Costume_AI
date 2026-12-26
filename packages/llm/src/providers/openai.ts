@@ -48,7 +48,7 @@ const ENDPOINT = 'https://api.openai.com/v1/chat/completions';
  * Changing this changes what a run costs by a multiple, not a margin. See
  * PRICES below before touching it.
  */
-export const DEFAULT_MODEL = 'gpt-5-nano';
+export const DEFAULT_MODEL = 'gpt-6-luna';
 
 /**
  * Every model this adapter will call, and nothing else.
@@ -59,7 +59,7 @@ export const DEFAULT_MODEL = 'gpt-5-nano';
  * wrong-by-default for a model we have not thought about. A typo'd id reaching
  * the API would either 400 or, worse, bill at a rate we have no entry for.
  */
-export const SUPPORTED_MODELS = ['gpt-5-nano', 'gpt-4.1-nano', 'gpt-5-mini'] as const;
+export const SUPPORTED_MODELS = ['gpt-5-nano', 'gpt-4.1-nano', 'gpt-5-mini', 'gpt-6-luna'] as const;
 export type OpenAiModel = (typeof SUPPORTED_MODELS)[number];
 
 /**
@@ -90,8 +90,7 @@ export interface OpenAiPrice extends TokenPrice {
 }
 
 export const PRICES: Record<OpenAiModel, OpenAiPrice> = {
-  // THE DEFAULT. ~$0.16 per full 82-scene run, which is what makes 30 runs fit
-  // in a $5 budget.
+  // The default until it was shut down on 2026-12-11.
   'gpt-5-nano': { input: 0.05, cachedInput: 0.005, output: 0.40 },
   // NOT ON OPENAI'S PRICING PAGE as of 2026-11-20 (developers.openai.com/api/docs/pricing):
   // these are the 2026-08-14 figures, unverified since. Treat its cost as an
@@ -102,6 +101,9 @@ export const PRICES: Record<OpenAiModel, OpenAiPrice> = {
   // IN $5 — at these rates the same budget buys about 6. Selectable on purpose,
   // for a deliberate quality comparison, not as a casual default.
   'gpt-5-mini': { input: 0.25, cachedInput: 0.025, output: 2.00 },
+  // THE DEFAULT. Standard tier, read 2026-12-23 at developers.openai.com/api/docs/pricing. The deprecations page
+  // beside it lists the three models above as shut down.
+  'gpt-6-luna': { input: 0.10, cachedInput: 0.01, output: 0.50 },
 };
 
 /**
@@ -129,16 +131,23 @@ function apiKey(): string {
   return key;
 }
 
-/** gpt-5* are reasoning models; gpt-4.1* are not. */
+/** gpt-5* and gpt-6* are reasoning models; gpt-4.1* are not. */
 export function isReasoningModel(model: string): boolean {
-  return model.startsWith('gpt-5');
+  return model.startsWith('gpt-5') || model.startsWith('gpt-6');
 }
+
+type ReasoningEffort = 'minimal' | 'low' | 'medium' | 'high';
+
+/** gpt-6* has no `minimal`: its lowest is `none`. */
+const effortFor = (model: string, effort: ReasoningEffort): ReasoningEffort | 'none' =>
+  (effort === 'minimal' && model.startsWith('gpt-6') ? 'none' : effort);
 
 export const openaiProvider: LlmProvider = {
   name: 'openai',
 
   /**
-   * Default {@link DEFAULT_MODEL}; anything outside {@link SUPPORTED_MODELS} is
+   * Default {@link DEFAULT_MODEL}, also for an empty OPENAI_MODEL, which is what
+   * docker-compose.prod.yml passes when it is not set; anything outside {@link SUPPORTED_MODELS} is
    * a HARD ERROR rather than a pass-through.
    *
    * Passing an unknown id through would reach the API, bill at a rate absent
@@ -147,7 +156,7 @@ export const openaiProvider: LlmProvider = {
    * is free.
    */
   modelFor(options: ExtractOptions): string {
-    const model = options.model ?? process.env['OPENAI_MODEL'] ?? DEFAULT_MODEL;
+    const model = options.model ?? (process.env['OPENAI_MODEL']?.trim() || DEFAULT_MODEL);
     if (!(SUPPORTED_MODELS as readonly string[]).includes(model)) {
       throw new ProviderUnavailableError(
         'openai',
@@ -242,7 +251,7 @@ export const openaiProvider: LlmProvider = {
          * If quality turns out to need more, raise it DELIBERATELY and re-run
          * --dry-run first — the cost model changes with it.
          */
-        body['reasoning_effort'] = 'minimal';
+        body['reasoning_effort'] = effortFor(model, 'minimal');
       } else {
         // Deterministic, so two runs of the same prompt are comparable.
         body['temperature'] = 0;
@@ -447,7 +456,7 @@ export async function completeJson(input: {
    * Exposed so a caller whose task is judgement rather than extraction can ask
    * for more, and so the difference can be MEASURED rather than assumed.
    */
-  reasoningEffort?: 'minimal' | 'low' | 'medium' | 'high';
+  reasoningEffort?: ReasoningEffort;
   signal?: AbortSignal;
   /** Under LLM_PROVIDER=compat, how long the service's per-minute limit may be waited out. Default: one short wait. */
   patience?: Patience;
@@ -520,7 +529,7 @@ export async function completeJson(input: {
     },
   };
   if (isReasoningModel(input.model)) {
-    body['reasoning_effort'] = input.reasoningEffort ?? 'minimal';
+    body['reasoning_effort'] = effortFor(input.model, input.reasoningEffort ?? 'minimal');
   }
   else body['temperature'] = 0;
 

@@ -20,6 +20,51 @@ interface ReparsePreview {
   dropped: number; approvalsCarried: number;
   attached: { operations: number; analyses: number; tags: number; looks: number };
   analysesLosingTheirScene: number;
+  recordsLosingTheirScene: { table: string; rows: number }[];
+  operationsLosingTheirScene: { seq: number; pointsAt: string; named: string; says: string }[];
+}
+
+const count = (n: number, one: string, many: string): React.ReactElement => <><b>{n}</b> {n === 1 ? one : many}</>;
+
+/**
+ * What a re-parse would detach: saved work first, then every edit by name, because which ones is what a person
+ * decides on. Renders nothing when nothing would be lost.
+ */
+export function WhatWouldBeLost({ preview }: {
+  preview: Pick<ReparsePreview, 'analysesLosingTheirScene' | 'recordsLosingTheirScene' | 'operationsLosingTheirScene'>;
+}): React.ReactElement | null {
+  const analyses = preview.analysesLosingTheirScene;
+  const edits = preview.operationsLosingTheirScene;
+  const rowsIn = (table: string): number => preview.recordsLosingTheirScene.find((r) => r.table === table)?.rows ?? 0;
+  const outfits = rowsIn('costume_looks');
+  const garments = rowsIn('garment_choices');
+  // Any table this screen has no word for still counts: a new one must not go unsaid.
+  const others = preview.recordsLosingTheirScene
+    .filter((r) => !['scene_analyses', 'costume_looks', 'garment_choices'].includes(r.table))
+    .reduce((sum, r) => sum + r.rows, 0);
+  if (analyses + outfits + garments + others + edits.length === 0) return null;
+  return (
+    <div data-testid="preview-losses">
+      <p className="stale-banner__warn">⚠ Reading the script again would disconnect this saved work. It is not deleted, but it would no longer show on any scene or costume:</p>
+      <ul>
+        {analyses > 0 ? <li data-testid="preview-orphaned">{count(analyses, 'paid analysis', 'paid analyses')}</li> : null}
+        {outfits > 0 ? <li data-testid="preview-lost-outfits">{count(outfits, 'outfit description', 'outfit descriptions')}</li> : null}
+        {garments > 0 ? <li data-testid="preview-lost-garments">{count(garments, 'garment choice', 'garment choices')}</li> : null}
+        {others > 0 ? <li data-testid="preview-lost-others">{count(others, 'other saved record', 'other saved records')}</li> : null}
+        {edits.length > 0 ? (
+          <li data-testid="preview-lost-edits">
+            <details>
+              <summary>{count(edits.length, 'edit', 'edits')}, listed here</summary>
+              <ul>
+                {/* An edit that kept only the scene's internal key has no name a person would know. */}
+                {edits.map((e) => <li key={e.seq}>{e.named === e.pointsAt ? '' : `${e.named}: `}{e.says}</li>)}
+              </ul>
+            </details>
+          </li>
+        ) : null}
+      </ul>
+    </div>
+  );
 }
 
 export function StaleBanner({
@@ -147,15 +192,8 @@ export function StaleBanner({
                 {preview.attached.analyses} analyses, {preview.attached.tags} tags,{' '}
                 {preview.attached.looks} costume looks
               </li>
-              {preview.analysesLosingTheirScene > 0 ? (
-                <li className="stale-banner__warn" data-testid="preview-orphaned">
-                  ⚠ <b>{preview.analysesLosingTheirScene}</b> paid{' '}
-                  analys{preview.analysesLosingTheirScene === 1 ? 'is' : 'es'} would lose the
-                  scene they describe. They are not deleted, but they would no longer show on any
-                  scene.
-                </li>
-              ) : null}
             </ul>
+            <WhatWouldBeLost preview={preview} />
             <p className="stale-banner__note">This is only a preview: nothing has changed yet.</p>
           </div>
         ) : null}

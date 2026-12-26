@@ -1,4 +1,5 @@
 import type { BoundaryRuleId } from './rules/registry.js';
+import type { HeadingHints } from './heading-hints.js';
 
 /**
  * Domain types for the deterministic screenplay parser.
@@ -848,6 +849,23 @@ export type ParseWarningCode =
    */
   | 'declared_format_no_scene_heading'
   /**
+   * A PDF whose fonts do not say which letters their joined glyphs are, so its
+   * text came out garbled, and it was put right from the file itself. See
+   * extract/pdf-text-repair.ts.
+   */
+  | 'garbled_text_repaired'
+  /**
+   * Garbled PDF text that could not be put right: a letter shown as U+FFFD, or
+   * text left as the file gives it. Nothing is guessed.
+   */
+  | 'garbled_text_left'
+  /**
+   * Scene numbers the script prints and no scene here carries, one warning
+   * each. Raised for a repaired PDF split by heading hints: the script writes
+   * its headings another way too, and the hints do not describe it.
+   */
+  | 'skipped_scene_numbers'
+  /**
    * The INT./EXT. headings found are far fewer than the page count suggests,
    * so the density gate rejected the reading — and no other heading format
    * could take the document, so it stands rather than the whole document
@@ -1073,6 +1091,12 @@ export interface ParseOptions {
 
   /** User override from the "wrong format?" control in the UI. */
   forceHeaderStyle?: HeaderStyle;
+
+  /**
+   * How this script writes its headings, when the parser's own styles do not
+   * read it. Ignored for fdx and fountain. See heading-hints.ts.
+   */
+  headingHints?: HeadingHints;
 
   /** Stop after this many pages. Guards against runaway documents. */
   maxPages?: number;

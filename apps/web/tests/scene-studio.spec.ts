@@ -1348,6 +1348,43 @@ test.describe('a breakdown that predates the current parser', () => {
       await check.end({ timeout: 5 });
     }
   });
+
+  test('its preview says which saved work would be disconnected, before anything is replaced', async ({ page, context }) => {
+    const org = await seedOrg('stale-losses');
+    await useSession(context, org);
+    await page.goto('/scene?view=script');
+    await upload(page, 'pdf-standard.pdf');
+    await expectBreakdown(page);
+
+    const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try {
+      // An older reader's breakdown, whose first scene the current one reads differently; and an analysis of it.
+      const [row] = await sql<{ script: string; scene: string }[]>`
+        select s.id as script, c.id as scene from scripts s join scenes c on c.script_id = s.id
+        where s.org_id = ${org.orgId}::uuid order by c.order_key limit 1`;
+      const [script, scene, other] = [row?.script ?? '', row?.scene ?? '', 'f'.repeat(64)];
+      await sql`update scripts set parser_version = '0.0.1-old' where id = ${script}::uuid`;
+      await sql`update scenes set fingerprint = ${other}, slug_fingerprint = ${other} where id = ${scene}::uuid`;
+      await sql`
+        insert into scene_analyses (org_id, script_id, breakdown_key, provider, model, prompt_version, parser_version, input_hash, cost_usd, is_current, status)
+        values (${org.orgId}, ${script}::uuid, ${`p:${other}`}, 'fake', 'fake-1', 'v6', '0.0.1', 'stale-losses', 0, true, 'ok')`;
+      const tagged = await page.request.post(`/api/scripts/${script}/operations`, {
+        data: { kind: 'tag', category: 'props', text: 'Maps', sceneId: scene },
+      });
+      expect(tagged.ok(), await tagged.text()).toBe(true);
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+
+    await page.reload();
+    await page.getByTestId('reparse-preview-button').click();
+    const losses = page.getByTestId('preview-losses');
+    await expect(losses.getByTestId('preview-orphaned')).toHaveText('1 paid analysis', { timeout: 60_000 });
+    await losses.getByText('1 edit, listed here').click();
+    await expect(losses.getByText('tags an element in this scene')).toBeVisible();
+    // A preview: the old breakdown is still the one on the page.
+    await expect(page.getByTestId('stale-from')).toHaveText('0.0.1-old');
+  });
 });
 
 test.describe('the hydration race, pinned', () => {
