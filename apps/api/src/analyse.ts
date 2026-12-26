@@ -448,7 +448,7 @@ export async function analyseScript(
   }
 
   async function runAndWrite(): Promise<AnalysisJob> {
-    const startUsd = currentUsage().usd;
+    const start = currentUsage();
     const result = await provider.extract(inputs, {
       promptVersion: PROMPT_VERSION,
       batchSize: 1,
@@ -473,8 +473,19 @@ export async function analyseScript(
        */
       onBatchComplete: () => {
         job.scenesDone = Math.min(job.scenesDone + 1, job.scenesTotal);
-        assertScriptUnderCeiling(startUsd, alreadySpent, ceiling);
+        assertScriptUnderCeiling(start.usd, alreadySpent, ceiling);
       },
+    }).catch(async (error: unknown) => {
+      // Stopped at the ceiling: the calls that ran were billed, so they are on the receipt.
+      if (error instanceof ScriptCostCeiling) {
+        const now = currentUsage();
+        await input.onSpend?.({
+          inputTokens: now.inputTokens - start.inputTokens,
+          outputTokens: now.outputTokens - start.outputTokens,
+          costUsd: now.usd - start.usd,
+        });
+      }
+      throw error;
     });
     const extended = result as typeof result & {
       providerErrors?: Map<number, string>; serviceLimits?: Map<number, ServiceLimit>;

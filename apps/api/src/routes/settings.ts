@@ -32,7 +32,9 @@
  * calls, so this cannot report one provider while another runs.
  */
 import type { FastifyInstance } from 'fastify';
-import { compatSummary, defaultProviderName, PRODUCTION_PROVIDER } from '@costume/llm';
+import {
+  breakdownProviderName, compatSummary, defaultProviderName, getProvider, PRODUCTION_PROVIDER, PROMPT_VERSION, type ProviderName,
+} from '@costume/llm';
 
 import type { OrgRouteWrapper } from '../app.js';
 import { currentRateCard } from '../budget/service.js';
@@ -57,6 +59,11 @@ function aiServices(env: NodeJS.ProcessEnv): {
   }
   const t = readTranscribeConfig(env);
   return { images, transcription: { provider: t.provider, model: t.model, ready: t.unavailable === null, problem: t.unavailable } };
+}
+
+/** Null for a model id the provider refuses: the settings screen still opens. */
+function breakdownModel(name: ProviderName): string | null {
+  try { return getProvider(name).modelFor({ promptVersion: PROMPT_VERSION }); } catch { return null; }
 }
 
 const NAME_MAX = 200;
@@ -107,6 +114,7 @@ export function registerSettings(app: FastifyInstance, orgRoute: OrgRouteWrapper
      */
     const provider = defaultProviderName();
     const compat = compatSummary(process.env);
+    const breakdown = breakdownProviderName();
 
     return {
       /*
@@ -150,6 +158,8 @@ export function registerSettings(app: FastifyInstance, orgRoute: OrgRouteWrapper
         compat: provider === 'compat'
           ? { host: compat.host, model: compat.model, visionModel: compat.visionModel, priced: compat.priced, missing: compat.missing }
           : null,
+        /** The service the script breakdown goes to, when BREAKDOWN_PROVIDER sends it to another one. Null when it does not. */
+        breakdown: breakdown === provider ? null : { provider: breakdown, model: breakdownModel(breakdown) },
       },
       ...aiServices(process.env),
       /*

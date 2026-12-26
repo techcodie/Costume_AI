@@ -216,6 +216,16 @@ export function defaultProviderName(env: NodeJS.ProcessEnv = process.env): Provi
   return env['NODE_ENV'] === 'production' ? 'anthropic' : 'fake';
 }
 
+/**
+ * Which provider writes the script breakdown: heading hints, moods and briefs, looks, garment choices.
+ *
+ * BREAKDOWN_PROVIDER=openai moves those to OpenAI and nothing else, so Ask, research and Video Analysis
+ * stay on LLM_PROVIDER. Any other value, or none, follows LLM_PROVIDER: a mistyped one must never bill anybody.
+ */
+export function breakdownProviderName(env: NodeJS.ProcessEnv = process.env): ProviderName {
+  return env['BREAKDOWN_PROVIDER']?.trim() === 'openai' ? 'openai' : defaultProviderName(env);
+}
+
 /** The provider we ship. Everything else is a test bench. */
 export const PRODUCTION_PROVIDER: ProviderName = 'anthropic';
 
