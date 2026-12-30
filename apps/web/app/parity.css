@@ -19,6 +19,7 @@
  * @prefix traw         tstock       tbud         tshp         trq
  * @prefix desk         dcost        jobcard
  * @prefix ntheme       navfold      sguide
+ * @prefix fld
  * @prefix aud
  * @prefix nbk
  * @prefix ldb
@@ -4568,3 +4569,13 @@ button.rs-ph{width:100%;font:inherit}
 .aud-film{background:#1b1b1b;border-radius:12px;padding:11px 12px;background-image:linear-gradient(90deg,#f1ede2 0 9px,transparent 9px),linear-gradient(90deg,#f1ede2 0 9px,transparent 9px);background-size:22px 5px;background-repeat:repeat-x;background-position:0 3px,0 calc(100% - 3px)}
 .aud-frame{display:flex;align-items:center;gap:10px;background:#f7f4ea;border-radius:7px;padding:7px 10px;min-height:52px}.aud-clip{cursor:pointer;background:#fff;border-radius:8px;box-shadow:inset 0 0 0 1px #d9c28a;padding:7px 10px}.aud-frame>input{flex:1;min-width:0;border:0;background:none;outline:0;font-size:13.5px}.aud-frame>input:focus-visible{outline:2px solid #aab6f5}
 .aud .aud-reel{width:38px;height:38px;border-radius:50%;flex:none;background:radial-gradient(circle,#1b1b1b 0 4px,#f3efe4 5px 9px,#1b1b1b 10px 12px,#f3efe4 13px 17px,#d9c28a 18px)}
+
+/* ===== Articles: insights from the field (the teacher's prototype) ===== */
+.fld{font:13px/1.45 var(--font-sans);color:#1f1b2e;padding:6px 0 18px}.fld h2{margin:0 0 4px;font:700 28px var(--font-sans);text-transform:uppercase;letter-spacing:.02em}.fld p{margin:0 0 10px;color:#6b6684}
+.fld-row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;align-items:center}.fld-row input{margin-left:auto;border:0;border-radius:99px;box-shadow:inset 0 0 0 1px #e6e3dc;padding:8px 14px;min-width:220px;font:12.5px var(--font-sans)}
+.fld .fld-b{border:0;border-radius:99px;background:#fff;box-shadow:inset 0 0 0 1px #e6e3dc;padding:6px 13px;font-weight:600;font-size:12px;cursor:pointer;color:#1f1b2e}.fld .fld-b.fld-on{background:#14213f;color:#fff}.fld-b em{font-style:normal;opacity:.6;margin-left:4px}
+.fld-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.fld .fld-c{display:flex;flex-direction:column;gap:6px;text-align:left;border:0;background:#fff;border-radius:14px;box-shadow:inset 0 0 0 1px #e6e3dc;padding:12px;cursor:pointer;color:#1f1b2e}.fld-c b{font-size:15px;line-height:1.25}
+.fld-cv{display:grid;place-items:center;height:120px;border-radius:10px;background:color-mix(in srgb,var(--c) 24%,#fff);color:#14213f}.fld-cv svg{width:62px;height:62px}
+.fld-n{font:700 18px var(--font-sans);color:var(--c)}.fld-by{font:500 10px var(--font-mono);color:#7a7590;letter-spacing:.04em}.fld-s{color:#55506e;font-size:12.5px}
+.fld-rd{max-width:680px}.fld-rd h2{text-transform:none;margin:8px 0 6px}.fld-rd p{font-size:15px;line-height:1.65;color:#1f1b2e;margin:12px 0}.fld-tag{display:inline-block;margin-left:10px;background:var(--c);color:#fff;border-radius:99px;padding:3px 10px;font-size:11px;font-weight:600}
