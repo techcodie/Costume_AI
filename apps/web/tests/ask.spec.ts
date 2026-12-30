@@ -39,8 +39,10 @@ test('Ask answers from the app’s guides, sends to the team, and takes a spoken
   });
 
   // The page's guide and Help both open Ask with the page you came from.
+  await page.goto('/content-studio');
+  await expect(page.getByTestId('section-guide-ask')).toHaveAttribute('href', /^\/ask\?from=.+/);
+  // The leads board draws its own head, as sir's prototype does, so it carries no page guide: Help opens Ask from it.
   await page.goto('/gigs?tab=leads');
-  await expect(page.getByTestId('section-guide-ask')).toHaveAttribute('href', '/ask?from=gigs');
   await openHelp(page);
   await page.getByTestId('help-ask').click();
   await expect(page).toHaveURL(/\/ask\?from=gigs$/);
