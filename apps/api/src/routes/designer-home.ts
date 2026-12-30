@@ -86,6 +86,10 @@ export const CLOSET: LibrarySpec = {
     { key: 'year', column: 'year', kind: 'int', min: 1800, max: 2100 },
     { key: 'category', column: 'category', kind: 'enum', options: ['outerwear', 'top', 'bottom', 'dress', 'footwear', 'accessory', 'other'] },
     { key: 'note', column: 'note', kind: 'text', max: 1000 },
+    { key: 'group', column: 'closet_group', kind: 'enum', options: ['Fashion Casuals', 'Fashion Couture', 'Fashion Ethnic', 'Fashion Basics', 'Accessories', 'Footwear & headwear', 'Jewellery'] },
+    { key: 'type', column: 'closet_type', kind: 'text', max: 40 },
+    { key: 'colour', column: 'closet_colour', kind: 'hex' },
+    { key: 'occasions', column: 'closet_occasions', kind: 'list', item: 'text', itemMax: 40, maxItems: 8 },
   ],
 };
 

@@ -644,12 +644,12 @@ export const HELP: Record<string, PageHelp> = {
     terms: [],
   },
   'dh-closet': {
-    purpose: 'Reference pieces you keep.',
-    about: 'Garments and accessories you refer back to, each with a photo or a line drawing.',
+    purpose: 'Your garments, planned and composed into looks.',
+    about: 'A wardrobe by category, a work canvas for the week and occasions, a board to arrange a look and a Lookbook.',
     steps: [
-      'Add a piece.',
-      'Give it a photo or a drawing.',
-      'Find it again by its type.',
+      'Add a garment, with a photo if you have one.',
+      'Push garments to a day or an occasion.',
+      'Arrange them on the board and save the look.',
     ],
     terms: [],
   },

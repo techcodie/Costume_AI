@@ -8,8 +8,8 @@
  *      tests/no-model-claims.spec.ts's, copied (a Playwright spec cannot be
  *      imported here), including its refusal to match across a negation.
  *   2. No claim the 8 December check of the app found false comes back:
- *      speaker turns, scene boundaries found in a video, chapters, a look
- *      book, an accountant, a letterhead, his named presets, a cast member
+ *      speaker turns, scene boundaries found in a video, chapters,
+ *      an accountant, a letterhead, his named presets, a cast member
  *      who approves or rejects.
  *   3. No quotation credited to somebody: the problems on Home and the
  *      changes on Innovations are statements, and the banner's figures are
@@ -87,8 +87,8 @@ describe('the About copy claims no model builds the breakdown', () => {
 describe('the claims the check of the app found false do not come back', () => {
   const RETIRED: readonly RegExp[] = [
     /speaker/i, /scene boundar/i, /send straight to scene analysis/i, /\bchapter\b/i,
-    /* A look book is what the cast panel replaces ("look books on WhatsApp"), not something the app has. */
-    /look ?books?\b(?! on WhatsApp)/i, /accountant/i, /letterhead/i,
+    /* "Lookbook" was on this list until the Closet got one (0257); it is a feature now, so naming it is true. */
+    /accountant/i, /letterhead/i,
     /period military|royal court|earth tones/i, /approve,? (?:or )?reject/i, /approves or remarks/i, /structured research/i,
     /understands costume language/i, /cost shown first/i, /converts between sizing systems/i, /shoot day/i, /image boards?/i,
   ];

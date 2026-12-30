@@ -6630,6 +6630,28 @@ describe('Designer Home tables (0104): every CHECK refuses its bad row, by name'
     await expectCheckViolation('library_items_brand_usable', row('library_items', { library: 'closet', title: 'X', brand: '' }));
     await expectCheckViolation('library_items_library_valid', row('library_items', { library: 'wardrobe', title: 'X' }));
   });
+
+  it('the closet workspace (0257): a piece, the canvas, an occasion, a look and its board', async () => {
+    const C = { library: 'closet', title: 'Teal sherwani' };
+    await expect(row('library_items', C, { closet_group: 'Fashion Couture', closet_type: 'Sherwani', closet_colour: '#0f7a5a', closet_occasions: ['Wedding'] })()).resolves.toBeDefined();
+    await expectCheckViolation('library_items_closet_group_valid', row('library_items', C, { closet_group: 'Hats' }));
+    await expectCheckViolation('library_items_closet_type_usable', row('library_items', C, { closet_type: ' ' }));
+    await expectCheckViolation('library_items_closet_colour_hex', row('library_items', C, { closet_colour: 'teal' }));
+    await expectCheckViolation('library_items_closet_occasions_bounded', row('library_items', C, { closet_occasions: [''] }));
+
+    const [piece] = await sql<{ id: string }[]>`insert into library_items (org_id, library, title, created_by) values (${ORG}, 'closet', 'Plum stole', ${userId}) returning id`;
+    const bare = (table: string, values: Record<string, unknown>) => () => sql`insert into ${sql(table)} ${sql(values as Record<string, string>)}`;
+    await expectCheckViolation('closet_occasions_name_usable', bare('closet_occasions', { org_id: ORG, name: ' ' }));
+    await expectCheckViolation('closet_plan_slot_valid', bare('closet_plan', { org_id: ORG, slot: 'd:Someday', item_id: piece?.id }));
+    const L = { name: 'Evening', slot: 'd:Sat' };
+    await expectCheckViolation('closet_looks_name_usable', row('closet_looks', L, { name: ' ' }));
+    await expectCheckViolation('closet_looks_slot_valid', row('closet_looks', L, { slot: 'Saturday' }));
+    await expectCheckViolation('closet_looks_tags_bounded', row('closet_looks', L, { tags: many(7) }));
+    await expectCheckViolation('closet_looks_notes_usable', row('closet_looks', L, { notes: ' ' }));
+    const [look] = await sql<{ id: string }[]>`insert into closet_looks (org_id, name, created_by) values (${ORG}, 'Evening', ${userId}) returning id`;
+    await expectCheckViolation('closet_look_items_place_on_board',
+      bare('closet_look_items', { org_id: ORG, look_id: look?.id, item_id: piece?.id, x: 0, y: 0, scale_pct: 10, z: 1 }));
+  });
 });
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -13672,6 +13694,12 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        * 'directory contacts'.
        */
       'directory_contacts_name_usable', 'directory_contacts_type_usable', 'directory_contacts_segment_usable', 'directory_contacts_location_usable', 'directory_contacts_team_size_usable', 'directory_contacts_description_usable', 'directory_contacts_response_usable', 'directory_contacts_order_value_usable', 'directory_contacts_phone_usable', 'directory_contacts_company_usable', 'directory_contacts_linkedin_is_https', 'directory_contacts_instagram_is_https', 'directory_contacts_facebook_is_https', 'directory_contacts_youtube_is_https', 'directory_contacts_indiamart_is_https', 'directory_contacts_category_valid', 'directory_contacts_email_shape', 'directory_contacts_tags_bounded',
+      /**
+       * 0257 · the closet workspace. Each nullable column (the four library_items ones, and closet_looks' slot and
+       * notes) is allowed NULL by its own `IS NULL` arm; every other column is NOT NULL, so those CHECKs are total.
+       * closet_occasions' array CHECK refuses NULL and blank members itself. Watched refusing in the 0104 block above.
+       */
+      'library_items_closet_group_valid', 'library_items_closet_type_usable', 'library_items_closet_colour_hex', 'library_items_closet_occasions_bounded', 'closet_occasions_name_usable', 'closet_plan_slot_valid', 'closet_looks_name_usable', 'closet_looks_slot_valid', 'closet_looks_tags_bounded', 'closet_looks_notes_usable', 'closet_look_items_place_on_board',
       /*
        * 0243 · the human assistant. Nine, every one over a NOT NULL column (pinned in LOAD_BEARING above), so each is
        * total: `length(btrim(...))` of a non-NULL text is never NULL, IN over a non-NULL text is TRUE or FALSE, and

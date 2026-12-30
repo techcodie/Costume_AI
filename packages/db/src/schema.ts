@@ -4228,6 +4228,11 @@ export const libraryItems = pgTable('library_items', {
   category: text('category'),
   year: integer('year'),
   note: text('note'),
+  /** 0257. The closet: what the piece is, its colour, and the occasions it suits. */
+  closetGroup: text('closet_group'),
+  closetType: text('closet_type'),
+  closetColour: text('closet_colour'),
+  closetOccasions: text('closet_occasions').array().notNull().default([]),
   /** 0112. A catalogue piece (vendor_work only): what it was made for, its consumption, cost and price. */
   madeFor: text('made_for'),
   madeForName: text('made_for_name'),
@@ -4245,6 +4250,46 @@ export const libraryItems = pgTable('library_items', {
   createdAt,
   updatedAt,
 }, (t) => [index('library_items_vendor_idx').on(t.vendorId, t.library)]);
+
+/** 0257. Occasions a studio added to the closet's work canvas. */
+export const closetOccasions = pgTable('closet_occasions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  createdAt,
+});
+
+/** 0257. A closet piece planned on a day or an occasion (`d:Mon`, `o:Sangeet`). */
+export const closetPlan = pgTable('closet_plan', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  slot: text('slot').notNull(),
+  itemId: uuid('item_id').notNull().references(() => libraryItems.id, { onDelete: 'cascade' }),
+  createdAt,
+}, (t) => [primaryKey({ columns: [t.orgId, t.slot, t.itemId] })]);
+
+/** 0257. A look composed on the closet's board and kept in the Lookbook. */
+export const closetLooks = pgTable('closet_looks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  slot: text('slot'),
+  tags: text('tags').array().notNull().default([]),
+  notes: text('notes'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+/** 0257. Where each piece sits on a look's board. */
+export const closetLookItems = pgTable('closet_look_items', {
+  lookId: uuid('look_id').notNull().references(() => closetLooks.id, { onDelete: 'cascade' }),
+  itemId: uuid('item_id').notNull().references(() => libraryItems.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  x: integer('x').notNull(),
+  y: integer('y').notNull(),
+  scalePct: integer('scale_pct').notNull(),
+  z: integer('z').notNull(),
+}, (t) => [primaryKey({ columns: [t.lookId, t.itemId] })]);
 
 
 /* ────────────────────────────────────────────────────────────────────────────
