@@ -110,6 +110,7 @@ export const PAGE_TITLES: Readonly<Record<string, PageTitle>> = {
   '/directory/clients': t('Client Directory', 'Buyers and production houses'),
   '/directory/vendors': t('Vendor Directory', 'Manufacturers and suppliers'),
   '/directory/contacts': t('My Contacts', 'Imported phone book'),
+  '/directory/send': t('Send email', 'Write, design and send'),
   '/vendor-network': t('Vendor Network', 'Tailors, fabric, printing and embroidery'),
   '/designer/articles': ARTICLES,
   '/designer/clients': t('Clients', 'People'),

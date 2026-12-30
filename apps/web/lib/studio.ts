@@ -244,6 +244,7 @@ export const STUDIO_SIDE: readonly StudioGroup[] = [
       item('Schedules', 'cal', 'Fittings and shoots', '/schedules', 'schedules'),
       item('Call sheets', 'file', 'Daily sheets', '/call-sheets', 'call-sheets'),
       item('Inventory', 'box', 'Garments and stock', '/designer/inventory', 'inventory'),
+      item('Send emails', 'send', 'Write, design and send', '/directory/send', 'send-emails'),
     ],
   },
   {

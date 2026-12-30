@@ -3,7 +3,7 @@
 /**
  * Client Directory and Vendor Directory: cards, search, a type filter, selection, and a form whose card builds as you
  * type, as sir's prototype draws them. My Contacts is ContactBook. Ratings and "verified" are left out: the app does
- * neither. "Send email" opens the person's own mail app until sending is set up.
+ * neither. "Send email" opens the builder (/directory/send).
  */
 import { useCallback, useEffect, useState } from 'react';
 
@@ -99,7 +99,7 @@ export function ContactActions({ c }: { c: Contact }): React.ReactElement {
   const digits = (c.phone ?? '').replace(/[^\d+]/g, '');
   return (
     <p className="dirx__actions">
-      {c.email ? <a href={`mailto:${encodeURIComponent(c.email)}`}>Send email</a> : null}
+      {c.email ? <a href={`/directory/send?from=${c.category}&ids=${c.id}`}>Send email</a> : null}
       {digits ? <a href={`tel:${digits}`}>Call</a> : null}
       {digits ? <a href={`https://wa.me/${digits.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer">WhatsApp</a> : null}
     </p>
@@ -200,7 +200,7 @@ export function DirectoryBoard({ category }: { category: 'client' | 'vendor' }):
         <button type="button" className="button button--ghost button--sm" disabled={shown.length === 0} onClick={() => setPicked(shown.map((c) => c.id))}>Select all</button>
         <button type="button" className="button button--ghost button--sm" disabled={chosen.length === 0} onClick={() => setPicked([])}>Clear</button>
         <button type="button" className="button button--ghost button--sm" disabled={chosen.length === 0} onClick={() => download(`${noun}s.vcf`, vcard(chosen), 'text/vcard')}>Download contacts</button>
-        {addresses.length === 0 ? null : <a className="button button--ghost button--sm" href={`mailto:?bcc=${addresses.map(encodeURIComponent).join(',')}`}>Email selected ({addresses.length})</a>}
+        {addresses.length === 0 ? null : <a className="button button--ghost button--sm" href={`/directory/send?from=${category}&ids=${chosen.map((c) => c.id).join(',')}`}>Email selected ({addresses.length})</a>}
       </div>
       {failed ? <p className="tprof__error" role="alert">The directory could not be read. This is a failed read, not an empty list.</p> : null}
       {problem ? <p className="tprof__error" role="alert">{problem}</p> : null}

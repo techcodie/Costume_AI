@@ -4224,3 +4224,55 @@ button.rs-ph{width:100%;font:inherit}
 .dirx__table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .dirx__table th, .dirx__table td { text-align: left; padding: 8px; border-bottom: 1px solid #eee8da; vertical-align: middle; }
 @media (max-width: 760px) { .dirx__form { grid-template-columns: minmax(0, 1fr); } }
+
+/* Send email: sir's builder. Recipients on top, the message, and the four tabs beside it. */
+.dirx-to, .dirx-subject { border: 1px solid var(--line, #e3ded2); border-radius: 12px; background: #fff; padding: 10px 14px; margin-bottom: 10px; }
+.dirx-pick { display: flex; flex-wrap: wrap; gap: 6px; max-height: 66px; overflow: auto; margin-bottom: 8px; }
+.dirx-pick button { border: 1px solid var(--line, #e3ded2); border-radius: 9px; background: #fff; padding: 4px 10px; text-align: left; font-size: 12px; }
+.dirx-pick button small { display: block; font-weight: 400; opacity: .7; }
+.dirx-pick button[aria-pressed='true'] { border-color: #1c3a63; background: #faf3e6; }
+.dirx-rc, .dirx-file { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 3px 6px 3px 11px; font-size: 12px; background: #1c3a63; color: #fff; }
+.dirx-file { background: #faf3e6; color: inherit; }
+.dirx-rc button, .dirx-file button { border: 0; border-radius: 50%; background: rgba(127, 127, 127, .3); color: inherit; width: 17px; height: 17px; padding: 0; }
+.dirx-mail { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .dirx-mail { grid-template-columns: minmax(0, 1fr); } }
+.dirx-subject label { display: block; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; opacity: .7; }
+.dirx-subject input { width: 100%; border: 0; outline-offset: 2px; background: transparent; font-weight: 700; font-size: 19px; padding: 4px 0 8px; }
+.dirx-ed { min-height: 430px; margin: 8px 0; padding: 14px 16px; border: 1px solid var(--line, #e3ded2); border-radius: 10px; background: #fff; color: #1a1a1a; font-size: 14px; line-height: 1.65; overflow: auto; }
+.dirx-ed:empty::before { content: attr(data-ph); opacity: .55; }
+.dirx-ed p { margin: 0 0 10px; }
+.dirx-ed ul { margin: 0 0 10px; padding-left: 22px; list-style: disc; }
+.dirx-blk { position: relative; margin: 6px 0; }
+.dirx-blk:hover, .dirx-gal:hover { outline: 1.5px dashed #0b7285; }
+.dirx-bk { position: absolute; top: -12px; right: 8px; display: none; gap: 2px; background: #1a1a1a; border-radius: 7px; padding: 2px; z-index: 3; }
+.dirx-blk:hover > .dirx-bk, .dirx-gal:hover > .dirx-bk { display: flex; }
+.dirx-bk button { border: 0; background: transparent; color: #fff; width: 24px; height: 20px; padding: 0; }
+.dirx-gal { position: relative; display: grid; grid-template-columns: repeat(var(--c, 2), minmax(0, 1fr)); gap: 8px; margin: 10px 0; padding: 6px; border: 1.5px dashed #e6d9bd; border-radius: 10px; cursor: pointer; }
+.dirx-gal--on { border-color: #0b7285; }
+.dirx-gal figure { margin: 0; position: relative; }
+.dirx-gal img { width: 100%; height: auto; border-radius: 6px; display: block; }
+.dirx-gx { position: absolute; top: 5px; right: 5px; width: 22px; height: 22px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .6); color: #fff; padding: 0; }
+.dirx-foot { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 10px 0 6px; }
+.dirx-foot label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.dirx-side { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line, #e3ded2); border-radius: 12px; padding: 12px; max-height: calc(100vh - 140px); overflow: auto; position: sticky; top: 110px; }
+.dirx-side > label, .dirx-tpl label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.dirx-side > label.dirx__check, .dirx-tpl label.dirx__check { flex-direction: row; }
+.dirx-rtabs, .dirx-sgs { display: flex; gap: 3px; background: #f3f0e8; border-radius: 10px; padding: 3px; flex: none; }
+.dirx-rtabs button, .dirx-sgs button { flex: 1; border: 0; background: transparent; border-radius: 8px; padding: 7px 4px; font-weight: 600; font-size: 12px; color: #1a1a1a; }
+.dirx-rtabs button[aria-selected='true'], .dirx-sgs button[aria-pressed='true'] { background: #1a1a1a; color: #fff; }
+.dirx-tpl { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line, #e3ded2); border-radius: 10px; padding: 10px 12px; flex: none; }
+.dirx-tpl__head { display: flex; justify-content: space-between; gap: 8px; }
+.dirx-tpl__head em { font-style: normal; font-size: 10px; text-transform: uppercase; opacity: .7; }
+.dirx-tpl__subject { font-size: 12px; font-weight: 600; }
+.dirx-tpl__body { white-space: pre-line; font-size: 12px; line-height: 1.55; background: #faf8f3; color: #333; border-radius: 7px; padding: 8px 10px; max-height: 220px; overflow: auto; }
+.dirx-designs, .dirx-blocks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.dirx-designs button, .dirx-blocks button { min-width: 0; overflow: hidden; border: 1px solid var(--line, #e3ded2); border-radius: 10px; background: #fff; color: #1a1a1a; padding: 7px 9px; text-align: left; font-weight: 600; font-size: 12px; }
+.dirx-designs button[aria-pressed='true'] { border: 2px solid #1c3a63; background: #faf3e6; }
+.dirx-designs span { display: block; height: 130px; overflow: hidden; border-radius: 7px; }
+.dirx-designs iframe { width: 600px; height: 480px; border: 0; transform: scale(.28); transform-origin: 0 0; pointer-events: none; }
+.dirx-designs small, .dirx-blocks small { display: block; font-weight: 400; font-size: 10.5px; opacity: .7; }
+.dirx-drop { border: 1.5px dashed #d9c28a; border-radius: 10px; padding: 10px; text-align: center; font-size: 12px; margin-top: 8px; }
+.dirx-formview { background: #faf8f3; color: #222; border-radius: 10px; padding: 10px; flex: none; }
+.dirx-modal { position: fixed; inset: 0; z-index: 200; background: rgba(0, 0, 0, .5); display: grid; place-items: center; padding: 20px; }
+.dirx-modal > div { background: #fff; color: #1a1a1a; border-radius: 14px; padding: 16px; width: min(680px, 100%); max-height: 90vh; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+.dirx-preview { width: 100%; height: 65vh; border: 1px solid #e3ded2; border-radius: 8px; }
