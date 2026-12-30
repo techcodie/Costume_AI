@@ -644,7 +644,7 @@ export function parseCsv(text: string): string[][] {
 const IMPORT_COLUMNS = ['name', 'kind', 'phone', 'email', 'city', 'website'] as const;
 
 /* preview36's signs on the vendor categories (`.vct`) and on a vendor's kind (`.vd-cat-pill`); a category is named by its kind. */
-const VENDOR_SIGN: Record<string, string> = { tailor: '✂', fabric: '🧵', rental: '👗', embroidery: '✨', raw_material: '🎀', factory: '🏭', dyer: '🎨' };
+const VENDOR_SIGN: Record<string, string> = { print: '🖨️', tailor: '✂', fabric: '🧵', rental: '👗', embroidery: '✨', raw_material: '🎀', factory: '🏭', dyer: '🎨' };
 
 export function DesignerVendors(): React.ReactElement {
   const { rows, failed, reload } = useList<VendorRow>('/api/vendors', (b) => ((b['vendors'] as VendorRow[] | undefined) ?? []).filter((v) => v.retiredAt === null));

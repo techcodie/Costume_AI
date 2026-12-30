@@ -310,7 +310,7 @@ export const STUDIO_SIDE: readonly StudioGroup[] = [
     cap: 'Directories, clients, vendors and images. Everyone you source and work with.',
     items: [
       item('Production House Directory', 'building', 'Studios and producers', '/houses', 'houses', 'houses'),
-      item('Tailor Network', 'users', 'Verified tailors', '/vendors', 'vendors', 'vendors'),
+      item('Vendor Network', 'users', 'Tailors, fabric, print, embroidery', '/vendor-network', 'vendors', 'vendors'),
       // His 7 December side menu moves Size Universe here from My Space.
       item('Size Universe', 'globe', 'Shared size charts', '/size-universe', 'size-universe'),
       item('Articles & knowledge', 'open', 'Reading and references', '/designer/articles', 'dh-articles'),
@@ -403,7 +403,7 @@ export const STUDIO_TAGS: Readonly<Record<string, readonly string[]>> = {
   "Trims & closures": ["Laces", "Buttons", "Borders"],
   "Period & regional dress": ["Mughal", "Colonial", "Folk"],
   "Production House Directory": ["Studios", "Producers", "Contacts"],
-  "Tailor Network": ["Tailors", "Quotes", "Reviews"],
+  "Vendor Network": ["Tailors", "Fabric", "Printing"],
   "Articles & knowledge": ["Reading list", "Saved", "Notes"],
   "Clients": ["Clients", "Invoices", "Notes"],
   "Vendors": ["Vendors", "Orders", "Rates"],

@@ -3189,7 +3189,7 @@ export const vendors = pgTable('vendors', {
   check('vendors_name_usable',
     sql`btrim(${t.name}) <> '' and length(${t.name}) <= 200`),
   check('vendors_kind_valid',
-    sql`${t.kind} in ('tailor','fabric','rental','embroidery','dyer','other','raw_material','factory')`),
+    sql`${t.kind} in ('tailor','fabric','rental','embroidery','dyer','other','raw_material','factory','print')`),
   check('vendors_standing_valid',
     sql`${t.standing} in ('none','preferred','do_not_use')`),
   // An iff. `standing` is NOT NULL so the discriminant is total, and each arm

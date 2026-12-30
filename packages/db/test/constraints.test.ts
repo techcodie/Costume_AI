@@ -6207,7 +6207,7 @@ describe('the Tailor Network tables (0094–0098): every CHECK refuses its bad r
     sql.unsafe(`update vendors set "${column}" = $1 where id = $2`, [value as string, vendorId]);
 
   it('the extended kinds list still admits every kind 0072 allowed, and the two new ones', async () => {
-    for (const kind of ['tailor', 'fabric', 'rental', 'embroidery', 'dyer', 'other', 'raw_material', 'factory']) {
+    for (const kind of ['tailor', 'fabric', 'rental', 'embroidery', 'dyer', 'other', 'raw_material', 'factory', 'print']) {
       await expect(setVendor('kind', kind)()).resolves.toBeDefined();
     }
     await expectCheckViolation('vendors_kind_valid', setVendor('kind', 'verified_workshop'));

@@ -30,6 +30,7 @@
  * @prefix echip        conn         actr         needs        actv
  * @prefix etrail       fact
  * @prefix ops
+ * @prefix vnet
  */
 
 /* ── Monogram: initials on a token colour ─────────────────────────────── */
@@ -4170,3 +4171,23 @@ button.rs-ph{width:100%;font:inherit}
   .actorws__empty-side { align-items: center; text-align: center; }
   .actorws__empty--hero .bodyv__photo { max-width: 300px; }
 }
+
+/* Vendor Network: the four category cards. */
+.vnet__bar { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }
+.vnet__pills { display: flex; gap: 8px; margin: 0; }
+.vnet__pills span { border: 1px solid #d8d2c4; border-radius: 6px; padding: 2px 10px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.vnet__lede { margin: 6px 0 0; font-size: 13px; opacity: .8; }
+.vnet__grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); list-style: none; margin: 0; padding: 0; }
+.vnet__card { display: flex; flex-direction: column; border: 1px solid #e3ded2; border-radius: 14px; overflow: hidden; background: #fff; color: #1a1a1a; }
+.vnet__hero { min-height: 170px; display: flex; flex-direction: column; justify-content: flex-end; padding: 12px; color: #fff; }
+.vnet__hero h2 { margin: 0; font-size: 22px; text-transform: uppercase; color: inherit; }
+.vnet__hero--tailor { background: linear-gradient(160deg, #7a8a99, #1c3a63); }
+.vnet__hero--fabric { background: linear-gradient(160deg, #c9a24a, #6b4a12); }
+.vnet__hero--print { background: linear-gradient(160deg, #6fa3b0, #0b4f5c); }
+.vnet__hero--embroidery { background: linear-gradient(160deg, #c2637f, #6d1f3a); }
+.vnet__body { display: flex; flex-direction: column; gap: 10px; padding: 12px; flex: 1; font-size: 13px; }
+.vnet__body p { margin: 0; }
+.vnet__facts { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; opacity: .8; }
+.vnet__tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.vnet__tags span { background: #f6f0e2; border-radius: 6px; padding: 2px 8px; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
+.vnet__open { margin-top: auto; display: block; text-align: center; border-radius: 10px; padding: 9px; background: #1a1a1a; color: #fff; text-decoration: none; font-weight: 600; }
