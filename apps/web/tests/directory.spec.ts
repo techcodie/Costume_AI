@@ -67,3 +67,20 @@ test('send email: a card opens the builder with its person, a template fills the
   await page.getByTestId('dirx-send').click();
   expect((await saved).suggestedFilename()).toBe('draft.eml');
 });
+
+test('my canvas: a saved brand is counted in its box, opens as a card, and Remove takes the save off', async ({ page, context }) => {
+  await useSession(context, await seedOrg('canvas'));
+  await page.goto('/my-canvas');
+  await expect(page.getByTestId('canv-total')).toHaveText('0 saved items');
+  const made = await page.evaluate(async () => (await fetch('/api/shop-bookmarks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Indigo Loom', url: 'https://indigo.example' }) })).status);
+  expect(made).toBe(201);
+  await page.reload();
+  await expect(page.getByTestId('canv-total')).toHaveText('1 saved item');
+  await page.screenshot({ path: 'test-results/my-canvas.png' });
+  await page.getByTestId('canv-box-sb').click();
+  await expect(page.getByTestId('canv-card')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Remove' }).click();
+  await expect(page.getByTestId('canv-card')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId('canv-total')).toHaveText('0 saved items');
+});
