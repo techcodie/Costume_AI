@@ -1179,7 +1179,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerPortalProductions(app, orgRoute);
   // preview36 completion: one production as its production house reads it — team, scenes, characters, script.
   registerPortalHouse(app, orgRoute, storage);
-  registerPublicBoards(app, orgRoute);
+  registerPublicBoards(app, orgRoute, storage);
   registerImports(app, orgRoute);
   registerProductionRecords(app, orgRoute, storage);
   registerKnowledge(app, orgRoute, storage);

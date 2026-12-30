@@ -6804,6 +6804,8 @@ export const leads = pgTable('leads', {
   orgId: uuid('org_id').notNull(),
   clientId: text('client_id'),
   title: text('title').notNull(),
+  /** 0258: a wish list or a real requirement. */
+  kind: text('kind').notNull().default('real'),
   category: text('category').notNull(),
   budgetText: text('budget_text'),
   neededBy: date('needed_by'),
@@ -6844,6 +6846,8 @@ export const publicLeads = pgTable('public_leads', {
   posterOrgId: uuid('poster_org_id').notNull(),
   posterName: text('poster_name').notNull(),
   title: text('title').notNull(),
+  /** 0258: a wish list or a real requirement. */
+  kind: text('kind').notNull().default('real'),
   category: text('category').notNull(),
   budgetText: text('budget_text'),
   neededBy: date('needed_by'),

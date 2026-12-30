@@ -8265,6 +8265,9 @@ describe('the People pages (0177): every CHECK refuses its bad row, by name', ()
     ['forum_posts_body_usable', 'forum_posts', { body: '' }],
     ['forum_replies_author_name_usable', 'forum_replies', { author_name: ' ' }],
     ['forum_replies_body_usable', 'forum_replies', { body: ' ' }],
+    ['leads_kind_valid', 'leads', { kind: 'dream' }],
+    ['public_leads_kind_valid', 'public_leads', { kind: 'dream' }],
+    ['leads_category_valid', 'leads', { category: 'Jugglers' }],
     ['leads_role_valid', 'leads', { role: 'Juggler' }],
     ['leads_engagement_valid', 'leads', { engagement: 'Per hour' }],
     ['leads_crew_range', 'leads', { crew: 0 }],
@@ -8280,7 +8283,7 @@ describe('the People pages (0177): every CHECK refuses its bad row, by name', ()
     ['public_leads_skills_bounded', 'public_leads', { skills: Array.from({ length: 13 }, (_, i) => `s${i}`) }],
     ['public_leads_whatsapp_shape', 'public_leads', { whatsapp: '+0123456789' }],
     ['public_leads_poster_kind_valid', 'public_leads', { poster_kind: 'Circus' }],
-    ['public_leads_pictures_bounded', 'public_leads', { picture_keys: ['a', 'b', 'c'] }],
+    ['public_leads_pictures_bounded', 'public_leads', { picture_keys: ['a', 'b', 'c', 'd', 'e'] }],
   ];
 
   /** A public copy needs a lead of its own: one copy per lead. */
@@ -13688,6 +13691,8 @@ describe('the NOT NULLs these constraints silently depend on', () => {
    */
   it('every CHECK in the schema has been audited for the NULL hole', async () => {
     const AUDITED = new Set([
+      // 0258: NOT NULL columns with a closed list, refused by name above.
+      'leads_kind_valid', 'public_leads_kind_valid',
       /*
        * 0256 · directory_contacts. `name` and `category` are NOT NULL and `tags` is NOT NULL, so those are total; every
        * other CHECK opens on its own `IS NULL` arm and reads a non-NULL value past it. Each has a refusal test in

@@ -36,7 +36,7 @@ export const dynamic = 'force-dynamic';
 
 /* The top bar's quick form names a need in the teacher's words; each is the board's category of that name, or Other. */
 const NEED_CATEGORY: Readonly<Record<string, string>> = {
-  Tailor: 'Tailors', 'Pattern maker': 'Pattern makers', Stylist: 'Stylists', Illustrator: 'Illustrators', 'Embroidery artist': 'Other',
+  Tailor: 'Tailors', 'Pattern maker': 'Pattern makers', Stylist: 'Stylists', Illustrator: 'Illustrators', 'Embroidery artist': 'Embroidery artists',
 };
 
 interface Query { post?: string; need?: string; budget?: string; note?: string; kind?: string; tab?: string; offer?: string; lead?: string; words?: string | string[] }
@@ -48,7 +48,8 @@ function prefillOf(q: Query): LeadPrefill | undefined {
   const category = NEED_CATEGORY[need] ?? 'Other';
   const budget = q.budget?.slice(0, 40).trim() ?? '';
   return {
-    title: need === '' ? '' : `${q.kind === 'wish' ? 'Wish list: ' : ''}${need} needed`,
+    title: need === '' ? '' : `${need} needed`,
+    kind: q.kind === 'wish' ? 'wish' : 'real',
     category: (GIG_CATEGORIES as readonly string[]).includes(category) ? category : 'Other',
     budget: budget === '' || budget.startsWith('₹') ? budget : `₹${budget}`,
     brief: q.note?.slice(0, 2000) ?? '',
@@ -69,7 +70,7 @@ export default async function Gigs({ searchParams }: { searchParams: Promise<Que
   if (q.tab === 'leads' || prefill !== undefined || typeof q.lead === 'string') {
     return (
       <WordsProvider page="freelance-gigs" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
-      <PageShell active="gigs" title={<>Freelance gigs <em>· Leads</em></>} crumb="Wish lists and real requirements">
+      <PageShell active="gigs" title={<>Freelance gigs <em>· Leads</em></>} crumb="Wish lists and real requirements" bare keepCrumbs named="Freelance gigs">
         <GigsBoard orgId={session.orgId} me={who} startPosting={q.post === '1'} prefill={prefill} />
       </PageShell>
       </WordsProvider>
