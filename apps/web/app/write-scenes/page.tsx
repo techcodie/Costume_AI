@@ -2,12 +2,11 @@
  * WRITE YOUR OWN SCENES (the teacher's Content Studio menu, 30 November 2026:
  * "Write Your Own Scenes · Draft scenes"; 0154). The production's own scenes,
  * written in screenplay form, and "Send to Scene Studio", which hands them to
- * the parser as a new draft. Drawn in the teacher's 2 December design system
- * until he sends this page's own design.
+ * the parser as a new draft. Drawn as the notebook of the teacher's prototype.
  */
 import { PageShell } from '../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
-import { WrittenScenesList } from '../../components/ws/WrittenScenesList';
+import { ScenePad } from '../../components/ws/ScenePad';
 import type { WrittenScenesRead } from '../../lib/written-scenes';
 import { apiFetch, readSession } from '../../lib/proxy';
 
@@ -28,19 +27,9 @@ export default async function WriteScenes(): Promise<React.ReactElement> {
   }
   const r = read.body;
   return (
-    <PageShell active="write-scenes" title={TITLE} crumb="Draft scenes" bare keepCrumbs>
-      <div className="pc-root pc-own" data-testid="write-scenes" data-project={r.production.id}>
-        <div className="pc-wrap">
-          <div style={{ marginBottom: 18 }}>
-            <div className="pc-lab">Content Studio · {r.production.title}</div>
-            <h1 style={{ fontSize: 34 }}>Write your <em>own scenes</em></h1>
-            <div className="pc-mut" style={{ fontSize: 13.5, marginTop: 4 }}>
-              Write scenes in screenplay form — a heading, action, a character&rsquo;s name and their dialogue. Send them to Scene Studio and the parser reads them like any script.
-            </div>
-            {r.production.archived ? <span className="pc-tg" style={{ marginTop: 8 }} data-testid="ws-archived">This production is archived — read-only</span> : null}
-          </div>
-          <WrittenScenesList initial={r} />
-        </div>
+    <PageShell active="write-scenes" title={TITLE} crumb="Content Studio · pick a handwriting style and write">
+      <div data-testid="write-scenes" data-project={r.production.id}>
+        <ScenePad initial={r} />
       </div>
     </PageShell>
   );

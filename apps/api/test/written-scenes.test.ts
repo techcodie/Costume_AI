@@ -303,6 +303,40 @@ describe('the routes', () => {
     expect((await call('GET', `/v1/projects/${project}/written-scenes`)).json().scenes.map((x: { id: string }) => x.id)).toEqual(ids);
   });
 
+  it('saves a notebook sheet whole, which replaces its lines, and sends the typed text through the parser (0259)', async () => {
+    const s = (await call('POST', `/v1/projects/${project}/written-scenes`, {})).json().id as string;
+    await call('PUT', `/v1/written-scenes/${s}`, CORRIDOR);
+    const body = 'INT. MAP ROOM - DAY\n\nVESNA\nHold the line.';
+    expect((await call('PUT', `/v1/written-scenes/${s}/sheet`, { title: 'Map room', body, notes: 'Grey coat.' })).statusCode).toBe(200);
+    expect(await owner`select title, body, notes, int_ext, location from written_scenes where id = ${s}`)
+      .toEqual([{ title: 'Map room', body, notes: 'Grey coat.', int_ext: null, location: null }]);
+    expect(await owner`select count(*)::int as n from written_scene_elements where scene_id = ${s}`).toEqual([{ n: 0 }]);
+    const sent = await call('POST', `/v1/projects/${project}/written-scenes/send`, { ids: [s] });
+    expect(sent.statusCode).toBe(201);
+    expect(sent.json().parsed).toEqual({ scenes: 1, characters: 1 });
+  });
+
+  it('refuses a sheet that is too long or badly titled, for a viewer and another organisation, and by the database itself', async () => {
+    const s = (await call('POST', `/v1/projects/${project}/written-scenes`, {})).json().id as string;
+    for (const bad of [{ title: 'x'.repeat(61), body: '' }, { body: 'x'.repeat(40001) }, { body: 'a', notes: 'x'.repeat(8001) }, {}]) {
+      expect((await call('PUT', `/v1/written-scenes/${s}/sheet`, bad)).statusCode).toBe(400);
+    }
+    expect((await call('PUT', `/v1/written-scenes/${s}/sheet`, { body: 'a' }, 'viewer')).statusCode).toBe(403);
+    expect((await call('PUT', `/v1/written-scenes/${s}/sheet`, { body: 'a' }, 'them')).statusCode).toBe(404);
+    expect(await owner`select body from written_scenes where id = ${s}`).toEqual([{ body: null }]);
+    await expect(owner`update written_scenes set title = ' ' where id = ${s}`).rejects.toThrow(/written_scenes_title_usable/);
+    await expect(owner`update written_scenes set body = repeat('a', 40001) where id = ${s}`).rejects.toThrow(/written_scenes_body_bounded/);
+    await expect(owner`update written_scenes set notes = repeat('a', 8001) where id = ${s}`).rejects.toThrow(/written_scenes_notes_bounded/);
+  });
+
+  it('reads places and speaking characters with the parser, storing nothing', async () => {
+    const before = await count('written_scenes');
+    const r = await call('POST', `/v1/projects/${project}/written-scenes/analyse`, { text: 'INT. MAP ROOM - DAY\n\nVESNA\nHold.\n\nEXT. YARD - NIGHT\n\nVESNA\nGo.' });
+    expect(r.json()).toEqual({ places: ['INT. MAP ROOM - DAY', 'EXT. YARD - NIGHT'], characters: [{ name: 'VESNA', scenes: 2 }] });
+    expect((await call('POST', `/v1/projects/${project}/written-scenes/analyse`, { text: 'a line' }, 'them')).statusCode).toBe(404);
+    expect(await count('written_scenes')).toBe(before);
+  });
+
   it('another organisation sees none of it', async () => {
     expect((await call('GET', `/v1/projects/${project}/written-scenes`, undefined, 'them')).statusCode).toBe(404);
     expect((await call('PUT', `/v1/written-scenes/${war}`, CORRIDOR, 'them')).statusCode).toBe(404);

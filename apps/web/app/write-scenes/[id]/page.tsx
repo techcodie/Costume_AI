@@ -1,9 +1,9 @@
-/** One written scene (Write Your Own Scenes, 0154): its heading and lines, saved as you write. */
+/** Write Your Own Scenes opened on one sheet, by its id (0154, 0259). */
 import Link from 'next/link';
 
 import { PageShell } from '../../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
-import { SceneEditor } from '../../../components/ws/SceneEditor';
+import { ScenePad } from '../../../components/ws/ScenePad';
 import type { WrittenScenesRead } from '../../../lib/written-scenes';
 import { apiFetch, readSession } from '../../../lib/proxy';
 
@@ -20,8 +20,7 @@ export default async function WrittenScenePage({ params }: { params: Promise<{ i
     return <PageShell active="write-scenes" title={TITLE} crumb="Could not be read"><ApiUnreachable what="this written scene." /></PageShell>;
   }
   const r = read.body;
-  const at = r.scenes.findIndex((s) => s.id === id.toLowerCase());
-  const scene = r.scenes[at];
+  const scene = r.scenes.find((s) => s.id === id.toLowerCase());
   if (scene === undefined) {
     return (
       <PageShell active="write-scenes" title={TITLE} crumb="Not found" bare keepCrumbs>
@@ -36,16 +35,9 @@ export default async function WrittenScenePage({ params }: { params: Promise<{ i
     );
   }
   return (
-    <PageShell active="write-scenes" title={TITLE} crumb="Draft scenes" item={scene.heading ?? 'New scene'} bare keepCrumbs>
-      <div className="pc-root pc-own" data-testid="write-scene" data-project={r.production.id}>
-        <div className="pc-wrap">
-          <div style={{ marginBottom: 14 }}>
-            <div className="pc-lab">Content Studio · {r.production.title}</div>
-            <h1 style={{ fontSize: 30 }}>Write your <em>own scenes</em></h1>
-          </div>
-          <SceneEditor scene={scene} place={`${at + 1} of ${r.scenes.length} in your order`}
-            prev={r.scenes[at - 1]?.id ?? null} next={r.scenes[at + 1]?.id ?? null} archived={r.production.archived} />
-        </div>
+    <PageShell active="write-scenes" title={TITLE} crumb="Content Studio · pick a handwriting style and write" item={scene.title ?? undefined}>
+      <div data-testid="write-scene" data-project={r.production.id}>
+        <ScenePad initial={r} openId={scene.id} />
       </div>
     </PageShell>
   );

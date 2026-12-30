@@ -8569,6 +8569,10 @@ export const writtenScenes = pgTable('written_scenes', {
   intExt: text('int_ext'),
   location: text('location'),
   timeOfDay: text('time_of_day'),
+  /** 0259: the notebook sheet — its title, its text as typed (NULL while the scene is still lines), its notes. */
+  title: text('title'),
+  body: text('body'),
+  notes: text('notes'),
   createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt,
   updatedAt,

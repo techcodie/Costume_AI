@@ -38,6 +38,7 @@ import {
   ELEMENT_KINDS, EXTENSIONS, INT_EXT, compileFountain, draftFilename, headingOf,
   type ElementKind, type IntExt, type WrittenElement, type WrittenScene,
 } from '../written-scenes/fountain.js';
+import { ParseError, parseScreenplay } from '@costume/screenplay-parser';
 
 const MAX_SCENES = 2000;
 const MAX_ELEMENTS = 500;
@@ -58,7 +59,7 @@ const isPkeyClash = (error: unknown): boolean => {
   return pg.code === '23505' && pg.constraint_name === 'written_scene_elements_pkey';
 };
 
-interface SceneRow { id: string; order_key: number; int_ext: string | null; location: string | null; time_of_day: string | null; updated_at: Date }
+interface SceneRow { id: string; order_key: number; int_ext: string | null; location: string | null; time_of_day: string | null; updated_at: Date; title: string | null; body: string | null; notes: string | null }
 interface ElementRow { id: string; scene_id: string; kind: string; text: string; extension: string | null }
 
 async function productionOf(tx: OrgTx, id: string): Promise<{ id: string; title: string; archived: boolean } | null> {
@@ -77,9 +78,11 @@ async function sceneOf(tx: OrgTx, id: string): Promise<{ id: string; projectId: 
 }
 
 /** The production's written scenes, in their order, each with its elements in theirs. */
-async function readScenes(tx: OrgTx, projectId: string): Promise<WrittenScene[]> {
+type Sheet = WrittenScene & { title: string | null; notes: string | null };
+
+async function readScenes(tx: OrgTx, projectId: string): Promise<Sheet[]> {
   const scenes = await tx<SceneRow[]>`
-    select id, order_key, int_ext, location, time_of_day, updated_at from written_scenes
+    select id, order_key, int_ext, location, time_of_day, updated_at, title, body, notes from written_scenes
     where project_id = ${projectId}::uuid order by order_key, created_at, id`;
   const els = await tx<ElementRow[]>`
     select e.id, e.scene_id, e.kind, e.text, e.extension from written_scene_elements e
@@ -92,14 +95,21 @@ async function readScenes(tx: OrgTx, projectId: string): Promise<WrittenScene[]>
   }
   return scenes.map((s) => ({
     id: s.id, intExt: s.int_ext as IntExt | null, location: s.location, timeOfDay: s.time_of_day,
-    elements: bySceneId.get(s.id) ?? [],
+    elements: bySceneId.get(s.id) ?? [], title: s.title, body: s.body, notes: s.notes,
   }));
 }
 
-function sceneOut(s: WrittenScene, updatedAt?: Date): Record<string, unknown> {
+/** The text a line-by-line scene would show as a sheet: what the compiler writes for it, without the title page. */
+function sheetText(s: WrittenScene): string {
+  if (typeof s.body === 'string') return s.body;
+  if (headingOf(s) === null) return s.elements.map((e) => e.text).join('\n\n');
+  return compileFountain([s], { title: '-', date: '-' }).text.split('\n').slice(4).join('\n').trimEnd();
+}
+
+function sceneOut(s: WrittenScene & { title?: string | null; notes?: string | null }, updatedAt?: Date): Record<string, unknown> {
   return {
     id: s.id, intExt: s.intExt, location: s.location, timeOfDay: s.timeOfDay, heading: headingOf(s),
-    elements: s.elements, ...(updatedAt === undefined ? {} : { updatedAt: updatedAt.toISOString() }),
+    elements: s.elements, title: s.title ?? null, body: sheetText(s), notes: s.notes ?? null, ...(updatedAt === undefined ? {} : { updatedAt: updatedAt.toISOString() }),
   };
 }
 
@@ -180,7 +190,7 @@ export function parseScene(body: unknown): Parsed | string {
 }
 
 /** The scenes to compile: the chosen ids, in the production's order, or all of them. A string is the refusal. */
-function chosen(all: WrittenScene[], ids: unknown): WrittenScene[] | string {
+function chosen<S extends WrittenScene>(all: S[], ids: unknown): S[] | string {
   if (ids === undefined || ids === null) return all;
   const list = typeof ids === 'string' ? ids.split(',').filter((x) => x !== '') : ids;
   if (!Array.isArray(list) || list.length === 0) return 'Choose at least one scene.';
@@ -244,14 +254,15 @@ export function registerWrittenScenes(app: FastifyInstance, orgRoute: OrgRouteWr
     }
     let heading: Pick<WrittenScene, 'intExt' | 'location' | 'timeOfDay'> = { intExt: null, location: null, timeOfDay: null };
     let elements: readonly WrittenElement[] = [];
+    let sheet: { title: string | null; body: string | null; notes: string | null } = { title: null, body: null, notes: null };
     if (copyOf !== null) {
       const all = await readScenes(tx, p.id);
       const src = all.find((s) => s.id === copyOf);
-      if (src !== undefined) { heading = { intExt: src.intExt, location: src.location, timeOfDay: src.timeOfDay }; elements = src.elements; }
+      if (src !== undefined) { heading = { intExt: src.intExt, location: src.location, timeOfDay: src.timeOfDay }; elements = src.elements; sheet = { title: src.title, body: src.body ?? null, notes: src.notes }; }
     }
     const [row] = await tx<{ id: string; updated_at: Date }[]>`
-      insert into written_scenes (org_id, project_id, order_key, int_ext, location, time_of_day, created_by)
-      values (${membership.orgId}::uuid, ${p.id}::uuid, ${key}, ${heading.intExt}, ${heading.location}, ${heading.timeOfDay}, ${membership.userId}::uuid)
+      insert into written_scenes (org_id, project_id, order_key, int_ext, location, time_of_day, title, body, notes, created_by)
+      values (${membership.orgId}::uuid, ${p.id}::uuid, ${key}, ${heading.intExt}, ${heading.location}, ${heading.timeOfDay}, ${sheet.title}, ${sheet.body}, ${sheet.notes}, ${membership.userId}::uuid)
       returning id, updated_at`;
     if (row === undefined) throw new Error('written_scenes insert returned no row');
     // The copy's lines get new ids, minted here, in one statement (a scene holds up to MAX_ELEMENTS lines).
@@ -262,7 +273,7 @@ export function registerWrittenScenes(app: FastifyInstance, orgRoute: OrgRouteWr
       }));
       await tx`insert into written_scene_elements ${tx(rows, 'id', 'org_id', 'project_id', 'scene_id', 'position', 'kind', 'text', 'extension')}`;
     }
-    return reply.code(201).send(sceneOut({ id: row.id, ...heading, elements: copied }, row.updated_at));
+    return reply.code(201).send(sceneOut({ id: row.id, ...heading, elements: copied, ...sheet }, row.updated_at));
   }));
 
   app.put('/v1/projects/:id/written-scenes/order', orgRoute(async ({ tx, membership, request, reply }) => {
@@ -321,6 +332,45 @@ export function registerWrittenScenes(app: FastifyInstance, orgRoute: OrgRouteWr
       throw error;
     }
     return sceneOut({ id: s.id, ...parsed }, updatedAt);
+  }));
+
+  app.put('/v1/written-scenes/:id/sheet', orgRoute(async ({ tx, membership, request, reply }) => {
+    if (!writer(membership)) return reply.code(403).send({ error: READ_ONLY });
+    const s = await sceneOf(tx, (request.params as { id: string }).id);
+    if (s === null) return reply.code(404).send({ error: 'scene not found' });
+    if (s.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
+    const b = (request.body ?? {}) as Record<string, unknown>;
+    const title = headingField(b['title'], 60);
+    if (!title.ok) return reply.code(400).send({ error: 'A title is one line of up to 60 characters.' });
+    if (typeof b['body'] !== 'string' || b['body'].length > 40000 || RE_CONTROL.test(b['body'])) return reply.code(400).send({ error: 'A sheet is up to 40,000 characters of text.' });
+    const notes = typeof b['notes'] === 'string' ? b['notes'] : '';
+    if (notes.length > 8000 || RE_CONTROL.test(notes)) return reply.code(400).send({ error: 'Notes are up to 8,000 characters of text.' });
+    const body = b['body'].replace(/\r\n?/g, '\n');
+    // The sheet replaces the line-by-line form: keeping both would be two answers to what the scene says.
+    await tx`update written_scenes set title = ${title.value}, body = ${body}, notes = ${notes === '' ? null : notes},
+               int_ext = null, location = null, time_of_day = null, updated_at = now() where id = ${s.id}::uuid`;
+    await tx`delete from written_scene_elements where scene_id = ${s.id}::uuid`;
+    return { id: s.id };
+  }));
+
+  /* What the PARSER reads in the text being written: its headings and who speaks. Nothing is stored. */
+  app.post('/v1/projects/:id/written-scenes/analyse', orgRoute(async ({ tx, request, reply }) => {
+    const p = await productionOf(tx, (request.params as { id: string }).id);
+    if (p === null) return reply.code(404).send({ error: 'production not found' });
+    const b = (request.body ?? {}) as Record<string, unknown>;
+    if (typeof b['text'] !== 'string' || b['text'].length > 40000) return reply.code(400).send({ error: 'Send the text of one sheet.' });
+    const text = b['text'].trim();
+    if (text === '') return { places: [], characters: [] };
+    try {
+      const result = await parseScreenplay(`Title: Sheet\n\n${text}\n`, { format: 'fountain' });
+      return {
+        places: [...new Set(result.scenes.map((x) => x.slug))],
+        characters: result.characters.map((c) => ({ name: c.normalized, scenes: c.speakingSceneCount })),
+      };
+    } catch (error) {
+      if (error instanceof ParseError && error.code === 'EMPTY_DOCUMENT') return { places: [], characters: [] };
+      throw error;
+    }
   }));
 
   app.delete('/v1/written-scenes/:id', orgRoute(async ({ tx, membership, request, reply }) => {

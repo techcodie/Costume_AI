@@ -18,38 +18,24 @@ import { expect, test, type Page } from '@playwright/test';
 import { pageReady, seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 
-const elementIds = async (page: Page): Promise<string[]> =>
-  page.getByTestId('ws-element').evaluateAll((els) => els.map((e) => e.getAttribute('data-element') ?? ''));
-
-/** Adds a line of a kind and types into it; returns the line's own id. */
-async function addLine(page: Page, kind: string, text: string, extension?: string): Promise<string> {
-  const before = await elementIds(page);
-  await page.locator(`[data-testid="ws-add"][data-kind="${kind}"]`).click();
-  await expect(page.getByTestId('ws-element')).toHaveCount(before.length + 1);
-  const id = (await elementIds(page)).find((x) => !before.includes(x)) ?? '';
-  expect(id, 'the new line has no id').not.toBe('');
-  const row = page.locator(`[data-testid="ws-element"][data-element="${id}"]`);
-  await row.getByTestId('ws-el-text').pressSequentially(text);
-  if (extension !== undefined) await row.getByTestId('ws-el-extension').selectOption(extension);
-  return id;
-}
-
-/** A new scene from the list, its heading typed; returns its id. */
-async function newScene(page: Page, intExt: string, place: string, time: string | null): Promise<string> {
+/** A new sheet, its text typed key by key; returns its id. */
+async function newSheet(page: Page, title: string, text: string): Promise<string> {
+  const before = await sheetIds(page);
   await page.getByTestId('ws-new').click();
-  await expect(page).toHaveURL(/\/write-scenes\/[0-9a-f-]{36}$/);
-  const id = new URL(page.url()).pathname.split('/').pop() ?? '';
-  await expect(page.getByTestId('ws-editor')).toHaveAttribute('data-scene', id);
-  await page.getByTestId('ws-int-ext').selectOption(intExt);
-  await page.getByTestId('ws-location').pressSequentially(place);
-  if (time !== null) await page.getByTestId('ws-time').pressSequentially(time);
+  await expect(page.getByTestId('ws-scene')).toHaveCount(before.length + 1);
+  const id = (await sheetIds(page)).find((x) => !before.includes(x)) ?? '';
+  expect(id, 'the new sheet has no id').not.toBe('');
+  await page.getByTestId('ws-title').pressSequentially(title);
+  await page.getByTestId('ws-paper').pressSequentially(text);
   return id;
 }
+const sheetIds = async (page: Page): Promise<string[]> =>
+  page.getByTestId('ws-scene').evaluateAll((els) => els.map((e) => e.getAttribute('data-scene') ?? ''));
+const sheet = (page: Page, id: string) => page.locator(`[data-testid="ws-scene"][data-scene="${id}"]`);
 
 const sceneRows = (projectId: string) => withOwner((sql) => sql<{ id: string; int_ext: string | null; location: string | null; time_of_day: string | null }[]>`
   select id, int_ext, location, time_of_day from written_scenes where project_id = ${projectId}::uuid order by order_key`);
-const elementRows = (sceneId: string) => withOwner((sql) => sql<{ id: string; kind: string; text: string; extension: string | null }[]>`
-  select id, kind, text, extension from written_scene_elements where scene_id = ${sceneId}::uuid order by position`);
+const bodyOf = async (id: string): Promise<string | null> => (await withOwner((sql) => sql<{ body: string | null }[]>`select body from written_scenes where id = ${id}::uuid`))[0]?.body ?? null;
 
 test('scenes written here go to Scene Studio as a draft the parser reads: its scenes, its characters', async ({ page, context }) => {
   test.setTimeout(150_000);
@@ -59,37 +45,23 @@ test('scenes written here go to Scene Studio as a draft the parser reads: its sc
   await pageReady(page);
   await expect(page.getByTestId('ws-empty')).toBeVisible();
 
-  // The first scene, by clicking: a heading, action, a cue with V.O., dialogue.
-  const war = await newScene(page, 'INT', 'War room', 'Night');
-  const a1 = await addLine(page, 'action', 'VESNA studies the map.');
-  const c1 = await addLine(page, 'character', 'Vesna', 'V.O.');
-  const d1 = await addLine(page, 'dialogue', 'The line will not hold.');
-  await expect(page.getByTestId('ws-heading')).toHaveText('INT. WAR ROOM - NIGHT');
-  await expect.poll(async () => elementRows(war), { timeout: 15_000 }).toEqual([
-    { id: a1, kind: 'action', text: 'VESNA studies the map.', extension: null },
-    { id: c1, kind: 'character', text: 'Vesna', extension: 'V.O.' },
-    { id: d1, kind: 'dialogue', text: 'The line will not hold.', extension: null },
-  ]);
+  const war = 'INT. WAR ROOM - NIGHT\n\nVESNA studies the map.\n\nVESNA (V.O.)\nThe line will not hold.';
+  const corridor = 'EXT. CORRIDOR\n\nRain on the glass.\n\nDRAGUTIN MILOSAVLJEVIC\nAgain.';
+  const warId = await newSheet(page, 'War room', war);
+  await expect.poll(() => bodyOf(warId), { timeout: 15_000 }).toBe(war);
   await expect(page.getByTestId('ws-save')).toHaveAttribute('data-state', 'saved');
-  // What the file will say is the API's, read after the save.
-  await expect(page.getByTestId('ws-scene-fountain')).toContainText('VESNA (V.O.)');
+  // The panel is the parser's reading of the sheet.
+  await expect(page.getByTestId('ws-n-characters')).toHaveText('1');
+  await expect(page.getByTestId('ws-place')).toHaveText(['INT. WAR ROOM - NIGHT']);
 
-  // The second scene.
-  await page.getByTestId('ws-back').click();
-  await expect(page.getByTestId('ws-scene')).toHaveCount(1);
-  const corridor = await newScene(page, 'EXT', 'Corridor', null);
-  await addLine(page, 'action', 'Rain on the glass.');
-  await addLine(page, 'character', 'DRAGUTIN MILOSAVLJEVIC');
-  await addLine(page, 'dialogue', 'Again.');
-  await expect.poll(async () => (await elementRows(corridor)).length, { timeout: 15_000 }).toBe(3);
-  await expect(page.getByTestId('ws-save')).toHaveAttribute('data-state', 'saved');
+  const corridorId = await newSheet(page, 'Corridor', corridor);
+  await expect.poll(() => bodyOf(corridorId), { timeout: 15_000 }).toBe(corridor);
 
   // Moved by identity: the corridor first.
-  await page.getByTestId('ws-back').click();
-  await expect(page.getByTestId('ws-scene')).toHaveCount(2);
-  await page.locator(`[data-testid="ws-scene"][data-scene="${corridor}"]`).getByTestId('ws-up').click();
-  await expect.poll(async () => (await sceneRows(org.projectId)).map((s) => s.id)).toEqual([corridor, war]);
-  // The file follows the move: the corridor's heading before the war room's (a retrying match, not a one-shot read).
+  await sheet(page, corridorId).getByTestId('ws-up').click();
+  await expect.poll(async () => (await sceneRows(org.projectId)).map((s) => s.id)).toEqual([corridorId, warId]);
+  await page.getByTestId('ws-panel-export').click();
+  // The file follows the move (a retrying match, not a one-shot read).
   await expect(page.getByTestId('ws-fountain')).toHaveText(/EXT\. CORRIDOR[\s\S]*INT\. WAR ROOM - NIGHT/);
 
   // Sent: the parser reads two scenes and two characters, and the send is kept.
@@ -101,7 +73,7 @@ test('scenes written here go to Scene Studio as a draft the parser reads: its sc
   const [script] = await withOwner((sql) => sql<{ source_format: string; scene_count: number; filename: string }[]>`
     select source_format, scene_count, filename from scripts where id = ${scriptId}::uuid and project_id = ${org.projectId}::uuid`);
   expect(script).toMatchObject({ source_format: 'fountain', scene_count: 2 });
-  expect(await withOwner((sql) => sql`select scene_ids from written_scene_sends where script_id = ${scriptId}::uuid`)).toEqual([{ scene_ids: [corridor, war] }]);
+  expect(await withOwner((sql) => sql`select scene_ids from written_scene_sends where script_id = ${scriptId}::uuid`)).toEqual([{ scene_ids: [corridorId, warId] }]);
   await expect(page.locator(`[data-testid="ws-sent"][data-script="${scriptId}"]`)).toHaveCount(1);
 
   // The same file again is that draft: nothing parsed twice.
@@ -124,19 +96,28 @@ test('scenes written here go to Scene Studio as a draft the parser reads: its sc
   for (const c of characters) await expect(page.locator(`[data-testid="pc-character"][data-character="${c.id}"]`)).toHaveCount(1);
 });
 
-test('a scene the parser would misread is named, and nothing is sent until it is fixed', async ({ page, context }) => {
+test('a sheet with no scene heading is named, and nothing is sent until it has one', async ({ page, context }) => {
   const org = await seedOrg('write-scenes-problem');
   await useSession(context, org);
   await page.goto('/write-scenes');
   await pageReady(page);
-  const s = await newScene(page, 'INT', 'War room', 'Night');
-  await addLine(page, 'dialogue', 'Who is there?');
-  await expect.poll(async () => (await elementRows(s)).length, { timeout: 15_000 }).toBe(1);
-  await expect(page.locator('[data-testid="ws-scene-problems"] [data-testid="ws-problem"]')).toHaveText(['Scene 1: dialogue needs a character’s name above it.']);
-
-  await page.getByTestId('ws-back').click();
-  await expect(page.locator(`[data-testid="ws-problem"][data-scene="${s}"]`)).toHaveCount(1);
+  const id = await newSheet(page, 'Loose words', 'Who is there?');
+  await expect.poll(() => bodyOf(id), { timeout: 15_000 }).toBe('Who is there?');
+  await page.getByTestId('ws-panel-export').click();
+  await expect(page.locator(`[data-testid="ws-problem"][data-scene="${id}"]`)).toHaveText('Sheet 1: it has no scene heading — start a line with INT. or EXT.');
   await expect(page.getByTestId('ws-send-button')).toBeDisabled();
+
+  // A research link is kept in the sheet's notes.
+  await page.getByTestId('ws-link').pressSequentially('https://youtu.be/abc123');
+  await page.getByTestId('ws-link').press('Enter');
+  await expect.poll(async () => (await withOwner((sql) => sql<{ notes: string | null }[]>`select notes from written_scenes where id = ${id}::uuid`))[0]?.notes ?? '', { timeout: 15_000 }).toContain('https://youtu.be/abc123');
+
+  // A guide answer is kept in the sheet's notes.
+  await page.getByTestId('ws-panel-ask').click();
+  await page.getByTestId('ws-own').pressSequentially('police at night');
+  await page.getByTestId('ws-own').press('Enter');
+  await page.getByTestId('ws-keep').click();
+  await expect.poll(async () => (await withOwner((sql) => sql<{ notes: string | null }[]>`select notes from written_scenes where id = ${id}::uuid`))[0]?.notes ?? '', { timeout: 15_000 }).toContain('Police');
   expect(await withOwner((sql) => sql`select count(*)::int as n from written_scene_sends where project_id = ${org.projectId}::uuid`)).toEqual([{ n: 0 }]);
 });
 

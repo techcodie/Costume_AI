@@ -13691,6 +13691,8 @@ describe('the NOT NULLs these constraints silently depend on', () => {
    */
   it('every CHECK in the schema has been audited for the NULL hole', async () => {
     const AUDITED = new Set([
+      // 0259: each opens on its own IS NULL arm; refused by name in written-scenes.test.ts.
+      'written_scenes_title_usable', 'written_scenes_body_bounded', 'written_scenes_notes_bounded',
       // 0258: NOT NULL columns with a closed list, refused by name above.
       'leads_kind_valid', 'public_leads_kind_valid',
       /*
