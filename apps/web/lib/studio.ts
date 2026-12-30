@@ -321,7 +321,7 @@ export const STUDIO_SIDE: readonly StudioGroup[] = [
       item('Client Directory', 'users', 'Buyers and production houses', '/directory/clients', 'dh-clients'),
       item('Vendor Directory', 'store', 'Manufacturers and suppliers', '/directory/vendors', 'dh-vendors'),
       item('My Contacts', 'book', 'Imported phone book', '/directory/contacts', 'contacts'),
-      item('Freelancers', 'brief', 'Hire and shortlist', '/graphic-designers', 'freelancers'),
+      item('Available freelancers', 'brief', 'All and shortlisted', '/graphic-designers', 'freelancers'),
       item('Image workspace', 'image', 'Images and albums', '/image-workspace', 'image-workspace'),
       item('Website fonts', 'pen', 'Fonts used on every page', '/website-fonts', 'website-fonts'),
     ],
@@ -412,7 +412,7 @@ export const STUDIO_TAGS: Readonly<Record<string, readonly string[]>> = {
   "Client Directory": ["Clients", "Add", "Search"],
   "Vendor Directory": ["Vendors", "Add", "Search"],
   "My Contacts": ["Import", "Sort", "Link"],
-  "Freelancers": ["Hire", "Shortlist", "Rates"],
+  "Available freelancers": ["Hire", "Shortlist", "Rates"],
   "Image workspace": ["Albums", "Tags", "Share"],
 };
 
