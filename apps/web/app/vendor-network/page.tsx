@@ -27,7 +27,7 @@ export default async function VendorNetwork(): Promise<React.ReactElement> {
   const vendors = read.body.vendors ?? [];
   const total = NETWORK.reduce((n, c) => n + networkFigures(vendors, c.key).vendors, 0);
   return (
-    <PageShell active="vendors" title={title} crumb="Resources · tailors, fabric, printing and embroidery partners">
+    <PageShell active="vendor-network" title={title} crumb="">
       <div className="vnet" data-testid="vendor-network">
         <div className="vnet__bar">
           <div>

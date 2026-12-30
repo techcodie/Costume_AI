@@ -4473,6 +4473,34 @@ export const personalClients = pgTable('personal_clients', {
   updatedAt,
 });
 
+/** 0256. Client Directory, Vendor Directory and My Contacts. */
+export const directoryContacts = pgTable('directory_contacts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  category: text('category').notNull(),
+  name: text('name').notNull(),
+  type: text('type'),
+  segment: text('segment'),
+  location: text('location'),
+  teamSize: text('team_size'),
+  description: text('description'),
+  response: text('response'),
+  orderValue: text('order_value'),
+  phone: text('phone'),
+  company: text('company'),
+  linkedin: text('linkedin'),
+  instagram: text('instagram'),
+  facebook: text('facebook'),
+  youtube: text('youtube'),
+  indiamart: text('indiamart'),
+  email: text('email'),
+  tags: text('tags').array().notNull().default(sql`'{}'`),
+  saved: boolean('saved').notNull().default(false),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
 export const brands = pgTable('brands', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),

@@ -31,6 +31,7 @@
  * @prefix etrail       fact
  * @prefix ops
  * @prefix vnet
+ * @prefix dirx
  */
 
 /* ── Monogram: initials on a token colour ─────────────────────────────── */
@@ -4191,3 +4192,35 @@ button.rs-ph{width:100%;font:inherit}
 .vnet__tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .vnet__tags span { background: #f6f0e2; border-radius: 6px; padding: 2px 8px; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
 .vnet__open { margin-top: auto; display: block; text-align: center; border-radius: 10px; padding: 9px; background: #1a1a1a; color: #fff; text-decoration: none; font-weight: 600; }
+
+/* Client Directory, Vendor Directory and My Contacts. */
+.dirx { display: grid; gap: 14px; }
+.dirx__bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.dirx__bar > :first-child { margin-right: auto; }
+.dirx input:not([type='checkbox']):not([type='file']), .dirx select, .dirx textarea { border: 1px solid #d8d2c4; border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 13px; background: #fff; color: #1a1a1a; }
+.dirx__panel { background: #fff; color: #1a1a1a; border: 1px solid #e3ded2; border-radius: 14px; padding: 12px; }
+.dirx__grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.dirx__card { position: relative; display: flex; flex-direction: column; gap: 8px; background: #fff; color: #1a1a1a; border: 1px solid #e3ded2; border-top: 4px solid #1c3a63; border-radius: 14px; padding: 14px; font-size: 13px; }
+.dirx__card header { display: flex; gap: 10px; align-items: center; padding-right: 22px; }
+.dirx__card h3 { margin: 0; font-size: 15px; color: inherit; }
+.dirx__card p, .dirx__meta { margin: 0; }
+.dirx__pick { position: absolute; top: 12px; right: 12px; }
+.dirx__av { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 10px; background: #1c3a63; color: #fff; font-weight: 700; flex: none; }
+.dirx__av--sm { width: 28px; height: 28px; font-size: 11px; }
+.dirx__meta { font-size: 12px; opacity: .75; }
+.dirx__chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.dirx__chips > * { background: #f6f0e2; color: #6b4a12; border-radius: 999px; padding: 2px 10px; font-size: 11px; text-decoration: none; }
+.dirx__facts { display: flex; gap: 24px; margin: 0; background: #f4f5f7; border-radius: 10px; padding: 8px 12px; }
+.dirx__facts dt { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; opacity: .6; }
+.dirx__facts dd { margin: 0; font-weight: 700; }
+.dirx__actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; }
+.dirx__actions > a, .dirx__actions > button:not(.button) { border: 1px solid #d8d2c4; border-radius: 8px; padding: 5px 10px; background: #fff; color: #1a1a1a; font: inherit; font-size: 12px; text-decoration: none; cursor: pointer; }
+.dirx__actions > button[aria-pressed='true'] { background: #1a1a1a; color: #fff; }
+.dirx__form { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); align-items: start; }
+.dirx__form .dirx__panel { display: grid; gap: 10px; }
+.dirx__form label, .dirx__drop { display: grid; gap: 4px; font-size: 12px; }
+.dirx__form h2 { margin: 0; color: inherit; }
+.dirx__scroll { overflow-x: auto; }
+.dirx__table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.dirx__table th, .dirx__table td { text-align: left; padding: 8px; border-bottom: 1px solid #eee8da; vertical-align: middle; }
+@media (max-width: 760px) { .dirx__form { grid-template-columns: minmax(0, 1fr); } }

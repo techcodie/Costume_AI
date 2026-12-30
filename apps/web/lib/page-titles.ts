@@ -107,6 +107,9 @@ export const PAGE_TITLES: Readonly<Record<string, PageTitle>> = {
   '/houses': t('Production Houses', 'Studios you work with'),
   /* preview36: "Verified workshops". Nothing in the app verifies a workshop (the design's "Verified" badges are parked). */
   '/vendors': t('Tailor Network', 'Workshops you work with'),
+  '/directory/clients': t('Client Directory', 'Buyers and production houses'),
+  '/directory/vendors': t('Vendor Directory', 'Manufacturers and suppliers'),
+  '/directory/contacts': t('My Contacts', 'Imported phone book'),
   '/vendor-network': t('Vendor Network', 'Tailors, fabric, printing and embroidery'),
   '/designer/articles': ARTICLES,
   '/designer/clients': t('Clients', 'People'),

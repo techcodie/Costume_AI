@@ -89,6 +89,23 @@ describe('research notes are private to their author', () => {
   });
 });
 
+describe('the client and vendor directories (0256)', () => {
+  it('keeps one list by category, and another organisation can neither see nor change it', async () => {
+    const made = await call('POST', '/v1/directory', { category: 'own', name: 'A. Okafor', tags: ['Silk'], linkedin: 'https://a.example' });
+    expect(made.statusCode, made.body).toBe(201);
+    const id = made.json().item.id as string;
+    expect((await call('PATCH', `/v1/directory/${id}`, { category: 'vendor' })).json().item).toMatchObject({ category: 'vendor', name: 'A. Okafor', tags: ['Silk'] });
+    expect((await call('POST', '/v1/directory', { category: 'other', name: 'B' })).statusCode).toBe(400);
+    expect((await call('POST', '/v1/directory', { category: 'client', name: 'B', email: 'no' })).statusCode).toBe(400);
+    expect((await call('GET', '/v1/directory')).json().count).toBe(1);
+    const theirs = as(outsider, OTHER);
+    expect((await call('GET', '/v1/directory', undefined, theirs)).json().count).toBe(0);
+    expect((await call('PATCH', `/v1/directory/${id}`, { name: 'Taken' }, theirs)).statusCode).toBe(404);
+    expect((await call('DELETE', `/v1/directory/${id}`, undefined, theirs)).statusCode).toBe(404);
+    expect((await call('GET', '/v1/directory')).json().items[0].name).toBe('A. Okafor');
+  });
+});
+
 describe('clients, closet, brands, bookmarks, articles', () => {
   it('a personal client refuses a malformed email with a 400, not a failed write', async () => {
     expect((await call('POST', '/v1/personal-clients', { name: 'A. Okafor', email: 'not an address' })).statusCode).toBe(400);

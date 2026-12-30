@@ -6572,6 +6572,29 @@ describe('Designer Home tables (0104): every CHECK refuses its bad row, by name'
     await expectCheckViolation('personal_clients_note_usable', row('personal_clients', { name: 'A', note: '' }));
   });
 
+  it('directory contacts', async () => {
+    const A = { category: 'client', name: 'A. Okafor' };
+    await expect(row('directory_contacts', A, { email: 'a@okafor.example', tags: ['period'] })()).resolves.toBeDefined();
+    await expectCheckViolation('directory_contacts_name_usable', row('directory_contacts', A, { name: ' ' }));
+    await expectCheckViolation('directory_contacts_type_usable', row('directory_contacts', A, { type: ' ' }));
+    await expectCheckViolation('directory_contacts_segment_usable', row('directory_contacts', A, { segment: ' ' }));
+    await expectCheckViolation('directory_contacts_location_usable', row('directory_contacts', A, { location: ' ' }));
+    await expectCheckViolation('directory_contacts_team_size_usable', row('directory_contacts', A, { team_size: ' ' }));
+    await expectCheckViolation('directory_contacts_description_usable', row('directory_contacts', A, { description: ' ' }));
+    await expectCheckViolation('directory_contacts_response_usable', row('directory_contacts', A, { response: ' ' }));
+    await expectCheckViolation('directory_contacts_order_value_usable', row('directory_contacts', A, { order_value: ' ' }));
+    await expectCheckViolation('directory_contacts_phone_usable', row('directory_contacts', A, { phone: ' ' }));
+    await expectCheckViolation('directory_contacts_company_usable', row('directory_contacts', A, { company: ' ' }));
+    await expectCheckViolation('directory_contacts_linkedin_is_https', row('directory_contacts', A, { linkedin: 'http://a.example' }));
+    await expectCheckViolation('directory_contacts_instagram_is_https', row('directory_contacts', A, { instagram: 'http://a.example' }));
+    await expectCheckViolation('directory_contacts_facebook_is_https', row('directory_contacts', A, { facebook: 'http://a.example' }));
+    await expectCheckViolation('directory_contacts_youtube_is_https', row('directory_contacts', A, { youtube: 'http://a.example' }));
+    await expectCheckViolation('directory_contacts_indiamart_is_https', row('directory_contacts', A, { indiamart: 'http://a.example' }));
+    await expectCheckViolation('directory_contacts_category_valid', row('directory_contacts', A, { category: 'other' }));
+    await expectCheckViolation('directory_contacts_email_shape', row('directory_contacts', A, { email: 'not an address' }));
+    await expectCheckViolation('directory_contacts_tags_bounded', row('directory_contacts', A, { tags: many(21) }));
+  });
+
   it('brands', async () => {
     await expect(row('brands', { name: 'Loom & Lantern', categories: ['bridal'], favourite: true })()).resolves.toBeDefined();
     await expectCheckViolation('brands_name_usable', row('brands', { name: '' }));
@@ -13643,6 +13666,12 @@ describe('the NOT NULLs these constraints silently depend on', () => {
    */
   it('every CHECK in the schema has been audited for the NULL hole', async () => {
     const AUDITED = new Set([
+      /*
+       * 0256 · directory_contacts. `name` and `category` are NOT NULL and `tags` is NOT NULL, so those are total; every
+       * other CHECK opens on its own `IS NULL` arm and reads a non-NULL value past it. Each has a refusal test in
+       * 'directory contacts'.
+       */
+      'directory_contacts_name_usable', 'directory_contacts_type_usable', 'directory_contacts_segment_usable', 'directory_contacts_location_usable', 'directory_contacts_team_size_usable', 'directory_contacts_description_usable', 'directory_contacts_response_usable', 'directory_contacts_order_value_usable', 'directory_contacts_phone_usable', 'directory_contacts_company_usable', 'directory_contacts_linkedin_is_https', 'directory_contacts_instagram_is_https', 'directory_contacts_facebook_is_https', 'directory_contacts_youtube_is_https', 'directory_contacts_indiamart_is_https', 'directory_contacts_category_valid', 'directory_contacts_email_shape', 'directory_contacts_tags_bounded',
       /*
        * 0243 · the human assistant. Nine, every one over a NOT NULL column (pinned in LOAD_BEARING above), so each is
        * total: `length(btrim(...))` of a non-NULL text is never NULL, IN over a non-NULL text is TRUE or FALSE, and
