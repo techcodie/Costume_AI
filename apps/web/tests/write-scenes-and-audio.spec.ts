@@ -148,19 +148,25 @@ test('Audio transcriptions: a recording is uploaded, kept apart from the videos,
     await expect(page.locator(`[data-testid="vtr-video"][data-video="${item}"]`)).toHaveCount(0);
 
     await page.goto('/transcription/audio');
-    await page.locator(`[data-testid="vtr-video"][data-video="${item}"]`).getByTestId('vtr-write').click();
-    await expect(page).toHaveURL(/\/transcription\/audio\?transcript=/);
+    await page.locator(`[data-testid="vtr-video"][data-video="${item}"]`).click();
     const player = page.getByTestId('transcript-player');
-    await expect(player).toBeVisible();
+    await expect(player).toBeAttached();
     expect(await player.evaluate((el) => el.tagName)).toBe('AUDIO');
 
     // The same job as a video's: two one-minute parts, a line every twenty seconds.
     await page.getByTestId('transcript-auto').click();
     await expect(page.getByTestId('transcript-line')).toHaveCount(6, { timeout: 60_000 });
-    const times = await page.getByTestId('transcript-line-at').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
-    expect(times).toEqual(['0:00', '0:20', '0:40', '1:00', '1:20', '1:40']);
+    await expect(page.getByTestId('transcript-line-time')).toHaveText(['0:00', '0:20', '0:40', '1:00', '1:20', '1:40']);
     await expect(page.getByTestId('transcript-provenance')).toHaveText(/^Transcribed by the FAKE transcriber \(no speech service ran\) on /);
 
+    // As a document, and asked about: the answer is lines of the transcript, never a sentence made up about them.
+    await page.getByTestId('aud-document').click();
+    await expect(page.getByTestId('aud-page')).toHaveCount(1);
+    await page.getByTestId('aud-ask').pressSequentially('helicopter');
+    await page.getByTestId('aud-ask').press('Enter');
+    await expect(page.getByTestId('aud-answers')).toContainText('No line has those words.');
+
+    await page.getByTestId('aud-export').click();
     await page.getByTestId('transcript-print').click();
     await expect(page.getByTestId('transcript-print-line')).toHaveCount(6);
     await expect(page.getByTestId('transcript-print')).toContainText('Uploaded recording');
