@@ -48,8 +48,8 @@ test.describe('the frame', () => {
     await expect(page.getByTestId('designer-entry-home')).toHaveCount(0);
     await expect(page.getByTestId('designer-entry-research')).toHaveAttribute('href', '/designer/research');
     await expect(page.getByTestId('designer-production-home')).toHaveAttribute('href', '/dashboard');
-    await expect(page.getByTestId('nav-dh-clients')).toHaveAttribute('href', '/designer/clients');
-    await expect(page.getByTestId('nav-dh-vendors')).toHaveAttribute('href', '/designer/vendors');
+    await expect(page.getByTestId('nav-dh-clients')).toHaveAttribute('href', '/directory/clients');
+    await expect(page.getByTestId('nav-dh-vendors')).toHaveAttribute('href', '/directory/vendors');
     await page.getByTestId('menu-library').click();
     for (const key of ['closet', 'brands', 'shops', 'articles']) {
       await expect(page.getByTestId(`designer-entry-${key}`)).toHaveAttribute('href', /\/designer\//);
