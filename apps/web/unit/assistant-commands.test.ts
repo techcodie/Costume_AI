@@ -41,6 +41,9 @@ describe('open a menu, by its name', () => {
     ['go to the fashion law library', '/fashion-law'],
     ['open schedules', '/schedules'],
     ['okay open call sheets na', '/call-sheets'],
+    ['open contact us', '/about/us#contact'],
+    ['contact us kholo', '/about/us#contact'],
+    ['open my contacts', '/directory/contacts'],
   ])('%s → %s', (said, href) => {
     expect(hrefOf(said)).toBe(href);
   });
