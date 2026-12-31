@@ -4229,7 +4229,7 @@ button.rs-ph{width:100%;font:inherit}
 .dirx__scroll { overflow-x: auto; }
 .dirx__table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .dirx__table th, .dirx__table td { text-align: left; padding: 8px; border-bottom: 1px solid #eee8da; vertical-align: middle; }
-@media (max-width: 760px) { .dirx__form { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 767px) { .dirx__form { grid-template-columns: minmax(0, 1fr); } }
 
 /* Send email: sir's builder. Recipients on top, the message, and the four tabs beside it. */
 .dirx-to, .dirx-subject { border: 1px solid var(--line, #e3ded2); border-radius: 12px; background: #fff; padding: 10px 14px; margin-bottom: 10px; }
@@ -4241,7 +4241,7 @@ button.rs-ph{width:100%;font:inherit}
 .dirx-file { background: #faf3e6; color: inherit; }
 .dirx-rc button, .dirx-file button { border: 0; border-radius: 50%; background: rgba(127, 127, 127, .3); color: inherit; width: 17px; height: 17px; padding: 0; }
 .dirx-mail { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
-@media (max-width: 1100px) { .dirx-mail { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1280px) { .dirx-mail { grid-template-columns: minmax(0, 1fr); } }
 .dirx-subject label { display: block; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; opacity: .7; }
 .dirx-subject input { width: 100%; border: 0; outline-offset: 2px; background: transparent; font-weight: 700; font-size: 19px; padding: 4px 0 8px; }
 .dirx-ed { min-height: 430px; margin: 8px 0; padding: 14px 16px; border: 1px solid var(--line, #e3ded2); border-radius: 10px; background: #fff; color: #1a1a1a; font-size: 14px; line-height: 1.65; overflow: auto; }
@@ -4408,12 +4408,12 @@ button.rs-ph{width:100%;font:inherit}
 .clos-art.clos-m-mini { background: linear-gradient(150deg, color-mix(in srgb, var(--g) 14%, #fff), color-mix(in srgb, var(--g) 30%, #fff)); }
 .clos-g.clos-m-linked { box-shadow: inset 0 0 0 2.5px #c48a2c; }
 .clos-g__foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; padding: 8px 4px 0; font-size: 11px; color: #6b6659; }
-@media (max-width: 1100px) {
+@media (max-width: 1280px) {
   .clos-w, .clos-cv, .clos-ws { grid-template-columns: minmax(0, 1fr); }
   .clos-rail, .clos-tray { position: static; }
   .clos-wk, .clos-oc { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (max-width: 600px) {
+@media (max-width: 700px) {
   .clos-wk, .clos-oc, .clos-af { grid-template-columns: minmax(0, 1fr); }
   .clos-s { min-width: 0; width: 100%; }
 }
@@ -4531,7 +4531,7 @@ button.rs-ph{width:100%;font:inherit}
 .nbk-inc{display:flex;gap:8px;align-items:center;padding:4px 0;font-size:12.5px}.nbk-problem{display:block;width:100%;text-align:left;border:0;background:#fdf1f3;color:#8f1d2c;border-radius:8px;padding:8px 10px;margin-top:6px;font-size:12px}
 .nbk-sent{list-style:none;margin:4px 0 0;padding:0}.nbk-sent li{padding:5px 0;border-top:1px solid #eee;font-size:12px;overflow-wrap:anywhere}.nbk-sent small{display:block;color:#7a7590;font-size:11px}
 @media(max-width:1280px){.nbk-bd{grid-template-columns:130px minmax(0,1fr) 280px}}
-@media(max-width:1000px){.nbk-bd{grid-template-columns:minmax(0,1fr)}.nbk-h,.nbk-text{padding-left:24px}.nbk-pad::before{display:none}}
+@media(max-width:1023px){.nbk-bd{grid-template-columns:minmax(0,1fr)}.nbk-h,.nbk-text{padding-left:24px}.nbk-pad::before{display:none}}
 
 /* ===== Audio transcriptions, as sir's prototype draws it ===== */
 .aud{font:13px/1.45 var(--font-sans);color:#1f1b2e;display:flex;flex-direction:column;gap:10px;padding:10px 0 20px}
