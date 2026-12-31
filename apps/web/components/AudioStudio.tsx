@@ -250,7 +250,7 @@ export function AudioStudio({ orgId, transcriptId }: { orgId: string; transcript
         {name === null ? (
           <div className="aud-start" data-testid="vtr-no-videos">
             <div className="aud-cas" aria-hidden="true"><i /><b /><b /></div>
-            <h3>Audio transcriptions</h3>
+            <h3>Load your first recording</h3>
             <p>Upload a recording with the paperclip in the reel bar below, or drop a file onto it. Its transcript appears here, line by line.</p>
             <button type="button" className="aud-pri" onClick={() => { setSample(true); setAsDoc(false); setFix(false); }} data-testid="aud-sample">Try a sample recording</button>
           </div>
