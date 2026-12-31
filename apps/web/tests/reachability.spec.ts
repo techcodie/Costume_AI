@@ -33,7 +33,7 @@ test.describe('what a person can now reach', () => {
     /* Dashboard left the designer's sidebar in preview36 (layer 26); it is
        Designer House's Production Home tab, reached that way in dashboard.spec. */
     for (const [key, href] of [
-      ['merchandise', '/merchandise'], ['dh-styling', '/designer/styling'], ['dh-clients', '/directory/clients'],
+      ['merchandise', '/merchandise'], ['dh-styling', '/designer/styling'], ['dh-clients', '/designer/clients'], ['directory-clients', '/directory/clients'], ['directory-vendors', '/directory/vendors'],
       ['vendors', '/vendor-network'],
       ['scene', '/scene'], ['characters', '/characters'],
       ['projects', '/projects'],

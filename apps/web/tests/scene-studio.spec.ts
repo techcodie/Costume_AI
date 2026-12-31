@@ -622,8 +622,8 @@ test.describe('navigation', () => {
     // FIFTY-NINE since sir's newer prototype (December 2026): My Space gains My Canvas
     // (/my-canvas) and Send emails (/directory/send), and Resources gains My Contacts
     // (/directory/contacts). The review this forced: all three render
-    // (reachability.spec.ts, studio-frame.spec.ts). 56 + 3 = 59.
-    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(59);
+    // (reachability.spec.ts, studio-frame.spec.ts). 56 + 3 = 59. SIXTY-ONE: Client Directory and Vendor Directory stand beside Clients and Vendors, 59 + 2 = 61.
+    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(61);
 
     const scene = page.getByTestId('nav-scene');
     await expect(scene).toHaveAttribute('data-built', 'true');
