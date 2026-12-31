@@ -11,5 +11,10 @@
  */
 export async function signOut(): Promise<void> {
   await fetch('/api/account/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => null);
+  /* The email builder's templates, layouts, brand, form and signature (components/MailBuilder.tsx) are this person's:
+     the next one on this browser does not see them. */
+  try {
+    for (const key of Object.keys(window.localStorage)) if (key.startsWith('costume.mail.')) window.localStorage.removeItem(key);
+  } catch { /* storage off: nothing was kept */ }
   window.location.assign('/sign-in');
 }

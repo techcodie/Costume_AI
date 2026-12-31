@@ -55,6 +55,24 @@ test('on a phone, the side menu\'s Sign out can be tapped once the menu is open'
   await expectSignedOut(page);
 });
 
+for (const [where, path, button] of [
+  ['the top bar', '/designer', 'topbar-sign-out'], ['the side menu', '/designer', 'sidebar-sign-out'], ['account settings', '/account', 'account-sign-out'],
+] as const) {
+  test(`signing out from ${where} takes the email builder's templates and brand off this browser`, async ({ page, context }) => {
+    await useSession(context, await seedOrg('signout-mail'));
+    await page.goto(path);
+    await pageReady(page);
+    await page.evaluate(() => {
+      for (const k of ['brand', 'sender', 'templates', 'layouts', 'form']) window.localStorage.setItem(`costume.mail.${k}`, '"made up"');
+      window.localStorage.setItem('kept.by.others', '1');
+    });
+    await page.getByTestId(button).click();
+    await expect(page).toHaveURL(/\/sign-in/);
+    expect(await page.evaluate(() => Object.keys(window.localStorage).filter((k) => k.startsWith('costume.mail.')))).toEqual([]);
+    expect(await page.evaluate(() => window.localStorage.getItem('kept.by.others'))).toBe('1');
+  });
+}
+
 test('the admin panel has Sign out, and it ends the session', async ({ page, context }) => {
   const org = await seedOrg('signout-admin');
   await withOwner(async (sql) => { await sql`update users set is_platform_admin = true where id = ${org.userId}::uuid`; });

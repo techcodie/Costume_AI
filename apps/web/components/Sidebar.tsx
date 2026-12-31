@@ -11,6 +11,7 @@ import { NavIcon } from './NavIcon';
 import { NavTile } from './NavTile';
 import { SidebarCareButton, SidebarCareLine } from './SidebarCare';
 import { ROLE_SIDEBARS, sidebarFor } from '../lib/role-nav';
+import { signOut } from '../lib/sign-out';
 import { ThemePicker } from './ThemePicker';
 
 /**
@@ -227,9 +228,7 @@ function SignOutButton(): React.ReactElement {
       disabled={!hydrated || busy}
       onClick={() => {
         setBusy(true);
-        void fetch('/api/account/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
-          .catch(() => null)
-          .then(() => { window.location.assign('/sign-in'); });
+        void signOut();
       }}
     >
       Sign out

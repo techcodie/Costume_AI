@@ -3,7 +3,7 @@
 /**
  * Send email, as sir's prototype draws it: who it goes to on top, the message in the middle, and Writing, Design,
  * Builder and Form on the right. It opens the person's own Gmail, Outlook or mail app with the message ready, or
- * downloads an .eml draft; this app sends nothing itself. Templates, brand and form are kept in this browser.
+ * downloads an .eml draft; this app sends nothing itself. Templates, brand and form are kept in this browser until sign-out (lib/sign-out.ts).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -380,7 +380,7 @@ export function MailBuilder({ ids, from }: { ids: readonly string[]; from: Categ
                 </form>
               )}
               <p className="dirx__meta">My templates</p>
-              {mine.length === 0 ? <p className="dirx__meta">Nothing saved yet. Write a template or save the message you are working on, and it stays here.</p> : mine.map((t) => card(t, t.id, (
+              {mine.length === 0 ? <p className="dirx__meta">Nothing saved yet. Write a template or save the message you are working on. It stays in this browser until you sign out.</p> : mine.map((t) => card(t, t.id, (
                 <>
                   <button type="button" className="button button--sm" onClick={() => use(t)}>Use</button>
                   <button type="button" className={btn} onClick={() => setDraft(t)}>Edit</button>
