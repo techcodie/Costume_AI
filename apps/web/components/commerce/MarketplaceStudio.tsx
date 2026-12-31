@@ -376,8 +376,16 @@ function Home({ live, online, cardOf, go, setMode, setCat }: {
         <h1><W s="marketplace.hero">Give every costume a second act.</W></h1>
         <i className="sv-mk-sl" />
         <div className="sv-mk-hr2">
+          <button type="button" className="sv-mk-season" onClick={() => browse('rent')} data-testid="market-season">
+            <small>This season</small><b>Hire period wear by the day.</b><span>A refundable deposit and damage cover are stated on every rental.</span>
+          </button>
           <div className="sv-mk-globes"><span><StudioIcon n="globe" s={30} sw={1.3} /></span><span><StudioIcon n="globe" s={30} sw={1.3} /></span></div>
           <p><W s="marketplace.hero">Production houses and people with beautiful pieces rent them out or sell them on. Find period wear, bridal looks and one-off costumes you can hire by the day or own.</W></p>
+          <div className="sv-mk-ways">
+            <button type="button" onClick={() => browse('rent')} data-testid="market-hero-rent"><b>Rent ↗</b><small>By the day</small></button>
+            <button type="button" onClick={() => browse('buy')} data-testid="market-hero-buy"><b>Buy ↗</b><small>Own it</small></button>
+            <button type="button" className="sv-mk-dk" onClick={() => go({ v: 'list' })} data-testid="market-hero-sell"><b>Sell ↗</b><small>List yours</small></button>
+          </div>
           <button data-w-view type="button" className="sv-mk-cta" onClick={() => browse('all')}><W s="marketplace.hero">BROWSE LISTINGS</W> <span>↘</span></button>
         </div>
       </section>

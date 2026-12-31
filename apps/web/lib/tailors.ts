@@ -70,6 +70,7 @@ export const CATEGORIES: readonly { key: string; label: string; kinds: readonly 
   { key: 'fabric', label: 'Fabric', kinds: ['fabric'] },
   { key: 'rental', label: 'Rental', kinds: ['rental'] },
   { key: 'embroidery', label: 'Embroidery', kinds: ['embroidery'] },
+  { key: 'print', label: 'Printing', kinds: ['print'] },
   { key: 'raw_material', label: 'Raw materials', kinds: ['raw_material'] },
   { key: 'factory', label: 'Factories', kinds: ['factory'] },
   { key: 'dyer', label: 'Dyers', kinds: ['dyer'] },
@@ -77,7 +78,7 @@ export const CATEGORIES: readonly { key: string; label: string; kinds: readonly 
 
 export const KIND_LABEL: Record<string, string> = {
   tailor: 'Tailor', fabric: 'Fabric', rental: 'Rental', embroidery: 'Embroidery',
-  dyer: 'Dyer', other: 'Other', raw_material: 'Raw materials', factory: 'Factory',
+  dyer: 'Dyer', print: 'Printing', other: 'Other', raw_material: 'Raw materials', factory: 'Factory',
 };
 
 /**

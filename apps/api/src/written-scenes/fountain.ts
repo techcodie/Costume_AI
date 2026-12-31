@@ -38,6 +38,8 @@ export interface WrittenScene {
   location: string | null;
   timeOfDay: string | null;
   elements: readonly WrittenElement[];
+  /** 0259: a notebook sheet's text, the screenplay as typed. Null or absent for a scene written line by line. */
+  body?: string | null;
 }
 /** Something the parser would not read as written. The send is refused while any remain. */
 export interface Problem { sceneId: string; elementId: string | null; message: string }
@@ -107,6 +109,19 @@ export function compileFountain(scenes: readonly WrittenScene[], meta: { title: 
 
   scenes.forEach((s, i) => {
     const say = (elementId: string | null, message: string): void => { problems.push({ sceneId: s.id, elementId, message: `${where(i + 1)}: ${message}` }); };
+    if (typeof s.body === 'string') {
+      // A sheet goes as typed, like an uploaded file. Only what the parser would silently drop is refused.
+      const typed = s.body.replace(/\r\n?/g, '\n').split('\n').map((l) => l.trimEnd());
+      if (!typed.some((l) => SCENE_PREFIX.test(l.trim()))) { problems.push({ sceneId: s.id, elementId: null, message: `Sheet ${i + 1}: it has no scene heading — start a line with INT. or EXT.` }); return; }
+      for (const l of typed) {
+        const t = l.trim();
+        if (t.startsWith('/*') || /^[#=~]/.test(t)) problems.push({ sceneId: s.id, elementId: null, message: `Sheet ${i + 1}: the line “${t}” would be left out by the parser. Reword it.` });
+      }
+      sceneIds.push(s.id);
+      blank();
+      out.push(...typed);
+      return;
+    }
     const heading = headingOf(s);
     if (heading === null) { say(null, 'it has no heading yet — choose INT or EXT and write the place.'); return; }
     // Fountain numbers a scene with a trailing #…# on its heading; typed into the place or the time, the parser

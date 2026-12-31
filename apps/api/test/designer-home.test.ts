@@ -89,6 +89,23 @@ describe('research notes are private to their author', () => {
   });
 });
 
+describe('the client and vendor directories (0256)', () => {
+  it('keeps one list by category, and another organisation can neither see nor change it', async () => {
+    const made = await call('POST', '/v1/directory', { category: 'own', name: 'A. Okafor', tags: ['Silk'], linkedin: 'https://a.example' });
+    expect(made.statusCode, made.body).toBe(201);
+    const id = made.json().item.id as string;
+    expect((await call('PATCH', `/v1/directory/${id}`, { category: 'vendor' })).json().item).toMatchObject({ category: 'vendor', name: 'A. Okafor', tags: ['Silk'] });
+    expect((await call('POST', '/v1/directory', { category: 'other', name: 'B' })).statusCode).toBe(400);
+    expect((await call('POST', '/v1/directory', { category: 'client', name: 'B', email: 'no' })).statusCode).toBe(400);
+    expect((await call('GET', '/v1/directory')).json().count).toBe(1);
+    const theirs = as(outsider, OTHER);
+    expect((await call('GET', '/v1/directory', undefined, theirs)).json().count).toBe(0);
+    expect((await call('PATCH', `/v1/directory/${id}`, { name: 'Taken' }, theirs)).statusCode).toBe(404);
+    expect((await call('DELETE', `/v1/directory/${id}`, undefined, theirs)).statusCode).toBe(404);
+    expect((await call('GET', '/v1/directory')).json().items[0].name).toBe('A. Okafor');
+  });
+});
+
 describe('clients, closet, brands, bookmarks, articles', () => {
   it('a personal client refuses a malformed email with a 400, not a failed write', async () => {
     expect((await call('POST', '/v1/personal-clients', { name: 'A. Okafor', email: 'not an address' })).statusCode).toBe(400);
@@ -100,6 +117,36 @@ describe('clients, closet, brands, bookmarks, articles', () => {
     expect(r.statusCode, r.body).toBe(201);
     expect((await call('POST', '/v1/closet', { title: 'X', category: 'coat' })).statusCode).toBe(400);
     expect((await call('PATCH', `/v1/closet/${r.json().item.id as string}`, { note: 'Fits a 40 chest' })).statusCode).toBe(200);
+  });
+
+  it('plans closet pieces, keeps a look, and never takes another org\'s piece', async () => {
+    const made = await call('POST', '/v1/closet', { title: 'Teal sherwani', group: 'Fashion Couture', type: 'Sherwani', colour: '#0F7A5A', occasions: ['Wedding'] });
+    expect(made.statusCode, made.body).toBe(201);
+    const id = made.json().item.id as string;
+    expect(made.json().item).toMatchObject({ group: 'Fashion Couture', type: 'Sherwani', colour: '#0f7a5a', occasions: ['Wedding'] });
+    expect((await call('POST', '/v1/closet/plan', { slot: 'd:Sat', itemIds: [id] })).statusCode).toBe(204);
+    expect((await call('POST', '/v1/closet/occasions', { name: 'Reception' })).statusCode).toBe(201);
+    expect((await call('POST', '/v1/closet/occasions', { name: 'reception' })).statusCode).toBe(409);
+    const look = { name: 'Evening', slot: 'o:Reception', tags: ['Regal'], notes: 'Silk', items: [{ itemId: id, x: 40, y: 50, scale: 110, z: 1 }] };
+    const saved = await call('POST', '/v1/closet/looks', look);
+    expect(saved.statusCode, saved.body).toBe(201);
+    const board = (await call('GET', '/v1/closet/board')).json();
+    expect(board.plan.map((p: { slot: string }) => p.slot).sort()).toEqual(['d:Sat', 'o:Reception']);
+    expect(board.looks[0]).toMatchObject({ name: 'Evening', slot: 'o:Reception', tags: ['Regal'], items: look.items });
+
+    // The other org sees none of it, and cannot pin this org's piece to its own canvas or look.
+    const theirs = as(outsider, OTHER);
+    expect((await call('GET', '/v1/closet/board', undefined, theirs)).json()).toEqual({ plan: [], occasions: [], looks: [] });
+    expect((await call('POST', '/v1/closet/plan', { slot: 'd:Sat', itemIds: [id] }, theirs)).statusCode).toBe(404);
+    expect((await call('POST', '/v1/closet/looks', look, theirs)).statusCode).toBe(404);
+    expect((await call('PATCH', `/v1/closet/looks/${saved.json().id as string}`, look, theirs)).statusCode).toBe(404);
+    expect((await call('DELETE', `/v1/closet/looks/${saved.json().id as string}`, undefined, theirs)).statusCode).toBe(404);
+
+    // Removing the piece takes it off the canvas and the board.
+    expect((await call('DELETE', `/v1/closet/${id}`)).statusCode).toBe(204);
+    const after = (await call('GET', '/v1/closet/board')).json();
+    expect(after.plan).toEqual([]);
+    expect(after.looks[0].items).toEqual([]);
   });
 
   it('a brand is favourited, and counts the productions it worked with', async () => {

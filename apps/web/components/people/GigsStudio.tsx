@@ -177,7 +177,7 @@ export function GigsStudio({ initialTab, startPosting, startOffering, me }: {
         <div className="sv-ld-cc sv-ld-big sv-gg-big">
           {([
             ['jobs', <W s="freelance-gigs.tabs">Hiring</W>, 'brief'],
-            ['talent', <W s="freelance-gigs.tabs">Offering services</W>, 'user'],
+            ['talent', <W s="freelance-gigs.tabs">All freelancers</W>, 'user'],
             ['mine', <W s="freelance-gigs.tabs">My gigs</W>, 'star'],
           ] as const).map(([k, label, icon]) => (
             <button data-w-view key={k} type="button" className={tab === k && pf === null ? 'sv-on' : undefined} aria-pressed={tab === k} data-k={k} onClick={() => switchTab(k)}

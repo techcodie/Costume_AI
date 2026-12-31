@@ -13,6 +13,7 @@
  */
 import { CostumeGlossary } from '../../../components/CostumeGlossary';
 import { DesignerFrame } from '../../../components/DesignerFrame';
+import { FieldArticles } from '../../../components/FieldArticles';
 import { KnowledgeBase } from '../../../components/KnowledgeBase';
 import { KnowledgeTabs } from '../../../components/KnowledgeTabs';
 import { KnowledgeReferences, KnowledgeVideos } from '../../../components/KnowledgeMedia';
@@ -42,6 +43,7 @@ export default async function Articles({ searchParams }: {
   return (
     <DesignerFrame active="articles" title={<>Articles &amp; <em>knowledge</em></>}>
       {/* preview36's kn-head and kn-tabs: the open book, the title and line, the seven tabs with their counts. */}
+      {active === 'kb' && tagged === null && folder === undefined && article === undefined ? <FieldArticles /> : null}
       <KnowledgeTabs active={active} home />
       {active === 'kb' ? (tagged !== null
         ? <ResearchTagged place={tagged} />

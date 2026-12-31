@@ -10,15 +10,17 @@ import { useEffect, useRef, useState } from 'react';
 import { KIND_LABEL } from '../lib/tailors';
 import { W } from './site/Words';
 
-const KINDS = ['tailor', 'fabric', 'rental', 'embroidery', 'raw_material', 'factory', 'dyer', 'other'] as const;
+const KINDS = ['tailor', 'fabric', 'rental', 'embroidery', 'raw_material', 'factory', 'dyer', 'print', 'other'] as const;
 
-export function OnboardTailor({ onCreated, label = '+ Onboard Tailor' }: {
+export function OnboardTailor({ onCreated, label = '+ Onboard Tailor', startKind = 'tailor' }: {
   onCreated: (id: string) => void;
   label?: string;
+  /** The kind the form opens on. */
+  startKind?: string;
 }): React.ReactElement {
   const ref = useRef<HTMLDialogElement>(null);
   const [hydrated, setHydrated] = useState(false);
-  const [form, setForm] = useState({ name: '', kind: 'tailor', city: '', tagline: '', speciality: '', phone: '', email: '' });
+  const [form, setForm] = useState({ name: '', kind: startKind, city: '', tagline: '', speciality: '', phone: '', email: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(false);
@@ -49,7 +51,7 @@ export function OnboardTailor({ onCreated, label = '+ Onboard Tailor' }: {
         return;
       }
       ref.current?.close();
-      setForm({ name: '', kind: 'tailor', city: '', tagline: '', speciality: '', phone: '', email: '' });
+      setForm({ name: '', kind: startKind, city: '', tagline: '', speciality: '', phone: '', email: '' });
       onCreated(body.vendor.id);
     } catch {
       setError('The request could not be sent. Nothing was added — check the connection and try again.');

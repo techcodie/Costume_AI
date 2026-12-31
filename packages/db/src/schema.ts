@@ -3189,7 +3189,7 @@ export const vendors = pgTable('vendors', {
   check('vendors_name_usable',
     sql`btrim(${t.name}) <> '' and length(${t.name}) <= 200`),
   check('vendors_kind_valid',
-    sql`${t.kind} in ('tailor','fabric','rental','embroidery','dyer','other','raw_material','factory')`),
+    sql`${t.kind} in ('tailor','fabric','rental','embroidery','dyer','other','raw_material','factory','print')`),
   check('vendors_standing_valid',
     sql`${t.standing} in ('none','preferred','do_not_use')`),
   // An iff. `standing` is NOT NULL so the discriminant is total, and each arm
@@ -4228,6 +4228,11 @@ export const libraryItems = pgTable('library_items', {
   category: text('category'),
   year: integer('year'),
   note: text('note'),
+  /** 0257. The closet: what the piece is, its colour, and the occasions it suits. */
+  closetGroup: text('closet_group'),
+  closetType: text('closet_type'),
+  closetColour: text('closet_colour'),
+  closetOccasions: text('closet_occasions').array().notNull().default([]),
   /** 0112. A catalogue piece (vendor_work only): what it was made for, its consumption, cost and price. */
   madeFor: text('made_for'),
   madeForName: text('made_for_name'),
@@ -4245,6 +4250,46 @@ export const libraryItems = pgTable('library_items', {
   createdAt,
   updatedAt,
 }, (t) => [index('library_items_vendor_idx').on(t.vendorId, t.library)]);
+
+/** 0257. Occasions a studio added to the closet's work canvas. */
+export const closetOccasions = pgTable('closet_occasions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  createdAt,
+});
+
+/** 0257. A closet piece planned on a day or an occasion (`d:Mon`, `o:Sangeet`). */
+export const closetPlan = pgTable('closet_plan', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  slot: text('slot').notNull(),
+  itemId: uuid('item_id').notNull().references(() => libraryItems.id, { onDelete: 'cascade' }),
+  createdAt,
+}, (t) => [primaryKey({ columns: [t.orgId, t.slot, t.itemId] })]);
+
+/** 0257. A look composed on the closet's board and kept in the Lookbook. */
+export const closetLooks = pgTable('closet_looks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  slot: text('slot'),
+  tags: text('tags').array().notNull().default([]),
+  notes: text('notes'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+/** 0257. Where each piece sits on a look's board. */
+export const closetLookItems = pgTable('closet_look_items', {
+  lookId: uuid('look_id').notNull().references(() => closetLooks.id, { onDelete: 'cascade' }),
+  itemId: uuid('item_id').notNull().references(() => libraryItems.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  x: integer('x').notNull(),
+  y: integer('y').notNull(),
+  scalePct: integer('scale_pct').notNull(),
+  z: integer('z').notNull(),
+}, (t) => [primaryKey({ columns: [t.lookId, t.itemId] })]);
 
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -4468,6 +4513,34 @@ export const personalClients = pgTable('personal_clients', {
   phone: text('phone'),
   note: text('note'),
   performerId: uuid('performer_id').references(() => performers.id, { onDelete: 'set null' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+});
+
+/** 0256. Client Directory, Vendor Directory and My Contacts. */
+export const directoryContacts = pgTable('directory_contacts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  category: text('category').notNull(),
+  name: text('name').notNull(),
+  type: text('type'),
+  segment: text('segment'),
+  location: text('location'),
+  teamSize: text('team_size'),
+  description: text('description'),
+  response: text('response'),
+  orderValue: text('order_value'),
+  phone: text('phone'),
+  company: text('company'),
+  linkedin: text('linkedin'),
+  instagram: text('instagram'),
+  facebook: text('facebook'),
+  youtube: text('youtube'),
+  indiamart: text('indiamart'),
+  email: text('email'),
+  tags: text('tags').array().notNull().default(sql`'{}'`),
+  saved: boolean('saved').notNull().default(false),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
   updatedAt,
@@ -6731,6 +6804,8 @@ export const leads = pgTable('leads', {
   orgId: uuid('org_id').notNull(),
   clientId: text('client_id'),
   title: text('title').notNull(),
+  /** 0258: a wish list or a real requirement. */
+  kind: text('kind').notNull().default('real'),
   category: text('category').notNull(),
   budgetText: text('budget_text'),
   neededBy: date('needed_by'),
@@ -6771,6 +6846,8 @@ export const publicLeads = pgTable('public_leads', {
   posterOrgId: uuid('poster_org_id').notNull(),
   posterName: text('poster_name').notNull(),
   title: text('title').notNull(),
+  /** 0258: a wish list or a real requirement. */
+  kind: text('kind').notNull().default('real'),
   category: text('category').notNull(),
   budgetText: text('budget_text'),
   neededBy: date('needed_by'),
@@ -8492,6 +8569,10 @@ export const writtenScenes = pgTable('written_scenes', {
   intExt: text('int_ext'),
   location: text('location'),
   timeOfDay: text('time_of_day'),
+  /** 0259: the notebook sheet — its title, its text as typed (NULL while the scene is still lines), its notes. */
+  title: text('title'),
+  body: text('body'),
+  notes: text('notes'),
   createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt,
   updatedAt,

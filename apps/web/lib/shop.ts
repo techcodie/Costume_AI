@@ -36,7 +36,7 @@ export const EMPTY_SHOP: ShopKept = { saved: [], cart: [] };
 
 /** The Tailor Network's vendor kinds (apps/api/src/routes/vendors.ts `KINDS`), as the Shop names them. */
 export const KIND_LABEL: Record<string, string> = {
-  fabric: 'Fabrics', tailor: 'Tailors', rental: 'Rentals', embroidery: 'Embroidery', dyer: 'Dyeing', raw_material: 'Raw material', factory: 'Factories', other: 'Other',
+  fabric: 'Fabrics', tailor: 'Tailors', rental: 'Rentals', embroidery: 'Embroidery', dyer: 'Dyeing', print: 'Printing', raw_material: 'Raw material', factory: 'Factories', other: 'Other',
 };
 
 /** Today as YYYY-MM-DD in the reader's own time zone: the date an order is placed. */

@@ -28,7 +28,7 @@ import type { OrgTx } from '../org-context.js';
 import { readPos } from './tailor-network.js';
 
 const CURRENCY = /^[A-Z]{3}$/;
-const KINDS = ['tailor', 'fabric', 'rental', 'embroidery', 'dyer', 'other', 'raw_material', 'factory'] as const;
+const KINDS = ['tailor', 'fabric', 'rental', 'embroidery', 'dyer', 'other', 'raw_material', 'factory', 'print'] as const;
 
 const iso = (v: Date | string | null): string | null => (v === null ? null : v instanceof Date ? v.toISOString() : String(v));
 

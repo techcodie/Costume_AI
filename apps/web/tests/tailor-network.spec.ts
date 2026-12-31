@@ -271,7 +271,10 @@ test.describe('the directory', () => {
     await expect(item).toBeVisible({ timeout: 15_000 });
     await expect(item).toHaveAttribute('data-built', 'true');
     await item.click();
-    await expect(page).toHaveURL(/\/vendors/);
+    // The menu opens Vendor Network (sir's prototype); the Tailor Network is one of its four cards.
+    await expect(page).toHaveURL(/\/vendor-network/);
+    await page.getByRole('link', { name: /Open Tailor Network/ }).click();
+    await expect(page).toHaveURL(/\/vendors\?category=tailor/);
     await page.getByTestId('tlib-view-table').click();
     await expect(page.getByTestId('vendor-directory')).toBeVisible({ timeout: 15_000 });
   });

@@ -1,30 +1,20 @@
 'use client';
 
 /**
- * THE LEADS BOARD (preview36 layer 34 `renderLeads`, layer 36's gig page) —
- * shared across studios since Update 5, Prompt 9 (D15).
+ * THE LEADS BOARD, as sir's prototype draws Leads: wish lists and real requirements, posted in a dialog with up to
+ * four photos, filtered by type, need and city, saved, and replied to on WhatsApp or to the poster's dashboard.
  *
- * Every studio's open leads, searchable by a word and a category. Posting a
- * lead PUBLISHES IT AT ONCE, as the HTML says ("It appears for everyone in
- * Leads"). Its contact details stay with your studio: other studios reach you
- * by applying, with a message and a portfolio link, and your own lead shows
- * its applicants with their status. Gigs kept in this browser before arrive
- * unpublished, each with Publish, because they were private when kept.
- *
- * Reference pictures are not on the board: a picture is a file of the studio
- * that posted it, and another studio cannot open it.
- *
- * The board's own words (its head, the figures' labels, the shared-board note,
- * buttons and hints) are <W> texts of Freelance gigs in Live editing (key
- * `freelance-gigs`); leads, counts, categories, form fields and state lines
- * are not. The lead's own page (GigPage, /gigs/[id]) is not a designed page
- * and is left as it is.
+ * Posting PUBLISHES AT ONCE. Contact details stay with your studio; a WhatsApp number is the one thing shown to
+ * others, and only when the poster writes it into that field. A WhatsApp reply leaves the app, so it is never listed
+ * as sent. The lead's own page (GigPage, /gigs/[id]) keeps the applicants and the application.
  */
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { GIG_CATEGORIES, GIGS_COLLECTION, linesOf, postedAgo } from '../lib/gigs';
+import { uploadFile } from '../lib/files';
+import { GIG_CATEGORIES, GIGS_COLLECTION, LEAD_CITIES, LEAD_NEEDS, linesOf, needLabel, postedAgo, type LeadKind } from '../lib/gigs';
 import { orgKey, type BridgeSpec } from '../lib/import-bridge';
+import { whatsappLink } from '../lib/people';
 import { mailtoLink } from '../lib/project-preview';
 import { ImportBanner } from './ImportBanner';
 import { ReportPublic } from './ReportPublic';
@@ -32,18 +22,17 @@ import { FeatureOff } from './FeatureOff';
 import { isOff, useFeatures } from '../lib/features';
 import { hrefFor } from '../lib/entities';
 import { W } from './site/Words';
+import { StudioIcon } from './studio/StudioIcon';
 
-export interface BoardLead { id: string; title: string; category: string; budget: string; neededBy: string | null; place: string; brief: string; needs: string[]; deliverables: string[]; status: string; poster: string; publishedAt: string; mine: boolean; myApplication: string | null }
+export interface BoardLead { id: string; title: string; category: string; budget: string; neededBy: string | null; place: string; brief: string; needs: string[]; deliverables: string[]; status: string; poster: string; publishedAt: string; mine: boolean; myApplication: string | null; kind: LeadKind; whatsapp: string | null; pictures: string[]; saved: boolean }
 interface Application { id: string; name: string; message: string; portfolioUrl: string; status: string; at: string }
 export interface MyLead { id: string; publicId: string | null; hidden: boolean; title: string; category: string; status: string; contact: { name: string; role: string; email: string; phone: string }; applications: Application[]; createdAt: string }
 
 const STATUS_WORD: Record<string, string> = { new: 'New', shortlisted: 'Shortlisted', declined: 'Declined', hired: 'Hired' };
-/** preview36's last chip: the leads your studio posted. Not a category a lead can have, so it cannot collide with one. */
-const MY_LEADS = '★ My leads';
 /** A poster's initials for the round mark beside their name (preview36's `.ld-by i`). */
 const initialsOf = (name: string): string => name.split(/\s+/).filter((w) => w !== '').slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('') || '·';
 
-async function send(path: string, body?: unknown): Promise<{ ok: boolean; body: Record<string, unknown> }> {
+export async function send(path: string, body?: unknown): Promise<{ ok: boolean; body: Record<string, unknown> }> {
   try {
     const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) });
     return { ok: r.ok, body: await r.json().catch(() => ({})) as Record<string, unknown> };
@@ -51,7 +40,7 @@ async function send(path: string, body?: unknown): Promise<{ ok: boolean; body: 
 }
 const errorOf = (b: Record<string, unknown>, fallback = 'That did not go through.'): string => (typeof b['error'] === 'string' ? b['error'] : fallback);
 
-function useLeads(): { board: BoardLead[] | null; mine: MyLead[] | null; error: string | null; reload: () => Promise<void> } {
+export function useLeads(): { board: BoardLead[] | null; mine: MyLead[] | null; error: string | null; reload: () => Promise<void> } {
   const [board, setBoard] = useState<BoardLead[] | null>(null);
   const [mine, setMine] = useState<MyLead[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -68,8 +57,60 @@ function useLeads(): { board: BoardLead[] | null; mine: MyLead[] | null; error: 
   return { board, mine, error, reload };
 }
 
-/** What the top bar's quick "Post a lead" already said (components/studio/StudioPanels.tsx), to start the full form from. */
-export interface LeadPrefill { title: string; category: string; budget: string; brief: string }
+/** What the top bar's quick "Post a lead" already said (components/studio/StudioPanels.tsx), to start the form from. */
+export interface LeadPrefill { title: string; category: string; budget: string; brief: string; kind?: LeadKind }
+
+type Tab = 'all' | 'mine' | 'replies';
+type Sort = 'new' | 'budget' | 'soon';
+interface Sent { id: string; publicLeadId: string; title: string; poster: string; message: string; status: string; at: string }
+
+/** His four banners above the board. */
+const BANNERS = [
+  { k: 'wish', icon: 'heart', title: 'Wish list', line: 'Ideas and references that people want quoted. No pressure, no fixed date.' },
+  { k: 'real', icon: 'check', title: 'Real requirement', line: 'Confirmed work with a budget and a date. Reply first, win the job.' },
+  { k: 'post', icon: 'plus', title: 'Post a lead', line: 'Tell freelancers what you need in 30 seconds. Photos are optional.' },
+  { k: 'wa', icon: 'phone', title: 'Reply on WhatsApp', line: 'One tap to message a poster who shared a number, or send your pitch to their dashboard.' },
+] as const;
+
+/** A budget is kept as typed; the sort reads its first figure, and an open budget sorts last. */
+const amountOf = (budget: string): number => Number(/\d[\d,]*/.exec(budget)?.[0].replace(/,/g, '') ?? -1);
+const shownBudget = (budget: string): string => (budget === '' ? 'Open budget' : /^\d[\d,]*$/.test(budget) ? `₹${budget}` : budget);
+const daysLeft = (date: string, now: number): number => Math.ceil((new Date(`${date.slice(0, 10)}T23:59:59`).getTime() - now) / 86_400_000);
+
+function Modal({ title, sub, onClose, children }: { title: string; sub: string; onClose: () => void; children: React.ReactNode }): React.ReactElement {
+  useEffect(() => {
+    const key = (e: KeyboardEvent): void => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', key);
+    return () => { window.removeEventListener('keydown', key); };
+  }, [onClose]);
+  return (
+    <div className="ldb-ov" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="ldb-mo" role="dialog" aria-modal="true" aria-label={title}>
+        <button type="button" className="ldb-x" aria-label="Close" onClick={onClose}>✕</button>
+        <h3>{title}</h3>
+        <p className="ldb-sub">{sub}</p>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function Photos({ urls, title }: { urls: string[]; title: string }): React.ReactElement {
+  const [at, setAt] = useState(0);
+  if (urls.length === 0) return <div className="ldb-im ldb-no"><StudioIcon n="image" s={26} sw={1.4} /><b>No image</b></div>;
+  const i = at % urls.length;
+  return (
+    <div className="ldb-im">
+      {/* eslint-disable-next-line @next/next/no-img-element -- a signed link to the poster's photo */}
+      <img src={urls[i]} alt={title} />
+      {urls.length === 1 ? null : <>
+        <button type="button" className="ldb-ar ldb-l" aria-label="Previous image" onClick={() => setAt(i + urls.length - 1)}>‹</button>
+        <button type="button" className="ldb-ar ldb-r" aria-label="Next image" onClick={() => setAt(i + 1)}>›</button>
+        <span className="ldb-ct">{i + 1}/{urls.length}</span>
+      </>}
+    </div>
+  );
+}
 
 export function GigsBoard({ orgId, me, startPosting = false, prefill }: {
   orgId: string; me: { name: string; email: string };
@@ -80,172 +121,347 @@ export function GigsBoard({ orgId, me, startPosting = false, prefill }: {
   /* Prompt 16e: the public boards switched off by the platform team say so, in place of the board. */
   const features = useFeatures();
   const { board, mine, error, reload } = useLeads();
-  /* A category, or MY_LEADS — preview36's "★ My leads". */
-  const [category, setCategory] = useState('All');
+  const [sent, setSent] = useState<Sent[]>([]);
+  const [tab, setTab] = useState<Tab>('all');
+  const [kind, setKind] = useState<'all' | LeadKind>('all');
+  const [need, setNeed] = useState('All');
+  const [city, setCity] = useState('All');
+  const [sort, setSort] = useState<Sort>('new');
   const [q, setQ] = useState('');
-  const [posting, setPosting] = useState(startPosting);
-  useEffect(() => { if (startPosting) setPosting(true); }, [startPosting]);
-  const needle = q.trim().toLowerCase();
-  const shown = (board ?? [])
-    .filter((g) => category === 'All' || (category === MY_LEADS ? g.mine : g.category === category))
-    .filter((g) => needle === '' || `${g.title} ${g.brief} ${g.place} ${g.category} ${g.poster}`.toLowerCase().includes(needle));
-  const unpublished = (mine ?? []).filter((l) => l.publicId === null);
+  const [compose, setCompose] = useState<{ prefill?: LeadPrefill; kind: LeadKind } | null>(startPosting ? { prefill, kind: prefill?.kind ?? 'real' } : null);
+  const [reply, setReply] = useState<{ lead: BoardLead; via: 'wa' | 'dash' } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (startPosting) setCompose({ prefill, kind: prefill?.kind ?? 'real' }); }, [startPosting]); // eslint-disable-line react-hooks/exhaustive-deps -- the form opens from what arrived, once
+  const loadSent = useCallback(async () => {
+    const r = await fetch('/api/leads/applications', { cache: 'no-store' }).catch(() => null);
+    if (r?.ok === true) setSent((await r.json() as { applications: Sent[] }).applications);
+  }, []);
+  useEffect(() => { void loadSent(); }, [loadSent]);
+  const turn = useCallback((by: number) => {
+    const t = strip.current;
+    if (t === null) return;
+    const end = t.scrollLeft + t.clientWidth >= t.scrollWidth - 4;
+    if (by > 0 && end) t.scrollTo({ left: 0, behavior: 'smooth' });
+    else t.scrollBy({ left: by * ((t.firstElementChild?.clientWidth ?? 280) + 12), behavior: 'smooth' });
+  }, []);
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = window.setInterval(() => { if (strip.current !== null && !strip.current.matches(':hover, :focus-within')) turn(1); }, 5200);
+    return () => { window.clearInterval(timer); };
+  }, [turn]);
+
   const importSpec: BridgeSpec<unknown> = { storeKey: orgKey(orgId, GIGS_COLLECTION), collection: 'leads', itemsOf: (d) => (Array.isArray(d) ? d as Record<string, unknown>[] : []) };
   const now = Date.now();
   if (isOff(features, 'publicBoards')) return <div className="gig" data-testid="gigs"><FeatureOff feature="publicBoards" /></div>;
+
+  const all = board ?? [];
+  const needle = q.trim().toLowerCase();
+  const inTab = tab === 'mine' ? all.filter((g) => g.mine) : all;
+  const shown = inTab
+    .filter((g) => (kind === 'all' || g.kind === kind) && (need === 'All' || g.category === need) && (city === 'All' || g.place === city))
+    .filter((g) => needle === '' || `${g.title} ${g.brief} ${g.place} ${g.category} ${g.poster}`.toLowerCase().includes(needle))
+    .sort((a, b) => (sort === 'budget' ? amountOf(b.budget) - amountOf(a.budget)
+      : sort === 'soon' ? (a.neededBy ?? '9999').localeCompare(b.neededBy ?? '9999') : b.publishedAt.localeCompare(a.publishedAt)));
+  const cities = [...new Set([...LEAD_CITIES, ...all.map((g) => g.place).filter((p) => p !== '')])];
+  /* His seven needs, and any other category a lead on the board actually has. */
+  const needs = [...LEAD_NEEDS.map((n) => n.category), ...new Set(all.map((g) => g.category).filter((c) => !LEAD_NEEDS.some((n) => n.category === c)))];
+  const unpublished = (mine ?? []).filter((l) => l.publicId === null);
+
+  const save = async (g: BoardLead): Promise<void> => {
+    const r = await fetch(`/api/gigs/${encodeURIComponent(g.id)}/save`, { method: g.saved ? 'DELETE' : 'PUT' }).catch(() => null);
+    if (r?.ok !== true) { setNotice('That could not be saved.'); return; }
+    setNotice(g.saved ? 'Removed from saved' : 'Saved to your wish list');
+    await reload();
+  };
+  const close = async (g: BoardLead): Promise<void> => {
+    const own = mine?.find((l) => l.publicId === g.id);
+    if (own === undefined) return;
+    const r = await send(`/api/leads/${encodeURIComponent(own.id)}/status`, { status: 'withdrawn' });
+    setNotice(r.ok ? 'Lead closed' : errorOf(r.body));
+    await reload();
+  };
+
+  const tabs: { k: Tab; label: string; n: number | null; test: string }[] = [
+    { k: 'all', label: 'All leads', n: board === null ? null : all.length, test: 'gigs-all' },
+    { k: 'mine', label: 'My leads', n: board === null ? null : all.filter((g) => g.mine).length, test: 'gigs-mine' },
+    { k: 'replies', label: 'My replies', n: sent.length, test: 'gigs-replies' },
+  ];
+
   return (
-    <div className="gig" data-testid="gigs">
-      {/* preview36's head (`.u-head`): "Freelance gigs", its line, the search and "Post a lead". */}
-      <div className="mpg-head">
-        <div className="mpg-head__text">
-          <h3 className="mpg-head__title"><W s="freelance-gigs.head">Freelance gigs</W></h3>
-          <p className="mpg-head__line"><W s="freelance-gigs.leads-head">Post what you need — freelancers, tailors and studios see it instantly.</W></p>
-        </div>
-        <div className="mpg-head__acts">
-          <input className="phx__input mpg-head__search" aria-label="Search leads" placeholder="Search leads…" value={q} onChange={(e) => setQ(e.target.value)} data-testid="gigs-search" />
-          <button type="button" className="button mpg-gig__post" onClick={() => setPosting(!posting)} data-testid="gigs-post">
-            <span aria-hidden="true">📤</span><W s="freelance-gigs.leads-head">Post a lead</W> <span className="mpg__go" aria-hidden="true">＋</span>
-          </button>
-        </div>
+    <div className="gig ldb" data-testid="gigs">
+      <div className="ldb-head">
+        <h3><W s="freelance-gigs.head">Leads</W></h3>
+        <p><W s="freelance-gigs.leads-head">Wish lists and real requirements from production houses, designers and brides. Reply on WhatsApp or send your pitch to their dashboard.</W></p>
       </div>
-      {/* preview36's four figures (`.ld-kpi`), each read from the board. Another studio's applicants are theirs to see,
-          so the second figure counts the applications to the leads your studio posted, and says so. */}
-      <dl className="mpg-gig__kpis" data-testid="gigs-kpis">
-        <div><dt><W s="freelance-gigs.leads-figures">Open leads</W></dt><dd data-testid="gigs-kpi-open">{board === null ? '—' : board.filter((g) => g.status === 'open').length}</dd></div>
-        <div><dt><W s="freelance-gigs.leads-figures">Applications to you</W></dt><dd data-testid="gigs-kpi-applications">{mine === null ? '—' : mine.reduce((n, l) => n + l.applications.length, 0)}</dd></div>
-        <div><dt><W s="freelance-gigs.leads-figures">You applied</W></dt><dd data-testid="gigs-kpi-applied">{board === null ? '—' : board.filter((g) => g.myApplication !== null).length}</dd></div>
-        <div><dt><W s="freelance-gigs.leads-figures">You posted</W></dt><dd data-testid="gigs-kpi-posted">{board === null ? '—' : board.filter((g) => g.mine).length}</dd></div>
-      </dl>
-      <p className="mpg-gig__shared" data-testid="gigs-shared">
-        <b><W s="freelance-gigs.leads-shared">Every studio sees this board.</W></b> <W s="freelance-gigs.leads-shared">A lead you post appears here for everyone at once. Your contact details stay with your studio: people reach you by applying.</W>
+      <div className="ldb-bw">
+        <button type="button" className="ldb-bp ldb-l" aria-label="Previous banner" onClick={() => turn(-1)}>‹</button>
+        <div className="ldb-bt" ref={strip}>
+          {BANNERS.map((b) => (
+            <button key={b.k} type="button" className={`ldb-bn ldb-bn-${b.k}${kind === b.k ? ' ldb-on' : ''}`} onClick={() => {
+              if (b.k === 'post') setCompose({ kind: 'real' });
+              else if (b.k === 'wa') setNotice('Open a lead and tap Reply on WhatsApp');
+              else setKind(kind === b.k ? 'all' : b.k);
+            }}>
+              <span className="ldb-bi"><StudioIcon n={b.icon} s={17} sw={2.2} /></span><span><b>{b.title}</b><small>{b.line}</small></span>
+            </button>
+          ))}
+        </div>
+        <button type="button" className="ldb-bp ldb-r" aria-label="Next banner" onClick={() => turn(1)}>›</button>
+      </div>
+
+      <div className="ldb-top">
+        <div className="ldb-tabs" role="group" aria-label="Which leads">
+          {tabs.map((t) => (
+            <button key={t.k} type="button" className={tab === t.k ? 'ldb-on' : undefined} aria-pressed={tab === t.k} onClick={() => setTab(t.k)} data-testid={t.test}>
+              {t.label}{t.n === null ? null : <em>{t.n}</em>}
+            </button>
+          ))}
+        </div>
+        <span className="ldb-sp" />
+        <button type="button" className="ldb-btn" onClick={() => setCompose({ kind: 'wish' })} data-testid="gigs-wish"><StudioIcon n="heart" s={14} sw={2.2} /> Create wish list</button>
+        <button type="button" className="ldb-btn ldb-gold" onClick={() => setCompose({ kind: 'real' })} data-testid="gigs-post"><StudioIcon n="plus" s={14} sw={2.4} /> Post a lead</button>
+      </div>
+      <p className="ldb-note" data-testid="gigs-shared">
+        <b><W s="freelance-gigs.leads-shared">Every studio sees this board.</W></b> <W s="freelance-gigs.leads-shared">Your contact details stay with your studio. A WhatsApp number is shown only if you add one to the lead.</W>
       </p>
       <ImportBanner spec={importSpec} onMoved={() => { void reload(); }} />
-      {posting ? <PostForm me={me} prefill={prefill} onCancel={() => setPosting(false)} onPosted={() => { setPosting(false); void reload(); }} /> : null}
-      {unpublished.length === 0 ? null : (
-        <section className="know__panel" aria-label="Not published" data-testid="gigs-unpublished">
-          <h3 className="know__h"><W s="freelance-gigs.leads-kept">Kept from this browser, not published</W></h3>
-          <p className="know__hint"><W s="freelance-gigs.leads-kept">These were private when kept. Nobody else sees them until you publish one.</W></p>
-          <ul className="gig__list">
-            {unpublished.map((l) => (
-              <li key={l.id} data-testid="gig-unpublished" data-lead={l.id}>
-                <b>{l.title}</b> <small>{l.category}</small>{' '}
-                <button type="button" className="button button--ghost button--sm" onClick={() => { void send(`/api/leads/${encodeURIComponent(l.id)}/publish`).then(() => reload()); }} data-testid="gig-publish"><W s="freelance-gigs.leads-kept">Publish</W></button>
+      {notice === null ? null : <p className="ldb-toast" role="status">{notice}</p>}
+
+      {tab === 'replies' ? (
+        sent.length === 0 ? (
+          <div className="ldb-empty"><b>No replies yet</b><p>Send your pitch to a poster&apos;s dashboard and it will be listed here.</p><button type="button" className="ldb-btn" onClick={() => setTab('all')}>Browse leads</button></div>
+        ) : (
+          <ul className="ldb-rl">
+            {sent.map((s) => (
+              <li key={s.id} className="ldb-rr" data-testid="gig-reply-sent">
+                <span className="ldb-av">{initialsOf(s.poster)}</span>
+                <div><b><Link href={hrefFor('lead', s.publicLeadId)}>{s.title}</Link></b><small>{s.poster} · {postedAgo(s.at, now)}</small><p>{s.message}</p></div>
+                <em>{STATUS_WORD[s.status] ?? s.status}</em>
               </li>
             ))}
           </ul>
-        </section>
-      )}
-      {/* preview36's chips (`.fchips`): every category with its real count, then "★ My leads". */}
-      <div className="mpg-chips" role="group" aria-label="Looking for">
-        {['All', ...GIG_CATEGORIES, MY_LEADS].map((c) => {
-          const n = board === null ? null : c === 'All' ? board.length : c === MY_LEADS ? null : board.filter((g) => g.category === c).length;
-          return (
-            <button key={c} type="button" className={`mpg-chips__chip${category === c ? ' is-on' : ''}`} aria-pressed={category === c} onClick={() => setCategory(c)}
-              data-testid={c === MY_LEADS ? 'gigs-mine' : 'gigs-category'} data-category={c === MY_LEADS ? undefined : c}>
-              {c} {n === null ? null : <span className="mpg-chips__n">{n}</span>}
-            </button>
-          );
-        })}
-      </div>
-      {error !== null ? <p className="prj__note" role="alert" data-testid="gigs-unread">The board could not be read: {error}</p>
-        : board === null ? <p className="know__hint" aria-busy="true">Reading the board…</p>
-          : board.length === 0 ? <p className="prj__empty" data-testid="gigs-empty">No leads on the board yet. Post what you need: a poster, a pattern, a stylist for two days.</p>
-            : shown.length === 0 ? <p className="know__hint">No lead matches.</p> : (
-              <ul className="mpg-gig__grid" data-testid="gigs-grid">
-                {shown.map((g) => {
-                  /* Your own lead counts its applicants (they are yours to see); another studio's does not show theirs. */
-                  const applied = g.mine ? mine?.find((l) => l.publicId === g.id)?.applications.length ?? null : null;
-                  return (
-                    /* preview36's lead (`.ld-card`): the ochre edge, the category and when, the title and brief, the
-                       budget, date and place, then who posted it and the one action. */
-                    <li key={g.id} className="mpg-gig__card" data-testid="gig" data-gig={g.id} data-mine={g.mine ? 'true' : 'false'}>
-                      <div className="mpg-gig__top"><span className="mpg-gig__cat">{g.category}</span><small>{postedAgo(g.publishedAt, now)}</small></div>
-                      <h4 className="mpg-gig__title"><Link href={hrefFor('lead', g.id)} data-testid="gig-open">{g.title}</Link></h4>
-                      <p className="mpg-gig__brief">{g.brief === '' ? 'No brief written.' : g.brief}</p>
-                      <p className="mpg-gig__meta">
-                        <span>💰 {g.budget === '' ? 'Budget open' : g.budget}</span>
-                        <span>📅 {g.neededBy === null ? 'Date flexible' : g.neededBy}</span>
-                        <span>📍 {g.place === '' ? 'Remote' : g.place}</span>
-                      </p>
-                      <div className="mpg-gig__foot">
-                        <div className="mpg-gig__by">
-                          <i aria-hidden="true">{initialsOf(g.mine ? 'Your studio' : g.poster)}</i>
-                          <div>
-                            <b data-testid="gig-poster">{g.mine ? 'Your studio' : g.poster}{g.status === 'filled' ? ' · filled' : ''}</b>
-                            {applied === null ? null : <small data-testid="gig-applied-count">{applied} applied</small>}
-                          </div>
-                        </div>
-                        <div className="mpg-gig__acts">
-                          {g.mine ? null : <ReportPublic kind="lead" id={g.id} />}
-                          <Link className="button mpg-gig__go" href={hrefFor('lead', g.id)}>
-                            {g.mine ? 'Applicants' : g.myApplication === null ? 'Apply' : `Applied · ${STATUS_WORD[g.myApplication] ?? g.myApplication}`}
-                            <span className="mpg__go" aria-hidden="true">→</span>
-                          </Link>
-                        </div>
-                      </div>
-                    </li>
-                  );
-                })}
+        )
+      ) : (
+        <>
+          {unpublished.length === 0 ? null : (
+            <section className="know__panel" aria-label="Not published" data-testid="gigs-unpublished">
+              <h3 className="know__h"><W s="freelance-gigs.leads-kept">Kept from this browser, not published</W></h3>
+              <p className="know__hint"><W s="freelance-gigs.leads-kept">These were private when kept. Nobody else sees them until you publish one.</W></p>
+              <ul className="gig__list">
+                {unpublished.map((l) => (
+                  <li key={l.id} data-testid="gig-unpublished" data-lead={l.id}>
+                    <b>{l.title}</b> <small>{l.category}</small>{' '}
+                    <button type="button" className="button button--ghost button--sm" onClick={() => { void send(`/api/leads/${encodeURIComponent(l.id)}/publish`).then(() => reload()); }} data-testid="gig-publish"><W s="freelance-gigs.leads-kept">Publish</W></button>
+                  </li>
+                ))}
               </ul>
-            )}
+            </section>
+          )}
+          <div className="ldb-fb">
+            <input className="ldb-search" aria-label="Search leads" placeholder="Search leads…" value={q} onChange={(e) => setQ(e.target.value)} data-testid="gigs-search" />
+            <div className="ldb-cc" role="group" aria-label="Type">
+              {([['all', 'All'], ['wish', 'Wish lists'], ['real', 'Real requirements']] as const).map(([k, label]) => (
+                <button key={k} type="button" className={kind === k ? 'ldb-on' : undefined} aria-pressed={kind === k} onClick={() => setKind(k)} data-testid="gigs-kind" data-kind={k}>
+                  {label}{board === null ? null : <em>{k === 'all' ? inTab.length : inTab.filter((g) => g.kind === k).length}</em>}
+                </button>
+              ))}
+            </div>
+            <select aria-label="City" value={city} onChange={(e) => setCity(e.target.value)} data-testid="gigs-city">
+              <option value="All">All cities</option>{cities.map((c) => <option key={c}>{c}</option>)}
+            </select>
+            <select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)} data-testid="gigs-sort">
+              <option value="new">Newest</option><option value="budget">Highest budget</option><option value="soon">Soonest deadline</option>
+            </select>
+            <span className="ldb-n">{board === null ? '' : `${shown.length} lead${shown.length === 1 ? '' : 's'}`}</span>
+          </div>
+          <div className="ldb-nd" role="group" aria-label="Looking for">
+            {['All', ...needs].map((c) => (
+              <button key={c} type="button" className={need === c ? 'ldb-on' : undefined} aria-pressed={need === c} onClick={() => setNeed(c)} data-testid="gigs-category" data-category={c}>{needLabel(c)}</button>
+            ))}
+          </div>
+          {error !== null ? <p className="prj__note" role="alert" data-testid="gigs-unread">The board could not be read: {error}</p>
+            : board === null ? <p className="know__hint" aria-busy="true">Reading the board…</p>
+              : board.length === 0 ? <p className="prj__empty" data-testid="gigs-empty">No leads on the board yet. Post what you need: a poster, a pattern, a stylist for two days.</p>
+                : shown.length === 0 ? <div className="ldb-empty"><b>No leads match</b><p>Try another category, city or search.</p></div> : (
+                  <ul className="ldb-gr" data-testid="gigs-grid">
+                    {shown.map((g) => {
+                      /* Your own lead counts its replies (they are yours to see); another studio's does not show theirs. */
+                      const applied = g.mine ? mine?.find((l) => l.publicId === g.id)?.applications.length ?? null : null;
+                      const left = g.neededBy === null ? null : daysLeft(g.neededBy, now);
+                      const poster = g.mine ? 'Your studio' : g.poster;
+                      return (
+                        <li key={g.id} className={`ldb-c${g.kind === 'wish' ? ' ldb-wish' : ''}`} data-testid="gig" data-gig={g.id} data-mine={g.mine ? 'true' : 'false'} data-kind={g.kind}>
+                          {g.kind === 'wish' ? <span className="ldb-wt">♥ WISH LIST</span> : null}
+                          <Photos urls={g.pictures} title={g.title} />
+                          <div className="ldb-b">
+                            <div className="ldb-tg">
+                              <span className={`ldb-cb ldb-cb-${g.kind}`}>{g.kind === 'wish' ? 'Wish list' : 'Real requirement'}</span>
+                              <em>{needLabel(g.category)}</em>
+                              {left !== null && left >= 0 && left <= 7 ? <span className="ldb-ur">{left} day{left === 1 ? '' : 's'} left</span> : null}
+                              {g.status === 'filled' ? <em>Filled</em> : null}
+                            </div>
+                            <h4><Link href={hrefFor('lead', g.id)} data-testid="gig-open">{g.title}</Link></h4>
+                            <div className="ldb-mt">
+                              <span>💰 {shownBudget(g.budget)}</span>
+                              <span>📅 {g.neededBy === null ? 'No deadline' : g.neededBy.slice(0, 10)}</span>
+                              <span>📍 {g.place === '' ? 'Remote' : g.place}</span>
+                            </div>
+                            <p>{g.brief === '' ? 'No brief written.' : g.brief}</p>
+                            <div className="ldb-ps">
+                              <span className="ldb-av">{initialsOf(poster)}</span>
+                              <div><b data-testid="gig-poster">{poster}</b><small>{postedAgo(g.publishedAt, now)}</small></div>
+                              <button type="button" className={`ldb-sv${g.saved ? ' ldb-on' : ''}`} aria-label={`Save ${g.title}`} aria-pressed={g.saved} onClick={() => { void save(g); }} data-testid="gig-save"><StudioIcon n="bookmark" s={16} sw={2} /></button>
+                            </div>
+                            <div className="ldb-ac">
+                              {g.mine ? <>
+                                <Link className="ldb-wa" href={hrefFor('lead', g.id)}>{applied === null ? 'Replies' : <span data-testid="gig-applied-count">{applied} {applied === 1 ? 'reply' : 'replies'}</span>}</Link>
+                                <button type="button" className="ldb-ds" onClick={() => { void close(g); }} data-testid="gig-close">Close lead</button>
+                              </> : <>
+                                {g.whatsapp === null ? null : <button type="button" className="ldb-wa" onClick={() => setReply({ lead: g, via: 'wa' })} data-testid="gig-reply-wa">Reply on WhatsApp</button>}
+                                {g.myApplication === null
+                                  ? <button type="button" className="ldb-ds" onClick={() => setReply({ lead: g, via: 'dash' })} data-testid="gig-reply-dash">Send to dashboard</button>
+                                  : <Link className="ldb-ds" href={hrefFor('lead', g.id)}>{`Applied · ${STATUS_WORD[g.myApplication] ?? g.myApplication}`}</Link>}
+                              </>}
+                            </div>
+                            {g.mine ? null : <ReportPublic kind="lead" id={g.id} />}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+        </>
+      )}
+      {compose === null ? null : <PostForm me={me} prefill={compose.prefill} start={compose.kind} onCancel={() => setCompose(null)}
+        onPosted={(note) => { setCompose(null); setTab('all'); setKind('all'); setNeed('All'); setCity('All'); setQ(''); setNotice(note); void reload(); }} />}
+      {reply === null ? null : <Reply lead={reply.lead} via={reply.via} onCancel={() => setReply(null)}
+        onSent={(note) => { setReply(null); setNotice(note); void reload(); void loadSent(); }} />}
     </div>
   );
 }
 
-function PostForm({ me, prefill, onCancel, onPosted }: { me: { name: string; email: string }; prefill?: LeadPrefill; onCancel: () => void; onPosted: () => void }): React.ReactElement {
-  const [f, setF] = useState({
-    title: prefill?.title ?? '', category: prefill?.category ?? (GIG_CATEGORIES[0] as string), budget: prefill?.budget ?? '', neededBy: '', place: '',
-    brief: prefill?.brief ?? '', needs: '', deliverables: '',
-    contactName: me.name, contactRole: '', contactEmail: me.email, contactPhone: '',
-  });
+function Reply({ lead, via, onCancel, onSent }: { lead: BoardLead; via: 'wa' | 'dash'; onCancel: () => void; onSent: (note: string) => void }): React.ReactElement {
+  const canSend = lead.myApplication === null;
+  const [how, setHow] = useState(via);
+  const [message, setMessage] = useState(`Hi ${lead.poster}, I saw your lead "${lead.title}" on CostumeAI Studio. I can take this up. My quote: ₹____ and I can start by ____. Happy to share my portfolio.`);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const field = (k: keyof typeof f, label: string, extra: Partial<React.InputHTMLAttributes<HTMLInputElement>> = {}): React.ReactElement => (
-    <label className="gig__field"><span>{label}</span>
-      <input className="phx__input" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} data-testid={`gig-form-${k}`} {...extra} /></label>
-  );
-  const post = async (): Promise<void> => {
-    if (f.title.trim() === '') { setProblem('Give the lead a title.'); return; }
+  const link = whatsappLink(lead.whatsapp, message.trim());
+  const dash = async (): Promise<void> => {
+    if (message.trim() === '') { setProblem('Write a short message'); return; }
     setBusy(true);
+    const r = await send(`/api/leads/board/${encodeURIComponent(lead.id)}/apply`, { message: message.trim() });
+    setBusy(false);
+    if (!r.ok) { setProblem(errorOf(r.body)); return; }
+    onSent(`Sent to ${lead.poster}'s dashboard`);
+  };
+  return (
+    <Modal title={`Reply to ${lead.poster}`} sub={lead.title} onClose={onCancel}>
+      {link === null || !canSend ? null : (
+        <div className="ldb-cc" role="group" aria-label="Send via">
+          <button type="button" className={how === 'wa' ? 'ldb-on' : undefined} aria-pressed={how === 'wa'} onClick={() => setHow('wa')}>WhatsApp</button>
+          <button type="button" className={how === 'dash' ? 'ldb-on' : undefined} aria-pressed={how === 'dash'} onClick={() => setHow('dash')}>Dashboard</button>
+        </div>
+      )}
+      <label className="ldb-fl">Message<textarea rows={5} value={message} onChange={(e) => setMessage(e.target.value)} data-testid="gig-reply-message" /></label>
+      <p className="ldb-sub">{how === 'wa' ? 'Opens WhatsApp with this message ready to send. It is not listed under My replies.' : 'The poster sees your pitch in their dashboard and can answer from there.'}</p>
+      {problem === null ? null : <p className="prj__note" role="alert">{problem}</p>}
+      <div className="ldb-fa">
+        <button type="button" className="ldb-btn" onClick={onCancel}>Cancel</button>
+        {how === 'wa' && link !== null
+          ? <a className="ldb-btn ldb-gold" href={link} target="_blank" rel="noopener noreferrer" onClick={onCancel} data-testid="gig-reply-open">Open WhatsApp</a>
+          : <button type="button" className="ldb-btn ldb-gold" disabled={busy} onClick={() => { void dash(); }} data-testid="gig-reply-send">Send to dashboard</button>}
+      </div>
+    </Modal>
+  );
+}
+
+function PostForm({ me, prefill, start, onCancel, onPosted }: { me: { name: string; email: string }; prefill?: LeadPrefill; start: LeadKind; onCancel: () => void; onPosted: (note: string) => void }): React.ReactElement {
+  const [kind, setKind] = useState<LeadKind>(start);
+  const [f, setF] = useState({
+    title: prefill?.title ?? '', category: prefill?.category ?? (LEAD_NEEDS[0]?.category ?? 'Other'), budget: prefill?.budget ?? '', neededBy: '', place: 'Mumbai',
+    brief: prefill?.brief ?? '', whatsapp: '', needs: '', deliverables: '',
+    contactName: me.name, contactRole: '', contactEmail: me.email, contactPhone: '',
+  });
+  const [photos, setPhotos] = useState<{ id: string; file: File; url: string }[]>([]);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const field = (k: keyof typeof f, label: React.ReactNode, extra: Partial<React.InputHTMLAttributes<HTMLInputElement>> = {}): React.ReactElement => (
+    <label className="ldb-fl">{label}<input value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} data-testid={`gig-form-${k}`} {...extra} /></label>
+  );
+  const add = (files: FileList | null): void => {
+    const next = [...(files ?? [])].slice(0, 4 - photos.length).map((file) => ({ id: crypto.randomUUID(), file, url: URL.createObjectURL(file) }));
+    setPhotos((p) => [...p, ...next]);
+  };
+  const post = async (): Promise<void> => {
+    if (f.title.trim() === '') { setProblem('Give the lead a title'); return; }
+    setBusy(true);
+    const ids: string[] = [];
+    for (const p of photos) {
+      const up = await uploadFile(p.file, { kind: 'picture' });
+      if (!up.ok) { setBusy(false); setProblem(up.error); return; }
+      ids.push(up.file.id);
+    }
     const r = await send('/api/leads', {
-      title: f.title, category: f.category, budget: f.budget, neededBy: f.neededBy, place: f.place, brief: f.brief,
+      kind, title: f.title, category: f.category, budget: f.budget, neededBy: f.neededBy, place: f.place, brief: f.brief, whatsapp: f.whatsapp, pictureFileIds: ids,
       needs: linesOf(f.needs), deliverables: linesOf(f.deliverables),
       contact: { name: f.contactName, role: f.contactRole, email: f.contactEmail, phone: f.contactPhone },
     });
     setBusy(false);
     if (!r.ok) { setProblem(errorOf(r.body)); return; }
-    onPosted();
+    onPosted(`Lead posted · ${kind === 'wish' ? 'Wish list' : 'Real requirement'}`);
   };
   return (
-    <section className="gig__form" aria-label="Post a lead" data-testid="gig-form">
-      <div className="gig__fields">
-        {field('title', 'Title', { placeholder: 'e.g. Poster design for a period drama' })}
-        <label className="gig__field"><span>Looking for</span>
-          <select className="phx__input" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} data-testid="gig-form-category">
-            {GIG_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select></label>
-        {field('budget', 'Budget', { placeholder: '₹25,000, or ₹6,500 a day' })}
-        {field('neededBy', 'Needed by', { type: 'date' })}
-        {field('place', 'City, or Remote', { placeholder: 'Mumbai, or Remote' })}
-        <label className="gig__field gig__field--wide"><span>The brief</span>
-          <textarea className="phx__input" rows={3} value={f.brief} onChange={(e) => setF({ ...f, brief: e.target.value })} data-testid="gig-form-brief" /></label>
-        <label className="gig__field gig__field--wide"><span>What you need from them, one a line</span>
-          <textarea className="phx__input" rows={3} placeholder={'A portfolio with three relevant pieces\nSource files on delivery'} value={f.needs} onChange={(e) => setF({ ...f, needs: e.target.value })} data-testid="gig-form-needs" /></label>
-        <label className="gig__field gig__field--wide"><span>Deliverables, one a line</span>
-          <textarea className="phx__input" rows={2} value={f.deliverables} onChange={(e) => setF({ ...f, deliverables: e.target.value })} data-testid="gig-form-deliverables" /></label>
-        {field('contactName', 'Who to contact (kept with your studio)')}
-        {field('contactRole', 'Their role', { placeholder: 'e.g. Costume supervisor' })}
-        {field('contactEmail', 'Email', { type: 'email' })}
-        {field('contactPhone', 'Phone', { type: 'tel' })}
+    <Modal title="Post a lead" sub="Freelancers, tailors and studios will see it instantly." onClose={onCancel}>
+      <div data-testid="gig-form">
+        <div className="ldb-ty" role="group" aria-label="Type">
+          <button type="button" className={kind === 'real' ? 'ldb-on' : undefined} aria-pressed={kind === 'real'} onClick={() => setKind('real')} data-testid="gig-form-real"><b>✓ Real requirement</b><small>Confirmed work with a budget</small></button>
+          <button type="button" className={kind === 'wish' ? 'ldb-on' : undefined} aria-pressed={kind === 'wish'} onClick={() => setKind('wish')} data-testid="gig-form-wish"><b>♥ Wish list</b><small>An idea you want quoted</small></button>
+        </div>
+        {field('title', 'Title', { placeholder: 'e.g. Sherwani x12 for a wedding sequence', maxLength: 200 })}
+        <div className="ldb-f2">
+          <label className="ldb-fl">What do you need?
+            <select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} data-testid="gig-form-category">
+              {GIG_CATEGORIES.map((c) => <option key={c} value={c}>{needLabel(c)}</option>)}
+            </select></label>
+          {field('budget', 'Budget (₹)', { placeholder: 'e.g. 25,000', maxLength: 80 })}
+          {field('neededBy', 'Needed by', { type: 'date' })}
+          {field('place', 'City', { list: 'ldb-cities', maxLength: 120 })}
+        </div>
+        <datalist id="ldb-cities">{LEAD_CITIES.map((c) => <option key={c} value={c} />)}</datalist>
+        <label className="ldb-fl">Short note<textarea rows={3} maxLength={4000} placeholder="Period, quantity, deadline…" value={f.brief} onChange={(e) => setF({ ...f, brief: e.target.value })} data-testid="gig-form-brief" /></label>
+        <div className="ldb-fl"><span>Photos <small>optional, up to 4</small></span>
+          <div className="ldb-up">
+            {photos.map((p) => (
+              <span className="ldb-th" key={p.id}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- the photo being chosen, before it is uploaded */}
+                <img src={p.url} alt="" />
+                <button type="button" aria-label={`Remove ${p.file.name}`} onClick={() => setPhotos((x) => x.filter((y) => y.id !== p.id))}>✕</button>
+              </span>
+            ))}
+            {photos.length >= 4 ? null : <label className="ldb-ab"><input type="file" accept="image/*" multiple hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} data-testid="gig-form-photos" />Add</label>}
+          </div>
+        </div>
+        {field('whatsapp', <span>WhatsApp number <small>optional. Other studios see it, to reply on WhatsApp</small></span>, { inputMode: 'tel', placeholder: '+91 98765 43210', maxLength: 30 })}
+        <details className="ldb-more" data-testid="gig-form-more">
+          <summary>Contact and more detail (kept with your studio)</summary>
+          <div className="ldb-f2">
+            {field('contactName', 'Who to contact')}
+            {field('contactRole', 'Their role', { placeholder: 'e.g. Costume supervisor' })}
+            {field('contactEmail', 'Email', { type: 'email' })}
+            {field('contactPhone', 'Phone', { type: 'tel' })}
+          </div>
+          <label className="ldb-fl">What you need from them, one a line<textarea rows={3} value={f.needs} onChange={(e) => setF({ ...f, needs: e.target.value })} data-testid="gig-form-needs" /></label>
+          <label className="ldb-fl">Deliverables, one a line<textarea rows={2} value={f.deliverables} onChange={(e) => setF({ ...f, deliverables: e.target.value })} data-testid="gig-form-deliverables" /></label>
+        </details>
+        {problem === null ? null : <p className="prj__note" role="alert" data-testid="gig-form-problem">{problem}</p>}
+        <div className="ldb-fa">
+          <button type="button" className="ldb-btn" onClick={onCancel}>Cancel</button>
+          <button type="button" className="ldb-btn ldb-gold" disabled={busy} onClick={() => { void post(); }} data-testid="gig-form-save">Post lead</button>
+        </div>
       </div>
-      <p className="know__hint"><W s="freelance-gigs.leads-form">Posting publishes the lead for every studio. Who to contact is not shown to them.</W></p>
-      <div className="know__acts">
-        <button type="button" className="button button--primary button--sm" disabled={busy} onClick={() => { void post(); }} data-testid="gig-form-save"><W s="freelance-gigs.leads-form">Post the lead</W></button>
-        <button type="button" className="button button--ghost button--sm" onClick={onCancel}><W s="freelance-gigs.leads-form">Cancel</W></button>
-
-      </div>
-      {problem === null ? null : <p className="prj__note" role="alert" data-testid="gig-form-problem">{problem}</p>}
-    </section>
+    </Modal>
   );
 }
 
