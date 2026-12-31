@@ -65,6 +65,30 @@ export function headingOf(s: Pick<WrittenScene, 'intExt' | 'location' | 'timeOfD
 }
 
 /**
+ * A sheet's text as action lines (0154's form), kept beside it so a version of the app from before the notebook shows
+ * the words instead of an empty scene. Whole paragraphs up to 2,000 characters a line; a line holds up to 4,000.
+ */
+export function linesOfSheet(body: string): string[] {
+  return (body.match(/[\s\S]{1,2000}(?=\n\n|$)|[\s\S]{1,2000}(?=\s|$)|[\s\S]{1,2000}/gu) ?? []).map((t) => t.trim()).filter((t) => t !== '');
+}
+
+/** The other way: the text of a sheet whose lines were changed by such a version. Its lines are then the newer words. */
+export function sheetOfLines(s: Pick<WrittenScene, 'intExt' | 'location' | 'timeOfDay' | 'elements'>): string {
+  let text = headingOf(s) ?? '';
+  let speech = false;
+  for (const e of s.elements) {
+    const said = e.kind === 'dialogue' || e.kind === 'parenthetical';
+    const name = e.text.trim().toUpperCase();
+    const line = e.kind === 'character' ? `${name === name.toLowerCase() ? '@' : ''}${name}${e.extension === null ? '' : ` (${e.extension})`}`
+      : e.kind === 'parenthetical' ? `(${e.text.trim().replace(/^\(+|\)+$/g, '')})`
+        : e.kind === 'transition' ? `> ${name}` : e.text;
+    text += `${text === '' ? '' : speech && said ? '\n' : '\n\n'}${line}`;
+    speech = said || e.kind === 'character';
+  }
+  return text;
+}
+
+/**
  * What the parser would take this line for, when that is not what it was
  * written as; null when it reads it as written. `as` is what the line is.
  */

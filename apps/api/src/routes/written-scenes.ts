@@ -35,7 +35,7 @@ import { parseAndPersist } from '../persist.js';
 import { storageKeyFor, type Storage } from '../storage.js';
 import { ParseFailure } from './scripts.js';
 import {
-  ELEMENT_KINDS, EXTENSIONS, INT_EXT, compileFountain, draftFilename, headingOf,
+  ELEMENT_KINDS, EXTENSIONS, INT_EXT, compileFountain, draftFilename, headingOf, linesOfSheet, sheetOfLines,
   type ElementKind, type IntExt, type WrittenElement, type WrittenScene,
 } from '../written-scenes/fountain.js';
 import { ParseError, parseScreenplay } from '@costume/screenplay-parser';
@@ -93,10 +93,14 @@ async function readScenes(tx: OrgTx, projectId: string): Promise<Sheet[]> {
     list.push({ id: e.id, kind: e.kind as ElementKind, text: e.text, extension: e.extension });
     bySceneId.set(e.scene_id, list);
   }
-  return scenes.map((s) => ({
-    id: s.id, intExt: s.int_ext as IntExt | null, location: s.location, timeOfDay: s.time_of_day,
-    elements: bySceneId.get(s.id) ?? [], title: s.title, body: s.body, notes: s.notes,
-  }));
+  return scenes.map((s) => {
+    const lined = { intExt: s.int_ext as IntExt | null, location: s.location, timeOfDay: s.time_of_day, elements: bySceneId.get(s.id) ?? [] };
+    // A sheet's lines are its own text again (PUT …/sheet). Where they differ, a version from before the notebook
+    // changed them after the sheet was saved, so the lines are the newer words and the sheet is read from them.
+    const kept = s.body === null || (s.int_ext === null && lined.elements.every((e) => e.kind === 'action')
+      && JSON.stringify(lined.elements.map((e) => e.text)) === JSON.stringify(linesOfSheet(s.body)));
+    return { id: s.id, ...lined, title: s.title, body: kept ? s.body : sheetOfLines(lined), notes: s.notes };
+  });
 }
 
 /** The text a line-by-line scene would show as a sheet: what the compiler writes for it, without the title page. */
@@ -346,10 +350,15 @@ export function registerWrittenScenes(app: FastifyInstance, orgRoute: OrgRouteWr
     const notes = typeof b['notes'] === 'string' ? b['notes'] : '';
     if (notes.length > 8000 || RE_CONTROL.test(notes)) return reply.code(400).send({ error: 'Notes are up to 8,000 characters of text.' });
     const body = b['body'].replace(/\r\n?/g, '\n');
-    // The sheet replaces the line-by-line form: keeping both would be two answers to what the scene says.
+    // The sheet is the scene. Its text is kept as action lines too, so rolling the app back to a version from before
+    // the notebook shows the words; readScenes says which of the two is newer.
     await tx`update written_scenes set title = ${title.value}, body = ${body}, notes = ${notes === '' ? null : notes},
                int_ext = null, location = null, time_of_day = null, updated_at = now() where id = ${s.id}::uuid`;
     await tx`delete from written_scene_elements where scene_id = ${s.id}::uuid`;
+    const rows = linesOfSheet(body).map((text, i) => ({
+      id: randomUUID(), org_id: membership.orgId, project_id: s.projectId, scene_id: s.id, position: i, kind: 'action', text,
+    }));
+    if (rows.length > 0) await tx`insert into written_scene_elements ${tx(rows, 'id', 'org_id', 'project_id', 'scene_id', 'position', 'kind', 'text')}`;
     return { id: s.id };
   }));
 
