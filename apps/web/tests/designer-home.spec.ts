@@ -346,6 +346,28 @@ test.describe('the libraries', () => {
   });
 });
 
+test('closet: a piece from before the categories is given one from its card, and keeps it', async ({ page, context }) => {
+  await signedIn(page, context, 'dh-closet-category');
+  await page.goto('/designer/closet');
+  const made = await page.evaluate(async () => (await fetch('/api/closet', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: 'Old overshirt', category: 'top' }) })).status);
+  expect(made).toBe(201);
+  await page.reload();
+  await expect(page.getByTestId('closet')).toHaveAttribute('data-hydrated', 'true');
+  const open = page.getByTestId('closet-category');
+  await expect(open).toHaveText('Set category');
+  await open.click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('closet-set-group')).toHaveCount(0);
+  await open.click();
+  await page.getByTestId('closet-set-group').selectOption('Fashion Casuals');
+  await page.getByTestId('closet-set-type').selectOption('Jackets');
+  await page.getByTestId('closet-set-save').click();
+  await expect(page.getByTestId('closet-badge')).toHaveText('Jackets');
+  await page.reload();
+  await expect(page.getByTestId('closet-badge')).toHaveText('Jackets');
+  await expect(open).toHaveText('Category');
+});
+
 test('at 390px nothing scrolls sideways on Designer Home', async ({ page, context }) => {
   await signedIn(page, context, 'dh-390');
   await page.setViewportSize({ width: 390, height: 844 });

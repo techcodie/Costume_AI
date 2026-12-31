@@ -169,6 +169,9 @@ describe('clients, closet, brands, bookmarks, articles', () => {
     expect(r.statusCode, r.body).toBe(201);
     expect((await call('POST', '/v1/closet', { title: 'X', category: 'coat' })).statusCode).toBe(400);
     expect((await call('PATCH', `/v1/closet/${r.json().item.id as string}`, { note: 'Fits a 40 chest' })).statusCode).toBe(200);
+    // A piece from before the wider categories is given one; its first category stays as it was.
+    expect((await call('PATCH', `/v1/closet/${r.json().item.id as string}`, { group: 'Fashion Casuals', type: 'Shirts' })).json().item)
+      .toMatchObject({ group: 'Fashion Casuals', type: 'Shirts', category: 'top' });
   });
 
   it('plans closet pieces, keeps a look, and never takes another org\'s piece', async () => {

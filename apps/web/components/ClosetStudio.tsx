@@ -62,6 +62,7 @@ export function ClosetStudio(): React.ReactElement {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [onBoard, setOnBoard] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [sorting, setSorting] = useState<Piece | null>(null);
   const [occasion, setOccasion] = useState<string | null>(null);
   const [linked, setLinked] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
@@ -234,6 +235,8 @@ export function ClosetStudio(): React.ReactElement {
                     </div>
                     <div className="clos-g__foot">
                       <span>{[p.brand, p.year, p.createdAt === null ? p.createdBy : addedBy(p.createdBy, p.createdAt)].filter((x) => x !== null).join(' · ')}</span>
+                      <button type="button" className="button button--ghost button--small" aria-label={`${p.group === null ? 'Set' : 'Change'} the category of ${p.title}`}
+                        data-testid="closet-category" onClick={() => setSorting(p)}>{p.group === null ? 'Set category' : 'Category'}</button>
                       <ConfirmAction label="Remove" confirmLabel="Remove piece" consequence={`Remove “${p.title}” from your closet? It also leaves the canvas and any saved look. It cannot be undone.`}
                         onConfirm={() => { setSelected((s) => { const n = new Set(s); n.delete(p.id); return n; }); void write(`/api/closet/${p.id}`, 'DELETE'); }}
                         testid={`closet-delete-${p.id}`} className="button button--ghost button--small" />
@@ -453,7 +456,36 @@ export function ClosetStudio(): React.ReactElement {
       <p className="visually-hidden" role="status">{said}</p>
       {draft !== null ? workspace(draft) : tab === 'canvas' ? canvas() : tab === 'lookbook' ? lookbook() : wardrobe()}
       {adding ? <AddGarment onClose={() => setAdding(false)} onSaved={async () => { setAdding(false); setGroup('all'); setType('all'); setQuery(''); setTab('wardrobe'); setDraft(null); await load(); }} /> : null}
+      {sorting === null ? null : <SetCategory piece={sorting} onClose={() => setSorting(null)}
+        onSave={(patch) => { void write(`/api/closet/${sorting.id}`, 'PATCH', patch).then((ok) => { if (ok) setSaid(`${sorting.title} is in ${patch.group}`); setSorting(null); }); }} />}
     </section>
+  );
+}
+
+/** A kept piece's category and type: pieces from before these categories have none until it is set here. */
+function SetCategory({ piece, onClose, onSave }: { piece: Piece; onClose: () => void; onSave: (patch: { group: string; type: string }) => void }): React.ReactElement {
+  const [group, setGroup] = useState<string>(piece.group ?? GROUPS[0].name);
+  const types: readonly string[] = GROUPS.find((g) => g.name === group)?.types ?? [];
+  const [type, setType] = useState<string>(piece.type ?? types[0] ?? '');
+  return (
+    <div className="clos-dlg">
+      <form className="clos-dlg__box" role="dialog" aria-modal="true" aria-label={`Category of ${piece.title}`} onSubmit={(e) => { e.preventDefault(); onSave({ group, type }); }}
+        onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
+        <h2>{piece.title}</h2>
+        <p className="clos-mut">{piece.group === null ? `Now: ${about(piece)}. Choose where it belongs in your closet.` : `Now: ${piece.group}, ${about(piece)}.`}</p>
+        <div className="clos-ff"><div className="clos-r2">
+          <label>Category<select value={group} autoFocus data-testid="closet-set-group" onChange={(e) => {
+            setGroup(e.target.value);
+            setType(GROUPS.find((g) => g.name === e.target.value)?.types[0] ?? '');
+          }}>{GROUPS.map((g) => <option key={g.name}>{g.name}</option>)}</select></label>
+          <label>Type<select value={type} data-testid="closet-set-type" onChange={(e) => setType(e.target.value)}>{types.map((t) => <option key={t}>{t}</option>)}</select></label>
+        </div></div>
+        <div className="clos-dlg__acts">
+          <button type="button" className="clos-btn clos-m-g" onClick={onClose}>Cancel</button>
+          <button type="submit" className="clos-btn" data-testid="closet-set-save">Save category</button>
+        </div>
+      </form>
+    </div>
   );
 }
 
