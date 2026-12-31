@@ -31,7 +31,7 @@ import { openAiStrictJsonSchema } from '../schema.js';
 import { systemPrompt, renderBatch, type PromptVersion } from '../prompt.js';
 import { recordUsage } from '../spend.js';
 import type { EvalSceneInput } from '../eval-types.js';
-import { defaultProviderName } from '../provider.js';
+import { breakdownProviderName } from '../provider.js';
 import { fakeCompleteJson } from './fake-json.js';
 import { compatCostUsd, completeJsonCompat, readCompatConfig, type Patience } from './compat.js';
 import {
@@ -117,9 +117,10 @@ export const PRICES_VERIFIED_AT = '2026-11-20';
 /** How long a price table may go unverified before the build fails. */
 export const PRICE_STALE_AFTER_DAYS = 90;
 
+/** Everything in this file is the breakdown's, so its own key wins; pictures and speech read OPENAI_API_KEY themselves. */
 function apiKey(): string {
-  const key = process.env['OPENAI_API_KEY'];
-  if (key === undefined || key.trim() === '') {
+  const key = process.env['BREAKDOWN_OPENAI_API_KEY']?.trim() || process.env['OPENAI_API_KEY']?.trim();
+  if (key === undefined || key === '') {
     throw new ProviderUnavailableError(
       'openai',
       'OPENAI_API_KEY is not set.\n' +
@@ -479,7 +480,7 @@ export async function completeJson(input: {
    * `apiKey()` throws when unset, so this has to come first or the fake path
    * would need a credential to avoid using one.
    *
-   * The condition is `defaultProviderName() === 'fake'`, which is the SAME
+   * The condition is `breakdownProviderName() === 'fake'`, which is the SAME
    * switch every other provider path already obeys, and it defaults to `fake`
    * outside production for the money reason spelled out in `provider.ts`: a
    * forgotten `LLM_PROVIDER` must never bill anybody.
@@ -490,7 +491,7 @@ export async function completeJson(input: {
    * CHECK was the only thing catching a bad write. A constraint catches the
    * row; it does not catch the code.
    */
-  if (defaultProviderName() === 'fake') {
+  if (breakdownProviderName() === 'fake') {
     return { ...fakeCompleteJson({ schemaName: input.schemaName }), model: 'fake', provider: 'fake' };
   }
   /*
@@ -503,7 +504,7 @@ export async function completeJson(input: {
    * cannot rely on strict mode), and its `model` is the service's own id —
    * which is what the caller records.
    */
-  if (defaultProviderName() === 'compat') {
+  if (breakdownProviderName() === 'compat') {
     const r = await completeJsonCompat({
       system: input.system, user: input.user, schemaName: input.schemaName, schema: input.schema,
       maxOutputTokens: input.maxOutputTokens, ...(input.signal === undefined ? {} : { signal: input.signal }),
@@ -607,7 +608,7 @@ export function completeJsonCostUsd(
   model: string,
   tokens: { inputTokens: number; outputTokens: number; cachedInputTokens?: number },
 ): number | null {
-  if (defaultProviderName() === 'compat') {
+  if (breakdownProviderName() === 'compat') {
     try {
       return compatCostUsd(readCompatConfig().price, tokens.inputTokens, tokens.outputTokens);
     } catch {

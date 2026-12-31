@@ -32,6 +32,13 @@ describe('the AI services a settings screen names', () => {
     expect(lines.find((l) => l.key === 'text-model')).toMatchObject({ value: 'not set', note: 'Not set up: LLM_MODEL, LLM_API_KEY are not set on the server.' });
   });
 
+  it('names the service the script breakdown goes to when it is another one, and says nothing when it is not', () => {
+    const s = compat();
+    const lines = aiServiceLines({ ...s, llm: { ...s.llm, breakdown: { provider: 'openai', model: 'gpt-6-luna' } } });
+    expect(lines.find((l) => l.key === 'breakdown')).toMatchObject({ label: 'Script breakdown', value: 'OpenAI · gpt-6-luna' });
+    expect(aiServiceLines({ ...s, llm: { ...s.llm, breakdown: null } }).some((l) => l.key === 'breakdown')).toBe(false);
+  });
+
   it('on Anthropic, names no one model: each answer names its own', () => {
     const lines = aiServiceLines({ llm: { provider: 'anthropic', fake: false, shipsAs: 'anthropic', model: null, compat: null } });
     expect(lines).toEqual([{ key: 'text-model', label: 'Text model', value: 'Anthropic', note: 'Each answer names the model that wrote it.' }]);

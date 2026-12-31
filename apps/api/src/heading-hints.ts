@@ -14,7 +14,7 @@
 import { createHash } from 'node:crypto';
 
 import {
-  anthropicCostUsd, checkJsonSchema, compatCostUsd, completeJson, completeJsonCostUsd, completeStructured, defaultProviderName,
+  anthropicCostUsd, breakdownProviderName, checkJsonSchema, compatCostUsd, completeJson, completeJsonCostUsd, completeStructured, defaultProviderName,
   estimateRequestTokens,
   readCompatConfig, REQUEST_FRAME_TOKENS, requestTokenBudget, structuredProviderFor,
 } from '@costume/llm';
@@ -43,8 +43,8 @@ const LOW_CONFIDENCE = 0.5;
 export const headingHintsEnabled = (env: Env = process.env): boolean =>
   ['1', 'on', 'true'].includes((env['HEADING_HINTS_ENABLED'] ?? '').trim().toLowerCase());
 
-/** `completeStructured` answers LLM_PROVIDER=openai from Anthropic. This call goes to OpenAI itself. */
-const asksOpenAi = (env: Env): boolean => defaultProviderName(env) === 'openai';
+/** `completeStructured` answers LLM_PROVIDER=openai from Anthropic, and does not read BREAKDOWN_PROVIDER. This call goes to OpenAI itself. */
+const asksOpenAi = (env: Env): boolean => breakdownProviderName(env) === 'openai';
 
 const modelOf = (env: Env): string =>
   (env['HEADING_HINTS_MODEL'] ?? '').trim() || (asksOpenAi(env) ? DEFAULT_OPENAI_MODEL : DEFAULT_MODEL);
@@ -187,7 +187,7 @@ class HintTimeout extends Error {}
 async function ask(
   result: ParseResult, recordUsage: Recorder, timeoutMs: number, env: Env, missedOnly = false,
 ): Promise<{ answer: unknown } | { outcome: HeadingHintOutcome }> {
-  const request = headingHintRequest(result, requestTokenBudget(env), missedOnly);
+  const request = headingHintRequest(result, asksOpenAi(env) ? null : requestTokenBudget(env), missedOnly);
   if (request === null) return { outcome: 'too_large' };
   const worst = worstCostUsd(request.tokens, env);
   // Two requests for one script stay inside the limit for one.

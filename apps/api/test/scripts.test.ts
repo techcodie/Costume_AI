@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import postgres from 'postgres';
 
@@ -1365,6 +1365,93 @@ describe('moods and briefs on a free plan', () => {
         { provider: 'fake', status: 'ok', n: total - 1 },
       ]);
     } finally {
+      await owner.end({ timeout: 5 });
+    }
+  });
+});
+
+/**
+ * THE BREAKDOWN ON OPENAI, EVERYTHING ELSE ON A COMPATIBLE SERVICE AT PRICE 0 (BREAKDOWN_PROVIDER=openai).
+ *
+ * The compatible service's zero prices must not reach an OpenAI run: what it cost is what is quoted, what is
+ * recorded, and what the two stops read. A run a stop ends was still billed, so it is on the receipt too.
+ */
+describe('the breakdown on OpenAI', () => {
+  const BRIEF = {
+    present_characters: [], background_count: 0, setting_type: 'Indoor Briefing Room', weather: '', continuity_notes: [],
+    costume_brief: 'VESNA in a pressed field uniform, sleeves rolled.', mood_tag: 'tense', mood_label: 'Tense', mood_confidence: 0.7, garments: [],
+  };
+
+  it('quotes, asks, records and stops at OpenAI’s price, and never asks the other service', async () => {
+    const bytes = await fixture('fdx-shooting-script.fdx');
+    const { digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const created = await createScript(ids.alice, ORG_A, ids.projectA, { sha256: digest }, 'breakdown-openai-1');
+    expect(created.statusCode, created.body).toBeLessThan(300);
+    const scriptId = created.json().scriptId as string;
+    const call = (method: 'GET' | 'POST', path: string) => app.inject({
+      method, url: `/v1/scripts/${scriptId}/${path}${path.includes('?') ? '&' : '?'}projectId=${ids.projectA}`,
+      headers: auth(ids.alice, ORG_A), ...(method === 'POST' ? { payload: {} } : {}),
+    });
+    const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    const receipts = async (kind: string): Promise<number[]> => (await owner<{ usd: string }[]>`
+      select cost_usd::text as usd from usage_events where org_id = ${ORG_A}::uuid and kind = ${kind} order by ts, id`).map((r) => Number(r.usd));
+
+    const compat = await startFakeCompat();
+    const undo = useCompat(compat);
+    vi.stubEnv('BREAKDOWN_PROVIDER', 'openai');
+    vi.stubEnv('BREAKDOWN_OPENAI_API_KEY', 'test-not-a-key');
+    vi.stubEnv('OPENAI_MODEL', '');
+    const real = globalThis.fetch;
+    let reply: { content: unknown; tokens: number } = { content: BRIEF, tokens: 1_000 };
+    let asked = 0;
+    vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
+      if (new URL(args[0] instanceof Request ? args[0].url : String(args[0])).host !== 'api.openai.com') return real(...args);
+      asked += 1;
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: JSON.stringify(reply.content) }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: reply.tokens, completion_tokens: 0 },
+      }));
+    });
+    try {
+      const est = (await call('GET', 'analyse/estimate?scope=all')).json();
+      expect(est).toMatchObject({ provider: 'openai', model: 'gpt-6-luna', tooLong: 0 });
+      expect(est.costUsd).toBeGreaterThan(0);
+      const quote = (await call('GET', 'looks')).json();
+      expect(quote).toMatchObject({ provider: 'openai', model: 'gpt-6-luna', draws: 5 });
+      expect(quote.costUsd).toBeGreaterThan(0);
+
+      // 1,000 tokens in at $0.10 a million is $0.0001.
+      const one = await call('POST', 'analyse?scope=all&limit=1');
+      expect(one.json().job, one.body).toMatchObject({ provider: 'openai', model: 'gpt-6-luna', status: 'done' });
+      expect(one.json().job.costUsd).toBeCloseTo(0.0001 * asked, 8);
+      expect((await receipts('analysis')).at(-1)).toBeCloseTo(0.0001 * asked, 8);
+
+      // Each answer now bills $0.02 against the script's $0.10.
+      reply = { content: BRIEF, tokens: 200_000 };
+      const before = await receipts('analysis');
+      const stopped = await call('POST', 'analyse?scope=all');
+      expect(stopped.statusCode, stopped.body).toBe(409);
+      const after = await receipts('analysis');
+      expect(after).toHaveLength(before.length + 1);
+      expect(after.at(-1)).toBeGreaterThan(0.08);
+
+      // Looks: a run may spend $0.00195 an outfit, and each answer here bills $0.02.
+      asked = 0;
+      const looksBefore = await receipts('look');
+      const look = await call('POST', 'looks');
+      expect(look.statusCode, look.body).toBe(409);
+      expect(look.json()).toMatchObject({ error: 'look run stopped at its cost ceiling' });
+      expect(asked * 0.02).toBeCloseTo(look.json().spentUsd as number, 6);
+      const looksAfter = await receipts('look');
+      expect(looksAfter).toHaveLength(looksBefore.length + 1);
+      expect(looksAfter.at(-1)).toBeCloseTo(look.json().spentUsd as number, 6);
+
+      expect(compat.seen).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      undo();
+      await compat.close();
       await owner.end({ timeout: 5 });
     }
   });

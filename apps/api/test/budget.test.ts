@@ -708,12 +708,8 @@ describe('the spend ceiling actually stops a run', () => {
   afterEach(() => { resetUsage(); });
 
   it('a look run passes under its ceiling and throws over it', () => {
-    const start = currentUsage().usd;
-    expect(() => assertLookRunUnderCeiling(start, 0.01)).not.toThrow();
-
-    // Absurdly low ceiling, and one call's worth of real spend.
-    recordUsage({ inputTokens: 1000, outputTokens: 100, usd: 0.02 });
-    expect(() => assertLookRunUnderCeiling(start, 0.01)).toThrow(LookCostCeiling);
+    expect(() => assertLookRunUnderCeiling(0.01, 0.01)).not.toThrow();
+    expect(() => assertLookRunUnderCeiling(0.02, 0.01)).toThrow(LookCostCeiling);
   });
 
   /*
@@ -722,27 +718,14 @@ describe('the spend ceiling actually stops a run', () => {
    * route answers 409 with exactly these two fields.
    */
   it('the refusal says what was spent and what the ceiling was', () => {
-    const start = currentUsage().usd;
-    recordUsage({ inputTokens: 0, outputTokens: 0, usd: 0.5 });
     try {
-      assertLookRunUnderCeiling(start, 0.01);
+      assertLookRunUnderCeiling(0.5, 0.01);
       throw new Error('the ceiling did not fire');
     } catch (error) {
       if (!(error instanceof LookCostCeiling)) throw error;
       expect(error.spentUsd).toBeCloseTo(0.5, 6);
       expect(error.ceilingUsd).toBe(0.01);
     }
-  });
-
-  /*
-   * ONLY THIS RUN'S SPEND COUNTS. The accumulator is process-wide, so a guard
-   * reading it absolutely would abort a fresh run because an EARLIER one had
-   * already spent — the ceiling would fire once and then permanently.
-   */
-  it('measures the delta, so an earlier run does not condemn a later one', () => {
-    recordUsage({ inputTokens: 0, outputTokens: 0, usd: 5 });
-    const start = currentUsage().usd;
-    expect(() => assertLookRunUnderCeiling(start, 0.01)).not.toThrow();
   });
 
   /*

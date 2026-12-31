@@ -142,9 +142,12 @@ services:
       RAZORPAY_PLAN_PLATINUM: ${RAZORPAY_PLAN_PLATINUM:-}
       # Models and stock pictures: each feature says "not set up yet" while its key is empty.
       LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
+      # openai: heading hints, moods, briefs, looks and garment choices go to OpenAI, on their own key if it is set.
+      BREAKDOWN_PROVIDER: ${BREAKDOWN_PROVIDER:-}
+      BREAKDOWN_OPENAI_API_KEY: ${BREAKDOWN_OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      # Under LLM_PROVIDER=openai. Empty: the default in packages/llm/src/providers/openai.ts.
+      # Under either of the two set to openai. Empty: the default in packages/llm/src/providers/openai.ts.
       OPENAI_MODEL: ${OPENAI_MODEL:-}
       # Free or cheap providers, for trying every AI feature first (.env.example, FREE OR CHEAP PROVIDERS).
       # Empty changes nothing: text stays on LLM_PROVIDER, pictures on OpenAI, speech on OpenAI.
