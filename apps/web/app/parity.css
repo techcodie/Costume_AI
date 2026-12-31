@@ -4226,6 +4226,7 @@ button.rs-ph{width:100%;font:inherit}
 .dirx__form .dirx__panel { display: grid; gap: 10px; }
 .dirx__form label, .dirx__drop { display: grid; gap: 4px; font-size: 12px; }
 .dirx__form h2 { margin: 0; color: inherit; }
+.dirx__row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .dirx__scroll { overflow-x: auto; }
 .dirx__table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .dirx__table th, .dirx__table td { text-align: left; padding: 8px; border-bottom: 1px solid #eee8da; vertical-align: middle; }
@@ -4565,7 +4566,8 @@ button.rs-ph{width:100%;font:inherit}
 .aud-foot{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px;color:#7a7590;font-size:11.5px}
 .aud-meta{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.aud-meta label{display:flex;flex-direction:column;gap:3px;font:500 10px var(--font-mono);text-transform:uppercase;color:#7a7590}.aud-meta input{border:0;border-radius:8px;box-shadow:inset 0 0 0 1px #e6e3dc;padding:7px 10px;font:12.5px var(--font-sans);color:#1f1b2e}
 .aud-desk{background:#cfd5de;border-radius:10px;padding:14px;display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory}.aud-pg{flex:none;width:min(600px,100%);min-height:780px;background:#fff;box-shadow:0 2px 12px rgba(40,50,70,.28);padding:40px 44px 24px;display:flex;flex-direction:column;scroll-snap-align:center}.aud-pg h2{margin:0;color:#2b579a;font-size:22px}.aud-pg hr{width:100%;border:0;border-top:2px solid #2b579a;margin:8px 0 12px}.aud-rh{font-size:11px;color:#8a8fa0;text-align:right;border-bottom:1px solid #e3e5ea;padding-bottom:4px;margin-bottom:10px}.aud-dm{color:#6b7080;font-size:11.5px}.aud-rf{margin-top:auto;text-align:center;font-size:11px;color:#8a8fa0}
-.aud-deck{position:sticky;bottom:8px;z-index:5}.aud-chat{max-height:200px;overflow:auto;background:#fff;border-radius:12px;box-shadow:0 8px 22px rgba(30,30,60,.14);padding:8px 14px;margin-bottom:8px}.aud-chat p{margin:2px 0;font-size:12.5px}
+/* Above Ask Costume AI's button, which covered this bar's own Ask. */
+.aud-deck{position:sticky;bottom:88px;z-index:5}.aud-chat{max-height:200px;overflow:auto;background:#fff;border-radius:12px;box-shadow:0 8px 22px rgba(30,30,60,.14);padding:8px 14px;margin-bottom:8px}.aud-chat p{margin:2px 0;font-size:12.5px}
 .aud-film{background:#1b1b1b;border-radius:12px;padding:11px 12px;background-image:linear-gradient(90deg,#f1ede2 0 9px,transparent 9px),linear-gradient(90deg,#f1ede2 0 9px,transparent 9px);background-size:22px 5px;background-repeat:repeat-x;background-position:0 3px,0 calc(100% - 3px)}
 .aud-frame{display:flex;align-items:center;gap:10px;background:#f7f4ea;border-radius:7px;padding:7px 10px;min-height:52px}.aud-clip{cursor:pointer;background:#fff;border-radius:8px;box-shadow:inset 0 0 0 1px #d9c28a;padding:7px 10px}.aud-frame>input{flex:1;min-width:0;border:0;background:none;outline:0;font-size:13.5px}.aud-frame>input:focus-visible{outline:2px solid #aab6f5}
 .aud .aud-reel{width:38px;height:38px;border-radius:50%;flex:none;background:radial-gradient(circle,#1b1b1b 0 4px,#f3efe4 5px 9px,#1b1b1b 10px 12px,#f3efe4 13px 17px,#d9c28a 18px)}
