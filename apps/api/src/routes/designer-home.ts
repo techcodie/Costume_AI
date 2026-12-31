@@ -50,10 +50,10 @@ export const PERSONAL_CLIENTS: LibrarySpec = {
   ],
 };
 
-/** 0256. Client Directory, Vendor Directory and My Contacts: one list, told apart by category. */
+/** 0256. Client Directory, Vendor Directory and My Contacts: one list, told apart by category; 'own' is private to who added it (0260). */
 export const DIRECTORY: LibrarySpec = {
   table: 'directory_contacts', noun: 'contact', listPath: '/v1/directory', itemPath: '/v1/directory/:id',
-  hasUpdatedAt: true, order: 't.name asc, t.id asc',
+  privateToAuthor: { column: 'category', value: 'own' }, hasUpdatedAt: true, order: 't.name asc, t.id asc',
   fields: [
     { key: 'category', column: 'category', kind: 'enum', options: ['client', 'vendor', 'own'], required: true },
     { key: 'name', column: 'name', kind: 'text', max: 120, required: true },

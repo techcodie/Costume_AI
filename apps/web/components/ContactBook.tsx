@@ -1,6 +1,9 @@
 'use client';
 
-/** My Contacts: an imported phone book, where each contact is kept as your own, a client or a vendor. */
+/**
+ * My Contacts: an imported phone book, where each contact is kept as your own, a client or a vendor. An own contact is
+ * private to whoever added it (0260); a client or a vendor is the whole studio's, so moving one there asks first.
+ */
 import { useState } from 'react';
 
 import { initials, matching, parseContacts, type Category, type Contact, type Imported } from '../lib/directory';
@@ -41,6 +44,8 @@ export function ContactBook(): React.ReactElement {
     await load();
   };
   const move = async (ids: readonly string[], category: Category): Promise<void> => {
+    const shared = category === 'own' ? [] : all.filter((c) => c.category === 'own' && ids.includes(c.id));
+    if (shared.length > 0 && !window.confirm(`Share ${shared.length === 1 ? shared[0]?.name : `${shared.length} contacts`} with your studio? Everyone in your studio will be able to see, edit and delete ${shared.length === 1 ? 'this contact' : 'them'} in the ${category === 'client' ? 'Client' : 'Vendor'} Directory.`)) return;
     let refused: string | null = null;
     for (const id of ids) refused = (await send(`/${id}`, 'PATCH', { category })) ?? refused;
     setNote(refused); setPicked([]);
@@ -65,6 +70,7 @@ export function ContactBook(): React.ReactElement {
         <div>
           {list === null ? null : <p className="dirx__chips"><span data-testid="dirx-count">{all.length} contact{all.length === 1 ? '' : 's'}</span></p>}
           <p className="dirx__meta">Import your phone book from a CSV or vCard file, then decide for each contact whether it is a client, a vendor or just your own contact.</p>
+          <p className="dirx__meta" data-testid="dirx-privacy"><b>Own contacts are private to you.</b> Nobody else in your studio can see them, not even its owner. Moving one to Clients or Vendors shares it with your whole studio.</p>
         </div>
         <input type="search" aria-label="Search contacts" placeholder="Search name, number, email..." value={query} onChange={(e) => setQuery(e.target.value)} />
         <button type="button" className="button button--ghost button--sm" data-testid="dirx-add" onClick={() => setOne({ name: '' })}>+ Add contact</button>

@@ -1,10 +1,14 @@
 /** Vendor Network, Client Directory and My Contacts, through the screens. */
+import { randomUUID } from 'node:crypto';
+
 import { expect, test } from '@playwright/test';
 
-import { seedOrg, useSession } from './fixtures';
+import { seedOrg, signToken, useSession } from './fixtures';
+import { withOwner } from './moodboard-helpers';
 
-test('a client is added and shown on a card, an imported contact is moved to vendors, and the hub counts workshops', async ({ page, context }) => {
-  await useSession(context, await seedOrg('directory'));
+test('a client is added and shown on a card, an imported contact is moved to vendors, and the hub counts workshops', async ({ page, context, browser }) => {
+  const org = await seedOrg('directory');
+  await useSession(context, org);
 
   await page.goto('/directory/clients');
   await page.getByTestId('dirx-add').click();
@@ -22,9 +26,35 @@ test('a client is added and shown on a card, an imported contact is moved to ven
   await page.getByTestId('dirx-file').setInputFiles({ name: 'book.csv', mimeType: 'text/csv', buffer: Buffer.from('name,phone\r\nRohan Mehta,+91 98200 30001\r\n') });
   await page.getByTestId('dirx-import').click();
   await expect(page.getByTestId('dirx-row')).toHaveCount(2);
+
+  // Private until moved: the page says so, and a second member of the studio is shown the client and not the contact.
+  await expect(page.getByTestId('dirx-privacy')).toContainText('Own contacts are private to you');
+  const second = randomUUID();
+  await withOwner(async (sql) => {
+    await sql`insert into users (id, email) values (${second}, ${`b-${second}@e2e.test`})`;
+    await sql`insert into memberships (org_id, user_id, role) values (${org.orgId}, ${second}, 'owner')`;
+  });
+  const other = await browser.newContext();
+  await useSession(other, { ...org, userId: second, token: signToken(second) });
+  const theirs = await other.newPage();
+  await theirs.goto('/directory/contacts');
+  await expect(theirs.getByTestId('dirx-row')).toHaveCount(1);
+  await expect(theirs.getByTestId('dirx-row')).toContainText('Kalyani Studio');
+
+  // Moving it asks first: refused, it stays private; agreed, the studio has it.
+  const asked: string[] = [];
+  page.once('dialog', (d) => { asked.push(d.message()); void d.dismiss(); });
+  await page.getByLabel('Category of Rohan Mehta').selectOption('vendor');
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0]).toContain('Everyone in your studio will be able to see, edit and delete');
+  await expect(page.getByLabel('Category of Rohan Mehta')).toHaveValue('own');
+  page.once('dialog', (d) => { void d.accept(); });
   await page.getByLabel('Category of Rohan Mehta').selectOption('vendor');
   await expect(page.getByRole('button', { name: 'Vendors 1' })).toBeVisible();
   await page.screenshot({ path: 'test-results/directory-contacts.png' });
+  await theirs.reload();
+  await expect(theirs.getByTestId('dirx-row')).toHaveCount(2);
+  await other.close();
 
   await page.goto('/vendor-network');
   await expect(page.getByTestId('vnet-card')).toHaveCount(4);

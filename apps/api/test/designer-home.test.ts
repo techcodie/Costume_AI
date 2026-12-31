@@ -103,6 +103,58 @@ describe('the client and vendor directories (0256)', () => {
     expect((await call('PATCH', `/v1/directory/${id}`, { name: 'Taken' }, theirs)).statusCode).toBe(404);
     expect((await call('DELETE', `/v1/directory/${id}`, undefined, theirs)).statusCode).toBe(404);
     expect((await call('GET', '/v1/directory')).json().items[0].name).toBe('A. Okafor');
+    expect((await call('DELETE', `/v1/directory/${id}`)).statusCode).toBe(204);
+  });
+
+  /** What the database itself hands a person, whatever the API asks it: the app's own role, with that person acting. */
+  const asPerson = async <T>(user: string | null, run: (tx: postgres.TransactionSql) => Promise<T>): Promise<T> => {
+    const db = postgres(APP_URL, { max: 1, onnotice: () => {} });
+    try {
+      return await db.begin(async (tx) => {
+        await tx`select set_config('app.current_org', ${ORG}, true)`;
+        if (user !== null) await tx`select set_config('app.current_user', ${user}, true)`;
+        return run(tx);
+      }) as T;
+    } finally {
+      await db.end({ timeout: 5 });
+    }
+  };
+
+  it('My Contacts are private to who added them: another member, the owner included, cannot see, edit or delete one', async () => {
+    const [boss] = await owner<{ id: string }[]>`insert into users (email) values ('boss@d.test') returning id`;
+    const bossId = boss?.id ?? '';
+    await owner`insert into memberships (org_id, user_id, role) values (${ORG}, ${bossId}::uuid, 'owner')`;
+    const made = await call('POST', '/v1/directory', { category: 'own', name: 'Private Person', phone: '+44 20 7946 0001' });
+    expect(made.statusCode, made.body).toBe(201);
+    const id = made.json().item.id as string;
+    expect((await call('GET', '/v1/directory')).json().items.map((c: { id: string }) => c.id)).toEqual([id]);
+
+    for (const other of [ben, bossId]) {
+      expect((await call('GET', '/v1/directory', undefined, as(other))).json()).toMatchObject({ items: [], count: 0 });
+      expect((await call('PATCH', `/v1/directory/${id}`, { name: 'Taken' }, as(other))).statusCode).toBe(404);
+      expect((await call('PATCH', `/v1/directory/${id}`, { category: 'client' }, as(other))).statusCode).toBe(404);
+      expect((await call('DELETE', `/v1/directory/${id}`, undefined, as(other))).statusCode).toBe(404);
+      // The table's own policy, with no route in the way.
+      expect(await asPerson(other, (tx) => tx`select id from directory_contacts where id = ${id}::uuid`)).toHaveLength(0);
+      expect((await asPerson(other, (tx) => tx`update directory_contacts set name = 'Taken' where id = ${id}::uuid`)).count).toBe(0);
+      expect((await asPerson(other, (tx) => tx`delete from directory_contacts where id = ${id}::uuid`)).count).toBe(0);
+    }
+    expect(await asPerson(null, (tx) => tx`select id from directory_contacts where id = ${id}::uuid`)).toHaveLength(0);
+    expect(await asPerson(ana, (tx) => tx`select id from directory_contacts where id = ${id}::uuid`)).toHaveLength(1);
+    // Nobody can plant one in another person's book either.
+    await expect(asPerson(ben, (tx) => tx`insert into directory_contacts (org_id, category, name, created_by) values (${ORG}, 'own', 'Planted', ${ana}::uuid)`))
+      .rejects.toThrow(/row-level security/);
+    expect((await call('GET', '/v1/directory')).json().items).toMatchObject([{ id, name: 'Private Person', category: 'own' }]);
+
+    // Moved to a directory it is the studio's; only who added it can take it back.
+    expect((await call('PATCH', `/v1/directory/${id}`, { category: 'client' })).statusCode).toBe(200);
+    expect((await call('GET', '/v1/directory', undefined, as(ben))).json().items).toMatchObject([{ id, category: 'client' }]);
+    expect((await call('PATCH', `/v1/directory/${id}`, { focus: 'Suits' }, as(ben))).statusCode).toBe(400);
+    expect((await call('PATCH', `/v1/directory/${id}`, { location: 'Pune' }, as(ben))).statusCode).toBe(200);
+    expect((await call('PATCH', `/v1/directory/${id}`, { category: 'own' }, as(ben))).statusCode).toBe(403);
+    await expect(asPerson(ben, (tx) => tx`update directory_contacts set category = 'own' where id = ${id}::uuid`)).rejects.toThrow(/row-level security/);
+    expect((await call('PATCH', `/v1/directory/${id}`, { category: 'own' })).statusCode).toBe(200);
+    expect((await call('GET', '/v1/directory', undefined, as(ben))).json().count).toBe(0);
   });
 });
 
