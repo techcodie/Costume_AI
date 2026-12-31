@@ -60,6 +60,7 @@ export function useTranscription(transcriptId: string, onDone?: () => void): {
   const wasActive = useRef(false);
 
   const refresh = useCallback(async (): Promise<void> => {
+    if (transcriptId === '') return; // nothing is open yet (Audio transcriptions before a recording)
     try {
       const r = await fetch(`/api/transcripts/${encodeURIComponent(transcriptId)}/transcription`, { cache: 'no-store' });
       if (!r.ok) { setStatus('unread'); return; }

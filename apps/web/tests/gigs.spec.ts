@@ -29,6 +29,7 @@ test('a lead posted by one studio is applied to by another, decided, and withdra
   await page.getByTestId('gig-form-category').selectOption('Pattern makers');
   await page.getByTestId('gig-form-budget').pressSequentially('₹1,10,000');
   await page.getByTestId('gig-form-brief').pressSequentially('Grade six lehenga patterns.');
+  await page.getByTestId('gig-form-more').locator('summary').click();
   await page.getByTestId('gig-form-contactPhone').pressSequentially('+91 98200 11111');
   await page.getByTestId('gig-form-save').click();
   const mine = page.locator('[data-testid="gig"][data-mine="true"]');
@@ -36,11 +37,8 @@ test('a lead posted by one studio is applied to by another, decided, and withdra
   const publicId = await mine.getAttribute('data-gig') ?? '';
   expect(publicId).toMatch(/^[0-9a-f-]{36}$/);
   await expect(mine.getByTestId('gig-poster')).toHaveText('Your studio');
-  // preview36's figures, read for this studio (the board itself is every studio's, so its total proves nothing here).
-  await expect(page.getByTestId('gigs-kpi-posted')).toHaveText('1');
-  await expect(page.getByTestId('gigs-kpi-applications')).toHaveText('0');
-  await expect(mine.getByTestId('gig-applied-count')).toHaveText('0 applied');
-  // preview36's "★ My leads": only this studio's lead is left.
+  await expect(mine.getByTestId('gig-applied-count')).toHaveText('0 replies');
+  // "My leads": only this studio's lead is left.
   await page.getByTestId('gigs-mine').click();
   await expect(page.getByTestId('gigs-mine')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('[data-testid="gig"][data-mine="false"]')).toHaveCount(0);
@@ -79,14 +77,15 @@ test('a lead posted by one studio is applied to by another, decided, and withdra
 
     await bp.goto('/gigs?tab=leads');
     await expect(card.getByRole('link', { name: 'Applied · Shortlisted' })).toBeVisible();
-    await expect(bp.getByTestId('gigs-kpi-applied')).toHaveText('1');
+    await bp.getByTestId('gigs-replies').click();
+    await expect(bp.getByTestId('gig-reply-sent')).toHaveCount(1);
+    await bp.getByTestId('gigs-all').click();
     // Another studio's lead does not show its applicant count to B.
     await expect(card.getByTestId('gig-applied-count')).toHaveCount(0);
 
-    // A's board counts the application to A's lead, on the tile and on the card.
+    // A's card counts the reply to A's lead.
     await page.goto('/gigs?tab=leads');
-    await expect(page.getByTestId('gigs-kpi-applications')).toHaveText('1');
-    await expect(page.locator(`[data-testid="gig"][data-gig="${publicId}"]`).getByTestId('gig-applied-count')).toHaveText('1 applied');
+    await expect(page.locator(`[data-testid="gig"][data-gig="${publicId}"]`).getByTestId('gig-applied-count')).toHaveText('1 reply');
     await page.goto(`/gigs/${publicId}`);
     await pageReady(page);
     await expect(page.getByTestId('gig-status')).toBeVisible();
@@ -119,4 +118,41 @@ test('gigs kept in this browser arrive unpublished, and Publish puts one on the 
   await row.getByTestId('gig-publish').click();
   await expect(page.locator('[data-testid="gig"][data-mine="true"]')).toHaveCount(1);
   await expect(page.getByTestId('gig-unpublished')).toHaveCount(0);
+});
+
+test('a wish list with a WhatsApp number is filtered, saved and replied to; without a number there is no WhatsApp', async ({ page, context, browser }) => {
+  const a = await seedOrg('leads-wish-a');
+  const b = await seedOrg('leads-wish-b');
+  await useSession(context, a);
+  await page.goto('/gigs?tab=leads');
+  await page.getByTestId('gigs-wish').click();
+  await expect(page.getByTestId('gig-form-wish')).toHaveAttribute('aria-pressed', 'true');
+  const title = `Zardozi panels ${a.orgId.slice(0, 8)}`;
+  await page.getByTestId('gig-form-title').pressSequentially(title);
+  await page.getByTestId('gig-form-category').selectOption('Embroidery artists');
+  await page.getByTestId('gig-form-whatsapp').pressSequentially('+91 98765 43210');
+  await page.getByTestId('gig-form-save').click();
+  const mine = page.locator('[data-testid="gig"][data-mine="true"]');
+  await expect(mine).toHaveCount(1);
+  await expect(mine).toHaveAttribute('data-kind', 'wish');
+  const id = await mine.getAttribute('data-gig') ?? '';
+
+  const other = await browser.newContext();
+  try {
+    await useSession(other, b);
+    const bp = await other.newPage();
+    await bp.goto('/gigs?tab=leads');
+    const card = bp.locator(`[data-testid="gig"][data-gig="${id}"]`);
+    await expect(card).toHaveCount(1);
+    await bp.locator('[data-testid="gigs-kind"][data-kind="real"]').click();
+    await expect(card).toHaveCount(0);
+    await bp.locator('[data-testid="gigs-kind"][data-kind="wish"]').click();
+    await expect(card).toHaveCount(1);
+    await card.getByTestId('gig-save').click();
+    await expect(card.getByTestId('gig-save')).toHaveAttribute('aria-pressed', 'true');
+    await card.getByTestId('gig-reply-wa').click();
+    await expect(bp.getByTestId('gig-reply-open')).toHaveAttribute('href', /^https:\/\/wa\.me\/919876543210\?text=/);
+  } finally {
+    await other.close();
+  }
 });

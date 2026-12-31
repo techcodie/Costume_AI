@@ -62,7 +62,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 const CHANGE_KEY = /^c:[^:]+:(p|m|a):[0-9a-z]+$/;
 
-const KINDS = ['tailor', 'fabric', 'rental', 'embroidery', 'dyer', 'other', 'raw_material', 'factory'] as const;
+const KINDS = ['tailor', 'fabric', 'rental', 'embroidery', 'dyer', 'other', 'raw_material', 'factory', 'print'] as const;
 const ROLES = ['making', 'supplying', 'altering', 'embroidery'] as const;
 /** Deliberately no `verified`. See the header. */
 const STANDINGS = ['none', 'preferred', 'do_not_use'] as const;

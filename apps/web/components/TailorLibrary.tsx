@@ -38,7 +38,9 @@ function readView(): 'cards' | 'table' {
   try { return window.localStorage.getItem(VIEW_KEY) === 'table' ? 'table' : 'cards'; } catch { return 'cards'; }
 }
 
-export function TailorLibrary({ assigned }: {
+export function TailorLibrary({ assigned, start = 'all' }: {
+  /** The category chip the page opens on, as Vendor Network's cards link to it. */
+  start?: string;
   /** Vendor ids assigned to a costume in this production, for `?assigned=1`. Null when not narrowed. */
   assigned: string[] | null;
 }): React.ReactElement {
@@ -47,7 +49,7 @@ export function TailorLibrary({ assigned }: {
   const [covers, setCovers] = useState<Record<string, string | null>>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('all');
+  const [category, setCategory] = useState(start);
   const [view, setView] = useState<'cards' | 'table'>('cards');
   /** Workshops picked to compare, by id, in the order they were picked. */
   const [compare, setCompare] = useState<string[]>([]);

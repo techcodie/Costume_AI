@@ -33,8 +33,8 @@ test.describe('what a person can now reach', () => {
     /* Dashboard left the designer's sidebar in preview36 (layer 26); it is
        Designer House's Production Home tab, reached that way in dashboard.spec. */
     for (const [key, href] of [
-      ['merchandise', '/merchandise'], ['dh-styling', '/designer/styling'], ['dh-clients', '/designer/clients'],
-      ['vendors', '/vendors'],
+      ['merchandise', '/merchandise'], ['dh-styling', '/designer/styling'], ['dh-clients', '/designer/clients'], ['directory-clients', '/directory/clients'], ['directory-vendors', '/directory/vendors'],
+      ['vendors', '/vendor-network'],
       ['scene', '/scene'], ['characters', '/characters'],
       ['projects', '/projects'],
       ['moodboard', '/moodboards'],
@@ -403,6 +403,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   // Designer Home (Prompt 5).
   '/designer', '/designer/research', '/designer/clients', '/designer/closet',
   '/designer/brands', '/designer/shops', '/designer/articles',
+  // Sir's prototype: the Vendor Network hub, the three directories, the email builder and My Canvas.
+  '/directory/clients', '/directory/contacts', '/directory/send', '/directory/vendors', '/my-canvas', '/vendor-network',
   // Designer Home (Prompt 6).
   '/designer/billing', '/designer/billing/sales', '/designer/billing/orders', '/designer/billing/vouchers',
   '/designer/billing/expenses', '/designer/vendors', '/designer/couriers', '/designer/inventory', '/designer/patterns',

@@ -6207,7 +6207,7 @@ describe('the Tailor Network tables (0094–0098): every CHECK refuses its bad r
     sql.unsafe(`update vendors set "${column}" = $1 where id = $2`, [value as string, vendorId]);
 
   it('the extended kinds list still admits every kind 0072 allowed, and the two new ones', async () => {
-    for (const kind of ['tailor', 'fabric', 'rental', 'embroidery', 'dyer', 'other', 'raw_material', 'factory']) {
+    for (const kind of ['tailor', 'fabric', 'rental', 'embroidery', 'dyer', 'other', 'raw_material', 'factory', 'print']) {
       await expect(setVendor('kind', kind)()).resolves.toBeDefined();
     }
     await expectCheckViolation('vendors_kind_valid', setVendor('kind', 'verified_workshop'));
@@ -6572,6 +6572,29 @@ describe('Designer Home tables (0104): every CHECK refuses its bad row, by name'
     await expectCheckViolation('personal_clients_note_usable', row('personal_clients', { name: 'A', note: '' }));
   });
 
+  it('directory contacts', async () => {
+    const A = { category: 'client', name: 'A. Okafor' };
+    await expect(row('directory_contacts', A, { email: 'a@okafor.example', tags: ['period'] })()).resolves.toBeDefined();
+    await expectCheckViolation('directory_contacts_name_usable', row('directory_contacts', A, { name: ' ' }));
+    await expectCheckViolation('directory_contacts_type_usable', row('directory_contacts', A, { type: ' ' }));
+    await expectCheckViolation('directory_contacts_segment_usable', row('directory_contacts', A, { segment: ' ' }));
+    await expectCheckViolation('directory_contacts_location_usable', row('directory_contacts', A, { location: ' ' }));
+    await expectCheckViolation('directory_contacts_team_size_usable', row('directory_contacts', A, { team_size: ' ' }));
+    await expectCheckViolation('directory_contacts_description_usable', row('directory_contacts', A, { description: ' ' }));
+    await expectCheckViolation('directory_contacts_response_usable', row('directory_contacts', A, { response: ' ' }));
+    await expectCheckViolation('directory_contacts_order_value_usable', row('directory_contacts', A, { order_value: ' ' }));
+    await expectCheckViolation('directory_contacts_phone_usable', row('directory_contacts', A, { phone: ' ' }));
+    await expectCheckViolation('directory_contacts_company_usable', row('directory_contacts', A, { company: ' ' }));
+    await expectCheckViolation('directory_contacts_linkedin_is_https', row('directory_contacts', A, { linkedin: 'http://a.example' }));
+    await expectCheckViolation('directory_contacts_instagram_is_https', row('directory_contacts', A, { instagram: 'http://a.example' }));
+    await expectCheckViolation('directory_contacts_facebook_is_https', row('directory_contacts', A, { facebook: 'http://a.example' }));
+    await expectCheckViolation('directory_contacts_youtube_is_https', row('directory_contacts', A, { youtube: 'http://a.example' }));
+    await expectCheckViolation('directory_contacts_indiamart_is_https', row('directory_contacts', A, { indiamart: 'http://a.example' }));
+    await expectCheckViolation('directory_contacts_category_valid', row('directory_contacts', A, { category: 'other' }));
+    await expectCheckViolation('directory_contacts_email_shape', row('directory_contacts', A, { email: 'not an address' }));
+    await expectCheckViolation('directory_contacts_tags_bounded', row('directory_contacts', A, { tags: many(21) }));
+  });
+
   it('brands', async () => {
     await expect(row('brands', { name: 'Loom & Lantern', categories: ['bridal'], favourite: true })()).resolves.toBeDefined();
     await expectCheckViolation('brands_name_usable', row('brands', { name: '' }));
@@ -6606,6 +6629,28 @@ describe('Designer Home tables (0104): every CHECK refuses its bad row, by name'
     await expectCheckViolation('library_items_closet_category_valid', row('library_items', { library: 'closet', title: 'X', category: 'coat' }));
     await expectCheckViolation('library_items_brand_usable', row('library_items', { library: 'closet', title: 'X', brand: '' }));
     await expectCheckViolation('library_items_library_valid', row('library_items', { library: 'wardrobe', title: 'X' }));
+  });
+
+  it('the closet workspace (0257): a piece, the canvas, an occasion, a look and its board', async () => {
+    const C = { library: 'closet', title: 'Teal sherwani' };
+    await expect(row('library_items', C, { closet_group: 'Fashion Couture', closet_type: 'Sherwani', closet_colour: '#0f7a5a', closet_occasions: ['Wedding'] })()).resolves.toBeDefined();
+    await expectCheckViolation('library_items_closet_group_valid', row('library_items', C, { closet_group: 'Hats' }));
+    await expectCheckViolation('library_items_closet_type_usable', row('library_items', C, { closet_type: ' ' }));
+    await expectCheckViolation('library_items_closet_colour_hex', row('library_items', C, { closet_colour: 'teal' }));
+    await expectCheckViolation('library_items_closet_occasions_bounded', row('library_items', C, { closet_occasions: [''] }));
+
+    const [piece] = await sql<{ id: string }[]>`insert into library_items (org_id, library, title, created_by) values (${ORG}, 'closet', 'Plum stole', ${userId}) returning id`;
+    const bare = (table: string, values: Record<string, unknown>) => () => sql`insert into ${sql(table)} ${sql(values as Record<string, string>)}`;
+    await expectCheckViolation('closet_occasions_name_usable', bare('closet_occasions', { org_id: ORG, name: ' ' }));
+    await expectCheckViolation('closet_plan_slot_valid', bare('closet_plan', { org_id: ORG, slot: 'd:Someday', item_id: piece?.id }));
+    const L = { name: 'Evening', slot: 'd:Sat' };
+    await expectCheckViolation('closet_looks_name_usable', row('closet_looks', L, { name: ' ' }));
+    await expectCheckViolation('closet_looks_slot_valid', row('closet_looks', L, { slot: 'Saturday' }));
+    await expectCheckViolation('closet_looks_tags_bounded', row('closet_looks', L, { tags: many(7) }));
+    await expectCheckViolation('closet_looks_notes_usable', row('closet_looks', L, { notes: ' ' }));
+    const [look] = await sql<{ id: string }[]>`insert into closet_looks (org_id, name, created_by) values (${ORG}, 'Evening', ${userId}) returning id`;
+    await expectCheckViolation('closet_look_items_place_on_board',
+      bare('closet_look_items', { org_id: ORG, look_id: look?.id, item_id: piece?.id, x: 0, y: 0, scale_pct: 10, z: 1 }));
   });
 });
 
@@ -8220,6 +8265,9 @@ describe('the People pages (0177): every CHECK refuses its bad row, by name', ()
     ['forum_posts_body_usable', 'forum_posts', { body: '' }],
     ['forum_replies_author_name_usable', 'forum_replies', { author_name: ' ' }],
     ['forum_replies_body_usable', 'forum_replies', { body: ' ' }],
+    ['leads_kind_valid', 'leads', { kind: 'dream' }],
+    ['public_leads_kind_valid', 'public_leads', { kind: 'dream' }],
+    ['leads_category_valid', 'leads', { category: 'Jugglers' }],
     ['leads_role_valid', 'leads', { role: 'Juggler' }],
     ['leads_engagement_valid', 'leads', { engagement: 'Per hour' }],
     ['leads_crew_range', 'leads', { crew: 0 }],
@@ -8235,7 +8283,7 @@ describe('the People pages (0177): every CHECK refuses its bad row, by name', ()
     ['public_leads_skills_bounded', 'public_leads', { skills: Array.from({ length: 13 }, (_, i) => `s${i}`) }],
     ['public_leads_whatsapp_shape', 'public_leads', { whatsapp: '+0123456789' }],
     ['public_leads_poster_kind_valid', 'public_leads', { poster_kind: 'Circus' }],
-    ['public_leads_pictures_bounded', 'public_leads', { picture_keys: ['a', 'b', 'c'] }],
+    ['public_leads_pictures_bounded', 'public_leads', { picture_keys: ['a', 'b', 'c', 'd', 'e'] }],
   ];
 
   /** A public copy needs a lead of its own: one copy per lead. */
@@ -13643,6 +13691,22 @@ describe('the NOT NULLs these constraints silently depend on', () => {
    */
   it('every CHECK in the schema has been audited for the NULL hole', async () => {
     const AUDITED = new Set([
+      // 0259: each opens on its own IS NULL arm; refused by name in written-scenes.test.ts.
+      'written_scenes_title_usable', 'written_scenes_body_bounded', 'written_scenes_notes_bounded',
+      // 0258: NOT NULL columns with a closed list, refused by name above.
+      'leads_kind_valid', 'public_leads_kind_valid',
+      /*
+       * 0256 · directory_contacts. `name` and `category` are NOT NULL and `tags` is NOT NULL, so those are total; every
+       * other CHECK opens on its own `IS NULL` arm and reads a non-NULL value past it. Each has a refusal test in
+       * 'directory contacts'.
+       */
+      'directory_contacts_name_usable', 'directory_contacts_type_usable', 'directory_contacts_segment_usable', 'directory_contacts_location_usable', 'directory_contacts_team_size_usable', 'directory_contacts_description_usable', 'directory_contacts_response_usable', 'directory_contacts_order_value_usable', 'directory_contacts_phone_usable', 'directory_contacts_company_usable', 'directory_contacts_linkedin_is_https', 'directory_contacts_instagram_is_https', 'directory_contacts_facebook_is_https', 'directory_contacts_youtube_is_https', 'directory_contacts_indiamart_is_https', 'directory_contacts_category_valid', 'directory_contacts_email_shape', 'directory_contacts_tags_bounded',
+      /**
+       * 0257 · the closet workspace. Each nullable column (the four library_items ones, and closet_looks' slot and
+       * notes) is allowed NULL by its own `IS NULL` arm; every other column is NOT NULL, so those CHECKs are total.
+       * closet_occasions' array CHECK refuses NULL and blank members itself. Watched refusing in the 0104 block above.
+       */
+      'library_items_closet_group_valid', 'library_items_closet_type_usable', 'library_items_closet_colour_hex', 'library_items_closet_occasions_bounded', 'closet_occasions_name_usable', 'closet_plan_slot_valid', 'closet_looks_name_usable', 'closet_looks_slot_valid', 'closet_looks_tags_bounded', 'closet_looks_notes_usable', 'closet_look_items_place_on_board',
       /*
        * 0243 · the human assistant. Nine, every one over a NOT NULL column (pinned in LOAD_BEARING above), so each is
        * total: `length(btrim(...))` of a non-NULL text is never NULL, IN over a non-NULL text is TRUE or FALSE, and

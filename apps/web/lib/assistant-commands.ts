@@ -242,6 +242,13 @@ function wayTo(words: readonly string[], places: readonly Place[]): VoiceCommand
   const tries: [string[], boolean][] = [];
   if (lead !== undefined) tries.push([trimmed(asked.slice(lead.run.length), AROUND_SET), lead.strong]);
   if (tail !== undefined) tries.push([trimmed(words.slice(0, words.length - tail.run.length), AROUND_SET), tail.strong]);
+  // "Contact us" said whole is that place: its "us" is also a word taken off either end, which leaves "My Contacts".
+  const whole = tries.length === 0 ? [] : places.filter((p) => {
+    const name = heard(p.name);
+    return name.length > 1 && name.some((w) => AROUND_SET.has(w)) && words.some((_, i) => startsWith(words.slice(i), name));
+  });
+  const [said] = whole;
+  if (said !== undefined && whole.every((p) => p.href === said.href)) return { kind: 'open', place: said };
   for (const [rest] of tries) {
     const found = placeFor(rest, places);
     if (found !== null) return found;

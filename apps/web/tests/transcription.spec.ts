@@ -225,8 +225,8 @@ test('a YouTube link handed over from Costume AI Research waits in the add row, 
   // The audio page has no link field, so a link handed to it is not held anywhere.
   await page.goto(`/transcription/audio?link=${encodeURIComponent(link)}`);
   await pageReady(page);
-  // The audio page: its head line names it, and its section head says what it holds (its title was the same name again).
+  // The audio page: its head line names it, and with nothing loaded it says what to do.
   await expect(page.locator('main#main h1')).toHaveText('Audio transcriptions');
-  await expect(page.getByTestId('vtr-head')).toContainText('Upload a recording');
+  await expect(page.getByTestId('vtr-no-videos')).toContainText('Upload a recording');
   await expect(page.getByTestId('vtr-link')).toHaveCount(0);
 });

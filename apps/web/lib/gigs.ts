@@ -12,8 +12,20 @@ export const GIGS_COLLECTION = 'gigs';
 
 /** preview36's `LEAD_CATS`. */
 export const GIG_CATEGORIES = [
-  'Graphic designers', 'Surface designers', 'Stylists', 'Pattern makers', 'Video editors', 'Social media management', 'Illustrators', 'Tailors', 'Other',
+  'Graphic designers', 'Surface designers', 'Stylists', 'Pattern makers', 'Video editors', 'Social media management', 'Illustrators', 'Tailors', 'Other', 'Embroidery artists', 'Fabric suppliers', 'Jewellery makers',
 ] as const;
+
+/** A lead is a wish list or a real requirement (0258). */
+export type LeadKind = 'wish' | 'real';
+
+/** His seven needs, each the category a lead keeps for it. */
+export const LEAD_NEEDS: readonly { category: (typeof GIG_CATEGORIES)[number]; label: string }[] = [
+  { category: 'Tailors', label: 'Tailor' }, { category: 'Embroidery artists', label: 'Embroidery artist' }, { category: 'Pattern makers', label: 'Pattern maker' },
+  { category: 'Stylists', label: 'Stylist' }, { category: 'Illustrators', label: 'Illustrator' }, { category: 'Fabric suppliers', label: 'Fabric supplier' },
+  { category: 'Jewellery makers', label: 'Jewellery maker' },
+];
+export const needLabel = (category: string): string => LEAD_NEEDS.find((n) => n.category === category)?.label ?? category;
+export const LEAD_CITIES: readonly string[] = ['Mumbai', 'Delhi NCR', 'Jaipur', 'Kolkata', 'Chennai', 'Hyderabad', 'Bengaluru', 'Pune', 'Surat'];
 
 export interface Gig {
   id: string;

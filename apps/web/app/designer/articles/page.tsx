@@ -42,6 +42,7 @@ export default async function Articles({ searchParams }: {
   return (
     <DesignerFrame active="articles" title={<>Articles &amp; <em>knowledge</em></>}>
       {/* preview36's kn-head and kn-tabs: the open book, the title and line, the seven tabs with their counts. */}
+      {/* components/FieldArticles.tsx is not shown yet: its twelve titles share seven texts. It returns once each has its own. */}
       <KnowledgeTabs active={active} home />
       {active === 'kb' ? (tagged !== null
         ? <ResearchTagged place={tagged} />

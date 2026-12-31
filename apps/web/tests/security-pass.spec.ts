@@ -263,8 +263,11 @@ test('dangerouslySetInnerHTML appears only where the build log justifies it', ()
   // components/site/Words.tsx (15 December 2026, Live editing): the starting words of one place to type, written once
   //   as `escapeText`'s output — every &, < and > escaped, so whatever was typed or published is only ever words —
   //   on a contentEditable="plaintext-only" element that exists only in an admin's Live editing frame.
+  // components/FieldArticles.tsx: TOPIC_ART, this app's own line drawings (lib/field-articles.ts), never a person's text.
+  // components/MailBuilder.tsx: formHtml's output (lib/mail-builder.ts), the form as the email will show it: every word,
+  //   address and colour a person typed goes through `esc`, which also escapes quotes, and a link only as mailto.
   expect(uses).toEqual([
-    'app/layout.tsx', 'components/GarmentThumbnail.tsx', 'components/cms/pages/EmailDesigner.tsx',
+    'app/layout.tsx', 'components/FieldArticles.tsx', 'components/GarmentThumbnail.tsx', 'components/MailBuilder.tsx', 'components/cms/pages/EmailDesigner.tsx',
     'components/proposal/ProposalPages.tsx', 'components/site/PageCards.tsx', 'components/site/Words.tsx',
   ]);
 });

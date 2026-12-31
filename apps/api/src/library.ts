@@ -231,9 +231,11 @@ export interface LibrarySpec {
   /**
    * Rows are visible only to the member who wrote them (research notes). RLS
    * scopes the org; this scopes the author, on every read and write, so another
-   * member's note is a 404 exactly like a note that does not exist.
+   * member's note is a 404 exactly like a note that does not exist. Given a
+   * column and a value, only the rows holding that value are private (My
+   * Contacts' own; the table's policy says the same, 0260).
    */
-  privateToAuthor?: boolean;
+  privateToAuthor?: boolean | { column: string; value: string };
   /** Register only the item routes (PATCH, DELETE) — for one item path shared by several lists. */
   itemsOnly?: boolean;
   /**
@@ -302,6 +304,10 @@ export async function listItems(
   if (spec.owner !== undefined && ownerId !== null) { params.push(ownerId); where.push(`t."${spec.owner.column}" = $${params.length}::uuid`); }
   if (spec.fixed !== undefined) { params.push(spec.fixed.value); where.push(`t."${spec.fixed.column}" = $${params.length}`); }
   if (spec.privateToAuthor === true) { params.push(userId); where.push(`t.created_by = $${params.length}::uuid`); }
+  else if (typeof spec.privateToAuthor === 'object') {
+    params.push(spec.privateToAuthor.value, userId);
+    where.push(`(t."${spec.privateToAuthor.column}" <> $${params.length - 1} or t.created_by = $${params.length}::uuid)`);
+  }
   return tx.unsafe<Row[]>(
     `${selectSql(spec)} ${where.length === 0 ? '' : `where ${where.join(' and ')}`} order by ${spec.order}`,
     params as never[]);
@@ -312,7 +318,8 @@ async function readItem(tx: OrgTx, spec: LibrarySpec, id: string, userId: string
   const row = rows[0];
   if (row === undefined) return undefined;
   if (spec.fixed !== undefined && row[spec.fixed.column] !== undefined && row[spec.fixed.column] !== spec.fixed.value) return undefined;
-  if (spec.privateToAuthor === true && row['created_by'] !== userId) return undefined;
+  const own = spec.privateToAuthor;
+  if ((own === true || (typeof own === 'object' && row[own.column] === own.value)) && row['created_by'] !== userId) return undefined;
   return row;
 }
 
@@ -425,7 +432,12 @@ export function registerLibrary(
     if (unknown.length > 0) return reply.code(400).send({ error: `unknown field(s): ${unknown.join(', ')}` });
     const read = readFields(spec.fields, body, 'update');
     if ('error' in read) return reply.code(400).send({ error: read.error });
-    if ((await readItem(tx, spec, id, membership.userId)) === undefined) return reply.code(404).send({ error: `${spec.noun} not found` });
+    const before = await readItem(tx, spec, id, membership.userId);
+    if (before === undefined) return reply.code(404).send({ error: `${spec.noun} not found` });
+    const own = spec.privateToAuthor;
+    if (typeof own === 'object' && read.values.get(own.column) === own.value && before['created_by'] !== membership.userId) {
+      return reply.code(403).send({ error: `Only the person who added this ${spec.noun} can make it private.` });
+    }
     const missing = await refsExist(tx, spec, read.values);
     if (missing !== null) return reply.code(404).send({ error: missing });
 

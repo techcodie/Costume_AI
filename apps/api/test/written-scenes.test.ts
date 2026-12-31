@@ -303,6 +303,68 @@ describe('the routes', () => {
     expect((await call('GET', `/v1/projects/${project}/written-scenes`)).json().scenes.map((x: { id: string }) => x.id)).toEqual(ids);
   });
 
+  it('saves a notebook sheet whole, which replaces its lines, and sends the typed text through the parser (0259)', async () => {
+    const s = (await call('POST', `/v1/projects/${project}/written-scenes`, {})).json().id as string;
+    await call('PUT', `/v1/written-scenes/${s}`, CORRIDOR);
+    const body = 'INT. MAP ROOM - DAY\n\nVESNA\nHold the line.';
+    expect((await call('PUT', `/v1/written-scenes/${s}/sheet`, { title: 'Map room', body, notes: 'Grey coat.' })).statusCode).toBe(200);
+    expect(await owner`select title, body, notes, int_ext, location from written_scenes where id = ${s}`)
+      .toEqual([{ title: 'Map room', body, notes: 'Grey coat.', int_ext: null, location: null }]);
+    // The same words as an action line, which is what a version of the app from before the notebook reads.
+    expect(await owner`select kind, text from written_scene_elements where scene_id = ${s} order by position`).toEqual([{ kind: 'action', text: body }]);
+    const sent = await call('POST', `/v1/projects/${project}/written-scenes/send`, { ids: [s] });
+    expect(sent.statusCode).toBe(201);
+    expect(sent.json().parsed).toEqual({ scenes: 1, characters: 1 });
+  });
+
+  it('keeps a sheet\'s words where the version before the notebook reads them, and reads that version\'s edits as the newer words', async () => {
+    const s = (await call('POST', `/v1/projects/${project}/written-scenes`, {})).json().id as string;
+    const sheet = async (): Promise<string> => ((await call('GET', `/v1/projects/${project}/written-scenes`)).json().scenes as { id: string; body: string }[]).find((x) => x.id === s)?.body ?? '(gone)';
+    const lines = async () => owner<{ id: string; kind: string; text: string }[]>`select id, kind, text from written_scene_elements where scene_id = ${s} order by position`;
+
+    // Unedited, a sheet comes back exactly as typed: odd spacing, Hindi, and one long enough to be kept as several lines.
+    const long = Array.from({ length: 60 }, (_, i) => `VESNA waits by window ${i}. ${'Rain. '.repeat(20)}`).join('\n\n');
+    for (const body of ['\n\n  INT. MAP ROOM - DAY\n\n\n\nVESNA\nHold the line.  \n', 'अंदर. युद्ध कक्ष - रात\n\nवेस्ना नक्शा देखती है।', long, '']) {
+      expect((await call('PUT', `/v1/written-scenes/${s}/sheet`, { title: '', body, notes: '' })).statusCode).toBe(200);
+      expect(await sheet()).toBe(body);
+      const kept = await lines();
+      expect(kept.every((l) => l.kind === 'action' && l.text.length <= 4000)).toBe(true);
+      expect(kept.map((l) => l.text).join('').replace(/\s/g, '')).toBe(body.replace(/\s/g, ''));
+    }
+
+    // The older version saves whole lines (PUT /v1/written-scenes/:id) and knows nothing of the sheet beside them.
+    await call('PUT', `/v1/written-scenes/${s}/sheet`, { title: 'Map room', body: 'INT. MAP ROOM - DAY\n\nVESNA\nHold the line.', notes: 'Grey coat.' });
+    const [first] = await lines();
+    await owner`update written_scene_elements set text = 'INT. MAP ROOM - DAY\n\nVESNA\nLet it go.' where id = ${first?.id ?? ''}::uuid`;
+    expect(await sheet()).toBe('INT. MAP ROOM - DAY\n\nVESNA\nLet it go.');
+    const sent = await call('POST', `/v1/projects/${project}/written-scenes/send`, { ids: [s] });
+    expect(sent.json().parsed).toEqual({ scenes: 1, characters: 1 });
+    // Every line removed there is an emptied scene, not the old words back.
+    await owner`delete from written_scene_elements where scene_id = ${s}`;
+    expect(await sheet()).toBe('');
+  });
+
+  it('refuses a sheet that is too long or badly titled, for a viewer and another organisation, and by the database itself', async () => {
+    const s = (await call('POST', `/v1/projects/${project}/written-scenes`, {})).json().id as string;
+    for (const bad of [{ title: 'x'.repeat(61), body: '' }, { body: 'x'.repeat(40001) }, { body: 'a', notes: 'x'.repeat(8001) }, {}]) {
+      expect((await call('PUT', `/v1/written-scenes/${s}/sheet`, bad)).statusCode).toBe(400);
+    }
+    expect((await call('PUT', `/v1/written-scenes/${s}/sheet`, { body: 'a' }, 'viewer')).statusCode).toBe(403);
+    expect((await call('PUT', `/v1/written-scenes/${s}/sheet`, { body: 'a' }, 'them')).statusCode).toBe(404);
+    expect(await owner`select body from written_scenes where id = ${s}`).toEqual([{ body: null }]);
+    await expect(owner`update written_scenes set title = ' ' where id = ${s}`).rejects.toThrow(/written_scenes_title_usable/);
+    await expect(owner`update written_scenes set body = repeat('a', 40001) where id = ${s}`).rejects.toThrow(/written_scenes_body_bounded/);
+    await expect(owner`update written_scenes set notes = repeat('a', 8001) where id = ${s}`).rejects.toThrow(/written_scenes_notes_bounded/);
+  });
+
+  it('reads places and speaking characters with the parser, storing nothing', async () => {
+    const before = await count('written_scenes');
+    const r = await call('POST', `/v1/projects/${project}/written-scenes/analyse`, { text: 'INT. MAP ROOM - DAY\n\nVESNA\nHold.\n\nEXT. YARD - NIGHT\n\nVESNA\nGo.' });
+    expect(r.json()).toEqual({ places: ['INT. MAP ROOM - DAY', 'EXT. YARD - NIGHT'], characters: [{ name: 'VESNA', scenes: 2 }] });
+    expect((await call('POST', `/v1/projects/${project}/written-scenes/analyse`, { text: 'a line' }, 'them')).statusCode).toBe(404);
+    expect(await count('written_scenes')).toBe(before);
+  });
+
   it('another organisation sees none of it', async () => {
     expect((await call('GET', `/v1/projects/${project}/written-scenes`, undefined, 'them')).statusCode).toBe(404);
     expect((await call('PUT', `/v1/written-scenes/${war}`, CORRIDOR, 'them')).statusCode).toBe(404);

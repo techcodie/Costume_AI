@@ -77,7 +77,7 @@ export const ABOUT_WORDS: readonly string[] = ["films", "series", "ads", "theatr
  * pasted (YouTube's terms forbid downloading it), with no speakers and no
  * scene boundaries found in it; books are cited by page, not chapter; the
  * customiser's tools are the studio's own; budget lines are per costume;
- * there is no look book, no accountant and no fixed approval chain — a look
+ * there is no accountant and no fixed approval chain — a look
  * is approved by its designer, director or producer, and every round is kept.
  */
 export interface Innovation { id: string; no: string; title: string; colour: string; lead: string; bullets: readonly string[] }
@@ -268,7 +268,7 @@ export const OPEN_QUESTIONS: readonly { question: string; body: string; icon: st
  * `DOT_ICONS`) its items are drawn as.
  *
  * His second caption and four of his node lines are worded to what the app
- * has: no Lookbook (looks are reviewed one by one), an inventory of stock on
+ * has: an inventory of stock on
  * hand and low stock but no rentals or returns, budget lines kept per
  * costume, no character arcs, and what is kept for the next film is the
  * studio's own (its actors' sizes, its library, its inventory). His third
@@ -500,9 +500,10 @@ export const FAQ: readonly FaqTheme[] = [
     /* Some Library folders are kept in the browser (app/library/page.tsx), so the answer says where things appear, not that all of it is stored. */
     { q: 'Who owns what I generate?', a: 'The images you generate and the material you save appear in your Library, in its folders.' },
   ] },
-  /* His theme planned looks by day or occasion and kept a Lookbook; the app's Closet keeps reference pieces, and has no Lookbook. */
-  { title: 'Closet & looks', lead: 'Your own reference pieces, kept in one place.', colour: '#7a3cff', questions: [
-    { q: 'What is the Closet?', a: 'Reference pieces you keep for your work, each with a photo or a line drawing, sorted by category, with search and a CSV export.' },
+  { title: 'Closet & looks', lead: 'Your own garments, planned by day or occasion, and composed into a Lookbook.', colour: '#7a3cff', questions: [
+    { q: 'What is the Closet?', a: 'The garments you keep for your work, each with a photo or a drawing, sorted by the same categories as Design Studio, with search and a CSV export.' },
+    { q: 'How do I plan a look for a day or an occasion?', a: 'Select garments in the Wardrobe and push them to a weekday or an occasion on the work canvas, or drag them there.' },
+    { q: 'What is the Lookbook?', a: 'Every look you save from the workspace is kept there with its garments, mood and notes. Open one again to keep refining it.' },
   ] },
   { title: 'Team, roles & sharing', lead: 'Who can do what, and how a plan is counted.', colour: '#0f8f57', questions: [
     /* Owners and Admins both manage billing and members (apps/api/src/routes/plans.ts, org-console.ts); read-only is enforced route by route, so it is not promised here. */

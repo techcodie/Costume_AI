@@ -36,6 +36,10 @@ export interface WrittenScene {
   heading: string | null;
   elements: WrittenElement[];
   updatedAt?: string;
+  /** The notebook sheet (0259): the API gives a line-by-line scene its text as a sheet too. */
+  title: string | null;
+  body: string;
+  notes: string | null;
 }
 
 export interface WrittenSend {

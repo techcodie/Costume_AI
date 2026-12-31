@@ -50,6 +50,33 @@ export const PERSONAL_CLIENTS: LibrarySpec = {
   ],
 };
 
+/** 0256. Client Directory, Vendor Directory and My Contacts: one list, told apart by category; 'own' is private to who added it (0260). */
+export const DIRECTORY: LibrarySpec = {
+  table: 'directory_contacts', noun: 'contact', listPath: '/v1/directory', itemPath: '/v1/directory/:id',
+  privateToAuthor: { column: 'category', value: 'own' }, hasUpdatedAt: true, order: 't.name asc, t.id asc',
+  fields: [
+    { key: 'category', column: 'category', kind: 'enum', options: ['client', 'vendor', 'own'], required: true },
+    { key: 'name', column: 'name', kind: 'text', max: 120, required: true },
+    { key: 'type', column: 'type', kind: 'text', max: 60 },
+    { key: 'segment', column: 'segment', kind: 'text', max: 60 },
+    { key: 'location', column: 'location', kind: 'text', max: 120 },
+    { key: 'teamSize', column: 'team_size', kind: 'text', max: 40 },
+    { key: 'description', column: 'description', kind: 'text', max: 1000 },
+    { key: 'response', column: 'response', kind: 'text', max: 40 },
+    { key: 'orderValue', column: 'order_value', kind: 'text', max: 40 },
+    { key: 'phone', column: 'phone', kind: 'text', max: 60 },
+    { key: 'company', column: 'company', kind: 'text', max: 120 },
+    { key: 'linkedin', column: 'linkedin', kind: 'https', max: 500 },
+    { key: 'instagram', column: 'instagram', kind: 'https', max: 500 },
+    { key: 'facebook', column: 'facebook', kind: 'https', max: 500 },
+    { key: 'youtube', column: 'youtube', kind: 'https', max: 500 },
+    { key: 'indiamart', column: 'indiamart', kind: 'https', max: 500 },
+    { key: 'email', column: 'email', kind: 'email', max: 200 },
+    { key: 'tags', column: 'tags', kind: 'list', item: 'text', itemMax: 40, maxItems: 20 },
+    { key: 'saved', column: 'saved', kind: 'bool' },
+  ],
+};
+
 export const CLOSET: LibrarySpec = {
   table: 'library_items', noun: 'piece', listPath: '/v1/closet', itemPath: '/v1/closet/:id',
   fixed: { column: 'library', value: 'closet' }, image: true, hasUpdatedAt: true, order: 't.created_at desc, t.id desc',
@@ -59,6 +86,10 @@ export const CLOSET: LibrarySpec = {
     { key: 'year', column: 'year', kind: 'int', min: 1800, max: 2100 },
     { key: 'category', column: 'category', kind: 'enum', options: ['outerwear', 'top', 'bottom', 'dress', 'footwear', 'accessory', 'other'] },
     { key: 'note', column: 'note', kind: 'text', max: 1000 },
+    { key: 'group', column: 'closet_group', kind: 'enum', options: ['Fashion Casuals', 'Fashion Couture', 'Fashion Ethnic', 'Fashion Basics', 'Accessories', 'Footwear & headwear', 'Jewellery'] },
+    { key: 'type', column: 'closet_type', kind: 'text', max: 40 },
+    { key: 'colour', column: 'closet_colour', kind: 'hex' },
+    { key: 'occasions', column: 'closet_occasions', kind: 'list', item: 'text', itemMax: 40, maxItems: 8 },
   ],
 };
 
@@ -101,7 +132,7 @@ export const ARTICLES: LibrarySpec = {
 };
 
 export function registerDesignerHome(app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage): void {
-  for (const spec of [RESEARCH, PERSONAL_CLIENTS, CLOSET, BRANDS, SHOPS, ARTICLES]) registerLibrary(app, orgRoute, storage, spec);
+  for (const spec of [RESEARCH, PERSONAL_CLIENTS, DIRECTORY, CLOSET, BRANDS, SHOPS, ARTICLES]) registerLibrary(app, orgRoute, storage, spec);
 
   /* ── which productions a brand worked with ── */
 

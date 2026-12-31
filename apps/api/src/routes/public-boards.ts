@@ -43,11 +43,13 @@ import type { FastifyInstance } from 'fastify';
 import type { DeferredReply, OrgRouteWrapper } from '../app.js';
 import { registerImporter, type ImportResult } from '../imports.js';
 import type { OrgTx } from '../org-context.js';
+import type { Storage } from '../storage.js';
 import { REASON_REQUIRED, readReason } from '../admin/reason.js';
+import { whatsappOf } from './people-studio.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-export const LEAD_CATEGORIES = ['Graphic designers', 'Surface designers', 'Stylists', 'Pattern makers', 'Video editors', 'Social media management', 'Illustrators', 'Tailors', 'Other'] as const;
+export const LEAD_CATEGORIES = ['Graphic designers', 'Surface designers', 'Stylists', 'Pattern makers', 'Video editors', 'Social media management', 'Illustrators', 'Tailors', 'Other', 'Embroidery artists', 'Fabric suppliers', 'Jewellery makers'] as const;
 /** The daily limits (Prompt 9): counted from the rows themselves, so every instance agrees. */
 export const LIMITS = { lead: 10, application: 50, enquiry: 100 } as const;
 const LIMIT_WORDS: Record<keyof typeof LIMITS, string> = { lead: 'leads a day for your studio', application: 'applications a day for one person', enquiry: 'enquiries a day for your studio' };
@@ -86,7 +88,7 @@ async function me(tx: OrgTx, userId: string): Promise<{ name: string; email: str
   return u ?? { name: 'A designer', email: '' };
 }
 
-interface LeadBody { title?: unknown; category?: unknown; budget?: unknown; neededBy?: unknown; place?: unknown; brief?: unknown; needs?: unknown; deliverables?: unknown; contact?: { name?: unknown; role?: unknown; email?: unknown; phone?: unknown } }
+interface LeadBody { kind?: unknown; whatsapp?: unknown; pictureFileIds?: unknown; title?: unknown; category?: unknown; budget?: unknown; neededBy?: unknown; place?: unknown; brief?: unknown; needs?: unknown; deliverables?: unknown; contact?: { name?: unknown; role?: unknown; email?: unknown; phone?: unknown } }
 function readLead(b: LeadBody): { error: string } | Record<string, unknown> {
   const title = text(b.title, 200);
   if (title === null) return { error: 'Give the lead a title.' };
@@ -96,7 +98,7 @@ function readLead(b: LeadBody): { error: string } | Record<string, unknown> {
   if (email !== null && !EMAIL.test(email)) return { error: 'That contact email does not look right.' };
   return {
     title, category: b.category, budget_text: text(b.budget, 80), needed_by: neededBy, place: text(b.place, 120), brief: text(b.brief, 4000),
-    needs: list(b.needs), deliverables: list(b.deliverables),
+    needs: list(b.needs), deliverables: list(b.deliverables), kind: b.kind === 'wish' ? 'wish' : 'real',
     contact_name: text(b.contact?.name, 120), contact_role: text(b.contact?.role, 120), contact_email: email, contact_phone: text(b.contact?.phone, 60),
   };
 }
@@ -105,6 +107,7 @@ const publicLead = (r: Record<string, unknown>, org: string) => ({
   id: r['id'], title: r['title'], category: r['category'], budget: r['budget_text'] ?? '', neededBy: r['needed_by'] ?? null, place: r['place'] ?? '',
   brief: r['brief'] ?? '', needs: r['needs'], deliverables: r['deliverables'], status: r['status'], poster: r['poster_name'], publishedAt: r['published_at'],
   mine: r['poster_org_id'] === org,
+  kind: r['kind'], whatsapp: r['whatsapp'] ?? null,
 });
 
 let importerRegistered = false;
@@ -116,9 +119,9 @@ function publicListing(r: Record<string, unknown>, orgId: string): Record<string
     offer: r['offer'], city: r['city'] ?? '', studio: r['poster_name'], mine: r['poster_org_id'] === orgId };
 }
 
-export function registerPublicBoards(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
+export function registerPublicBoards(app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage): void {
   if (!importerRegistered) { importerRegistered = true; registerLeadImporter(); }
-  registerRoutes(app, orgRoute);
+  registerRoutes(app, orgRoute, storage);
 }
 
 function registerLeadImporter(): void {
@@ -146,7 +149,8 @@ function registerLeadImporter(): void {
   });
 }
 
-function registerRoutes(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
+function registerRoutes(app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage): void {
+  const link = (key: string): string | null => storage.presignDownload(key, 3600).url;
   /* ── leads ── */
   app.get('/v1/leads/board', orgRoute(async ({ tx, membership, request }) => {
     const q = request.query as { q?: string; category?: string };
@@ -158,7 +162,14 @@ function registerRoutes(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
         ${term === null ? tx`` : tx`and (title ilike ${term} or brief ilike ${term} or place ilike ${term} or poster_name ilike ${term})`}
       order by published_at desc, id`;
     const applied = await tx<{ public_lead_id: string; status: string }[]>`select public_lead_id, status from lead_applications where applicant_user_id = ${membership.userId}::uuid`;
-    return { leads: rows.map((r) => ({ ...publicLead(r, membership.orgId), myApplication: applied.find((a) => a.public_lead_id === r['id'])?.status ?? null })) };
+    const saved = await tx<{ public_lead_id: string }[]>`select public_lead_id from gig_saves where user_id = ${membership.userId}::uuid`;
+    return { leads: rows.map((r) => ({
+      ...publicLead(r, membership.orgId),
+      // The keys were written by app.publish_lead from the poster's own files; a reader only ever gets a signed link.
+      pictures: ((r['picture_keys'] as string[] | null) ?? []).map((k) => link(k)).filter((u): u is string => u !== null),
+      saved: saved.some((s) => s.public_lead_id === r['id']),
+      myApplication: applied.find((a) => a.public_lead_id === r['id'])?.status ?? null,
+    })) };
   }));
 
   app.get('/v1/leads/mine', orgRoute(async ({ tx }) => {
@@ -181,11 +192,26 @@ function registerRoutes(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
 
   app.post('/v1/leads', orgRoute(async ({ tx, membership, request, reply }) => {
     if (membership.role === 'viewer') return reply.code(403).send({ error: 'A viewer cannot post a lead.' });
-    const lead = readLead((request.body ?? {}) as LeadBody);
+    const body = (request.body ?? {}) as LeadBody;
+    const lead = readLead(body);
     if ('error' in lead) return reply.code(400).send(lead);
+    // Unlike the contact details, a WhatsApp number is given to be shown: the form says so beside the field.
+    const whatsapp = whatsappOf(body.whatsapp);
+    if (!whatsapp.ok) return reply.code(400).send({ error: 'Write the WhatsApp number with its country code, starting + or 00 (for example +91 98765 43210).' });
+    const pictures = Array.isArray(body.pictureFileIds) ? body.pictureFileIds : [];
+    if (pictures.length > 4) return reply.code(400).send({ error: 'Up to four photos.' });
+    const pictureIds: string[] = [];
+    for (const raw of pictures) {
+      const [f] = typeof raw === 'string' && UUID.test(raw) ? await tx<{ id: string; kind: string }[]>`select id, kind from org_files where id = ${raw}::uuid` : [];
+      if (f === undefined || f.kind !== 'picture') return reply.code(400).send({ error: 'A photo is a picture uploaded to this studio.' });
+      pictureIds.push(f.id);
+    }
     const limited = await overLimit(tx, reply, 'lead');
     if (limited !== null) return limited;
-    const [row] = await tx<{ id: string }[]>`insert into leads ${tx({ ...lead, org_id: membership.orgId, created_by: membership.userId } as Record<string, string>)} returning id`;
+    const [row] = await tx<{ id: string }[]>`insert into leads ${tx({ ...lead, org_id: membership.orgId, whatsapp: whatsapp.value, created_by: membership.userId } as Record<string, string>)} returning id`;
+    for (const [i, fileId] of pictureIds.entries()) {
+      await tx`insert into lead_pictures (org_id, lead_id, file_id, position) values (${membership.orgId}, ${row?.id ?? ''}::uuid, ${fileId}::uuid, ${i})`;
+    }
     const done = await viaFunction(tx, reply, async (sp) => (await sp<{ id: string }[]>`select app.publish_lead(${row?.id ?? ''}::uuid) as id`)[0]?.id ?? '');
     if (typeof done !== 'string') return done;
     return reply.code(201).send({ id: row?.id, publicId: done });

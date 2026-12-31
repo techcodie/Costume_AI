@@ -182,6 +182,7 @@ import { registerTailorNetwork2 } from './routes/tailor-network-2.js';
 import { registerTailorRequests } from './routes/tailor-requests.js';
 import { registerTailorSends } from './routes/tailor-sends.js';
 import { registerDesignerHome } from './routes/designer-home.js';
+import { registerCloset } from './routes/closet.js';
 import { registerDesignerHouse } from './routes/designer-house.js';
 import { registerPortalProductions } from './routes/portal-productions.js';
 import { registerPortalHouse } from './routes/portal-house.js';
@@ -1050,6 +1051,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   }
   registerTailorDesk(app, workshopRoute, storage);
   registerDesignerHome(app, orgRoute, storage);
+
+  registerCloset(app, orgRoute);
   registerBilling(app, orgRoute);
   registerBillingForms(app, orgRoute, storage);
   // Sir's 7 December Operations (0176): his Inventory sheet and his Billing & Expenses app.
@@ -1176,7 +1179,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerPortalProductions(app, orgRoute);
   // preview36 completion: one production as its production house reads it — team, scenes, characters, script.
   registerPortalHouse(app, orgRoute, storage);
-  registerPublicBoards(app, orgRoute);
+  registerPublicBoards(app, orgRoute, storage);
   registerImports(app, orgRoute);
   registerProductionRecords(app, orgRoute, storage);
   registerKnowledge(app, orgRoute, storage);

@@ -24,15 +24,17 @@ import { PageShell } from '../../components/PageShell';
 import { WordsProvider } from '../../components/site/Words';
 import { TailorLibrary } from '../../components/TailorLibrary';
 import { apiFetch, readSession } from '../../lib/proxy';
+import { CATEGORIES } from '../../lib/tailors';
 import { readPageWords } from '../../lib/site-words-server';
 
 export const dynamic = 'force-dynamic';
 
 export default async function Vendors({ searchParams }: {
-  searchParams: Promise<{ assigned?: string; words?: string | string[] }>;
+  searchParams: Promise<{ assigned?: string; category?: string; words?: string | string[] }>;
 }): Promise<React.ReactElement> {
   const session = await readSession();
-  const { assigned, words: wordsAsked } = await searchParams;
+  const { assigned, category, words: wordsAsked } = await searchParams;
+  const start = CATEGORIES.find((c) => c.key === category)?.key ?? 'all';
   let assignedIds: string[] | null = null;
   let unreachable = false;
   if (session !== null && assigned === '1') {
@@ -66,7 +68,7 @@ export default async function Vendors({ searchParams }: {
   return (
     <WordsProvider page="tailor-network" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
       <PageShell active="vendors" title={title} crumb="This production house’s own list">
-        <TailorLibrary assigned={assignedIds} />
+        <TailorLibrary key={start} assigned={assignedIds} start={start} />
       </PageShell>
     </WordsProvider>
   );

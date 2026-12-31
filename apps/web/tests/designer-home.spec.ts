@@ -250,27 +250,44 @@ test.describe('the libraries', () => {
     await signedIn(page, context, 'dh-closet');
     await page.goto('/designer/closet');
     await expect(page.getByTestId('closet')).toHaveAttribute('data-hydrated', 'true');
-    // preview36's head: the real count, read — none yet.
-    await expect(page.getByTestId('closet-count')).toHaveText('0 pieces');
-    await expect(page.getByTestId('closet-add')).toHaveText('+ Add Piece');
+    // The wardrobe: a garment in the prototype's categories, without a photo.
+    await expect(page.getByTestId('closet-count')).toHaveText('0 garments');
     await page.getByTestId('closet-add').click();
     await page.getByTestId('closet-field-title').fill('Waxed field jacket');
     await page.getByTestId('closet-field-brand').fill('Loom & Lantern');
+    await page.getByTestId('closet-field-group').selectOption('Fashion Casuals');
+    await page.getByTestId('closet-field-type').selectOption('Jackets');
     await page.getByTestId('closet-save').click();
     await expect(page.getByTestId('closet-item')).toHaveCount(1);
-    // The form's select showed "Outerwear" untouched; that is what was saved, badged on the picture and counted.
-    await expect(page.getByTestId('closet-badge')).toHaveText('Outerwear');
-    await expect(page.getByTestId('closet-count')).toHaveText('1 piece');
-    // preview36's category select filters by the saved category, not by position or by text.
-    await page.getByTestId('closet-filter').selectOption('top');
-    await expect(page.getByTestId('closet-item')).toHaveCount(0);
-    await page.getByTestId('closet-filter').selectOption('outerwear');
-    await expect(page.getByTestId('closet-item')).toHaveCount(1);
-    // The count sits on My Library's Closet row in the teacher's dropdown (it was the rail's, then the Menu bar's).
-    await page.getByTestId('menu-library').click();
-    await expect(page.getByTestId('designer-count-closet')).toHaveText('0'); // server-rendered before the add
+    await expect(page.getByTestId('closet-badge')).toHaveText('Jackets');
+    await expect(page.getByTestId('closet-count')).toHaveText('1 garment');
+    // Pushed to a day, it is on the work canvas after a reload.
+    await page.getByRole('button', { name: 'Select Waxed field jacket' }).click();
+    await page.getByTestId('closet-slot').selectOption('d:Sat');
+    await page.getByTestId('closet-push').click();
+    const saturday = page.locator('[data-testid="closet-slot-card"][data-slot="d:Sat"]');
+    await expect(saturday.getByRole('button', { name: 'Remove Waxed field jacket from Saturday' })).toHaveCount(1);
     await page.reload();
-    await pageReady(page);
+    await page.getByTestId('closet-tab-canvas').click();
+    await expect(saturday.getByRole('button', { name: 'Remove Waxed field jacket from Saturday' })).toHaveCount(1);
+    // Its workspace, saved as a look, is in the Lookbook after a reload.
+    await saturday.getByRole('button', { name: 'Open workspace →' }).click();
+    await expect(page.getByTestId('closet-board-piece')).toHaveCount(1);
+    await page.getByTestId('closet-look-name').fill('Site visit');
+    await page.getByRole('button', { name: 'Minimal' }).click();
+    await page.getByTestId('closet-look-save').click();
+    await expect(page.getByTestId('closet-look')).toHaveCount(1);
+    await page.reload();
+    await page.getByTestId('closet-tab-lookbook').click();
+    await expect(page.getByTestId('closet-look')).toContainText('Site visit');
+    await expect(page.getByTestId('closet-look')).toContainText('Saturday · 1 piece');
+    // An added occasion becomes a slot.
+    await page.getByTestId('closet-tab-canvas').click();
+    await page.getByTestId('closet-occasion-add').click();
+    await page.getByTestId('closet-occasion-name').fill('Reception');
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(page.locator('[data-testid="closet-slot-card"][data-slot="o:Reception"]')).toHaveCount(1);
+    // The count sits on My Library's Closet row in the teacher's dropdown (it was the rail's, then the Menu bar's).
     await page.getByTestId('menu-library').click();
     await expect(page.getByTestId('designer-count-closet')).toHaveText('1');
   });
@@ -327,6 +344,28 @@ test.describe('the libraries', () => {
     await page.getByTestId('articles-tab-glossary').click();
     await expect(page.getByTestId('glossary-term').first()).toBeVisible();
   });
+});
+
+test('closet: a piece from before the categories is given one from its card, and keeps it', async ({ page, context }) => {
+  await signedIn(page, context, 'dh-closet-category');
+  await page.goto('/designer/closet');
+  const made = await page.evaluate(async () => (await fetch('/api/closet', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: 'Old overshirt', category: 'top' }) })).status);
+  expect(made).toBe(201);
+  await page.reload();
+  await expect(page.getByTestId('closet')).toHaveAttribute('data-hydrated', 'true');
+  const open = page.getByTestId('closet-category');
+  await expect(open).toHaveText('Set category');
+  await open.click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('closet-set-group')).toHaveCount(0);
+  await open.click();
+  await page.getByTestId('closet-set-group').selectOption('Fashion Casuals');
+  await page.getByTestId('closet-set-type').selectOption('Jackets');
+  await page.getByTestId('closet-set-save').click();
+  await expect(page.getByTestId('closet-badge')).toHaveText('Jackets');
+  await page.reload();
+  await expect(page.getByTestId('closet-badge')).toHaveText('Jackets');
+  await expect(open).toHaveText('Category');
 });
 
 test('at 390px nothing scrolls sideways on Designer Home', async ({ page, context }) => {

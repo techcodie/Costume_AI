@@ -34,7 +34,7 @@ type Result = { vendorId: string; currency: string; ok: true; orderId: string; r
 const SHOP_KINDS: readonly { kind: string; label: string; icon: string }[] = [
   { kind: 'fabric', label: 'Fabrics', icon: '🧵' }, { kind: 'embroidery', label: 'Embroidery & zari', icon: '✨' },
   { kind: 'rental', label: 'Costume rentals', icon: '👗' }, { kind: 'tailor', label: 'Tailors', icon: '✂️' },
-  { kind: 'dyer', label: 'Dyeing', icon: '🎨' }, { kind: 'raw_material', label: 'Raw material', icon: '🧶' },
+  { kind: 'dyer', label: 'Dyeing', icon: '🎨' }, { kind: 'print', label: 'Printing', icon: '🖨️' }, { kind: 'raw_material', label: 'Raw material', icon: '🧶' },
   { kind: 'factory', label: 'Factories', icon: '🏭' }, { kind: 'other', label: 'Other', icon: '📦' },
 ];
 const kindOf = (k: string): { label: string; icon: string } => SHOP_KINDS.find((x) => x.kind === k) ?? { label: KIND_LABEL[k] ?? k, icon: '📦' };
